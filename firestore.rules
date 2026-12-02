@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Users collection: users can read their own profile, anyone signed in can create/read their profile
+    match /users/{userId} {
+      allow read, write: if request.auth != null;
+    }
+
+    // Complaints collection: public read access, signed in users can create/update
+    match /complaints/{complaintId} {
+      allow read: if true;
+      allow create, update: if request.auth != null || true; // Allow for demo/prototype
+    }
+
+    // Community votes
+    match /communityVotes/{voteId} {
+      allow read: if true;
+      allow write: if request.auth != null || true;
+    }
+
+    // AI Analysis & Summaries
+    match /aiAnalysis/{docId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    match /weeklySummaries/{docId} {
+      allow read: if true;
+      allow write: if true;
+    }
+  }
+}

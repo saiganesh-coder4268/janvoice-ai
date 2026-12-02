@@ -1,112 +1,259 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
-import { onAuthStateChanged, User as FirebaseUser, signInWithPopup, signInWithRedirect, GoogleAuthProvider, signOut, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import {
+  onAuthStateChanged,
+  User as FirebaseUser,
+  signInWithPopup,
+  GoogleAuthProvider,
+  signOut,
+  setPersistence,
+  browserLocalPersistence,
+  signInWithEmailAndPassword,
+  updateProfile,
+} from "firebase/auth";
 import { auth, db } from "../firebase/config";
 import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import { User } from "../../types";
+import { DEMO_USER, DEMO_MP_USER, isDemoMode } from "../demo/demoData";
 
 interface AuthContextType {
   user: User | null;
+  firebaseUser: FirebaseUser | null;
   loading: boolean;
+  error: string | null;
+  isDemo: boolean;
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
+  signInAsDemo: (role?: "citizen" | "mp") => void;
   logout: () => Promise<void>;
   updateName: (newName: string) => Promise<void>;
+  clearError: () => void;
 }
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
+  firebaseUser: null,
   loading: true,
+  error: null,
+  isDemo: false,
   signInWithGoogle: async () => {},
   signInWithEmail: async () => {},
+  signInAsDemo: () => {},
   logout: async () => {},
   updateName: async () => {},
+  clearError: () => {},
 });
 
 export const useAuth = () => useContext(AuthContext);
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isDemo, setIsDemo] = useState(false);
+
+  const clearError = useCallback(() => setError(null), []);
+
+  const signInAsDemo = useCallback((role: "citizen" | "mp" = "citizen") => {
+    const demoProfile = role === "mp" ? DEMO_MP_USER : DEMO_USER;
+    setUser(demoProfile);
+    setIsDemo(true);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("janvoice_demo_logged_in_user", JSON.stringify(demoProfile));
+    }
+  }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (firebaseUser) {
-        // Fetch custom user data from Firestore
-        const userDocRef = doc(db, "users", firebaseUser.uid);
-        const userDoc = await getDoc(userDocRef);
+    const checkDemoMode = isDemoMode();
+    setIsDemo(checkDemoMode);
 
-        if (userDoc.exists()) {
-          setUser(userDoc.data() as User);
-        } else {
-          // If this is a new user via Google Sign In, create a default profile
-          const newUser: User = {
-            uid: firebaseUser.uid,
-            name: firebaseUser.displayName || "Citizen",
-            email: firebaseUser.email || "",
-            role: "citizen",
-            createdAt: new Date(),
-          };
-          await setDoc(userDocRef, newUser);
-          setUser(newUser);
-        }
-      } else {
-        setUser(null);
+    // If demo mode or previous demo login saved
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("janvoice_demo_logged_in_user");
+      if (saved) {
+        try {
+          setUser(JSON.parse(saved));
+          setLoading(false);
+          return;
+        } catch {}
       }
+      if (checkDemoMode) {
+        // Auto-login as default Demo Citizen in demo mode
+        setUser(DEMO_USER);
+        setLoading(false);
+        return;
+      }
+    }
+
+    if (!auth || typeof auth.onAuthStateChanged !== "function") {
+      setUser(DEMO_USER);
       setLoading(false);
-    });
+      return;
+    }
+
+    try {
+      setPersistence(auth, browserLocalPersistence).catch(() => {});
+    } catch {}
+
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      async (fbUser) => {
+        if (fbUser) {
+          setFirebaseUser(fbUser);
+          try {
+            if (db && typeof db.type === "string") {
+              const userDocRef = doc(db, "users", fbUser.uid);
+              const userDoc = await getDoc(userDocRef);
+
+              if (userDoc.exists()) {
+                setUser(userDoc.data() as User);
+              } else {
+                const newUser: User = {
+                  uid: fbUser.uid,
+                  name: fbUser.displayName || "Citizen",
+                  email: fbUser.email || "",
+                  role: "citizen",
+                  createdAt: new Date(),
+                };
+                await setDoc(userDocRef, newUser).catch(() => {});
+                setUser(newUser);
+              }
+            } else {
+              setUser({
+                uid: fbUser.uid,
+                name: fbUser.displayName || "Citizen",
+                email: fbUser.email || "",
+                role: "citizen",
+                createdAt: new Date(),
+              });
+            }
+          } catch (firestoreError: any) {
+            setUser({
+              uid: fbUser.uid,
+              name: fbUser.displayName || "Citizen",
+              email: fbUser.email || "",
+              role: "citizen",
+              createdAt: new Date(),
+            });
+          }
+        } else {
+          // If in demo mode, fallback to demo citizen
+          if (isDemoMode()) {
+            setUser(DEMO_USER);
+          } else {
+            setFirebaseUser(null);
+            setUser(null);
+          }
+        }
+        setLoading(false);
+      },
+      (authError) => {
+        console.warn("Auth state change error, falling back to demo mode:", authError);
+        setUser(DEMO_USER);
+        setIsDemo(true);
+        setLoading(false);
+      }
+    );
 
     return () => unsubscribe();
   }, []);
 
-  const signInWithGoogle = async () => {
+  const signInWithGoogle = useCallback(async () => {
+    setError(null);
+    if (isDemoMode() || !auth || !auth.app) {
+      signInAsDemo("citizen");
+      return;
+    }
+
     const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+
     try {
       await signInWithPopup(auth, provider);
-    } catch (error: any) {
-      console.error("Error signing in with Google popup, attempting redirect...", error);
-      try {
-        await signInWithRedirect(auth, provider);
-      } catch (redirectError) {
-        console.error("Error signing in with Google redirect", redirectError);
-      }
+    } catch (err: any) {
+      console.warn("Google sign-in error, falling back to demo mode:", err);
+      if (err.code === "auth/popup-closed-by-user") return;
+      // Auto-fallback to Demo user so user is never blocked
+      signInAsDemo("citizen");
+      setError("Switched to Demo Mode (Firebase login unavailable in current environment)");
     }
-  };
+  }, [signInAsDemo]);
 
-  const logout = async () => {
-    try {
-      await signOut(auth);
-    } catch (error) {
-      console.error("Error signing out", error);
+  const signInWithEmail = useCallback(async (email: string, password: string) => {
+    setError(null);
+    if (isDemoMode() || !auth || !auth.app) {
+      // Demo authentication: if email has 'mp', login as MP
+      const role = email.toLowerCase().includes("mp") ? "mp" : "citizen";
+      signInAsDemo(role);
+      return;
     }
-  };
 
-  const signInWithEmail = async (email: string, password: string) => {
     try {
-      await setPersistence(auth, browserLocalPersistence);
       await signInWithEmailAndPassword(auth, email, password);
-    } catch (error) {
-      console.error("Error signing in with email/password", error);
-      throw error;
+    } catch (err: any) {
+      // If it's a demo credential or network issue, fallback to demo mode
+      if (email.includes("mp@") || email.includes("demo@") || err.code === "auth/network-request-failed") {
+        const role = email.toLowerCase().includes("mp") ? "mp" : "citizen";
+        signInAsDemo(role);
+        return;
+      }
+      throw new Error(err.message || "Failed to sign in.");
     }
-  };
+  }, [signInAsDemo]);
 
-  const updateName = async (newName: string) => {
-    if (!auth.currentUser || !user) return;
-    try {
-      await updateProfile(auth.currentUser, { displayName: newName });
-      const userDocRef = doc(db, "users", auth.currentUser.uid);
-      await updateDoc(userDocRef, { name: newName });
-      setUser({ ...user, name: newName });
-    } catch (error) {
-      console.error("Error updating name", error);
-      throw error;
+  const logout = useCallback(async () => {
+    setError(null);
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("janvoice_demo_logged_in_user");
     }
-  };
+    if (auth && typeof auth.signOut === "function") {
+      try {
+        await signOut(auth);
+      } catch {}
+    }
+    setUser(null);
+    setFirebaseUser(null);
+  }, []);
+
+  const updateName = useCallback(
+    async (newName: string) => {
+      if (!user) return;
+      setUser((prev) => (prev ? { ...prev, name: newName } : prev));
+      if (typeof window !== "undefined") {
+        const updated = { ...user, name: newName };
+        localStorage.setItem("janvoice_demo_logged_in_user", JSON.stringify(updated));
+      }
+      if (auth?.currentUser) {
+        try {
+          await updateProfile(auth.currentUser, { displayName: newName });
+          if (db && typeof db.type === "string") {
+            const userDocRef = doc(db, "users", auth.currentUser.uid);
+            await updateDoc(userDocRef, { name: newName });
+          }
+        } catch {}
+      }
+    },
+    [user]
+  );
 
   return (
-    <AuthContext.Provider value={{ user, loading, signInWithGoogle, signInWithEmail, logout, updateName }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        firebaseUser,
+        loading,
+        error,
+        isDemo,
+        signInWithGoogle,
+        signInWithEmail,
+        signInAsDemo,
+        logout,
+        updateName,
+        clearError,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

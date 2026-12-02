@@ -21,7 +21,7 @@ interface TopBarProps {
 
 export default function TopBar({ tabs = [] }: TopBarProps) {
   const pathname = usePathname();
-  const { user, signInWithGoogle } = useAuth();
+  const { user, signInWithGoogle, error: authError, clearError } = useAuth();
   const { toggleProfilePanel, selectedAvatarId } = useUIStore();
   const [hoveredTab, setHoveredTab] = useState<string | null>(null);
 
@@ -108,12 +108,22 @@ export default function TopBar({ tabs = [] }: TopBarProps) {
                 </button>
                 </div>
               ) : (
-                <button 
-                  onClick={() => signInWithGoogle()}
-                  className="text-sm font-medium text-brand-accent hover:opacity-80 transition-opacity bg-brand-accent/10 px-3 py-1.5 rounded-md"
-                >
-                  Sign In
-                </button>
+                <div className="flex items-center gap-2">
+                  {authError && (
+                    <span className="text-xs text-red-500 max-w-[200px] truncate hidden md:block" title={authError}>
+                      {authError}
+                    </span>
+                  )}
+                  <button 
+                    onClick={() => {
+                      clearError();
+                      signInWithGoogle();
+                    }}
+                    className="text-sm font-medium text-brand-accent hover:opacity-80 transition-opacity bg-brand-accent/10 px-3 py-1.5 rounded-md"
+                  >
+                    Sign In
+                  </button>
+                </div>
               )}
             </div>
           </div>

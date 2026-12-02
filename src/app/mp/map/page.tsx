@@ -46,11 +46,13 @@ export default function FullMapPage() {
   const [isExpanded, setIsExpanded] = useState(false);
 
   useEffect(() => {
-    const q = query(collection(db, "complaints"), orderBy("priorityScore", "desc"), limit(200));
+    const q = query(collection(db, "complaints"), limit(200));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Complaint));
+      data.sort((a, b) => (Number(b.priorityScore) || 0) - (Number(a.priorityScore) || 0));
       setComplaints(data);
       setLoading(false);
+      setError(null);
     }, (err: any) => {
       console.error("Failed to fetch complaints", err);
       setError(err.message || "Failed to load map data.");
