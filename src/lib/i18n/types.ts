@@ -513,4 +513,59 @@ export interface TranslationDictionary {
     finaleCtaReport: string;
     finaleCtaMap: string;
   };
+  howItWorksV3: {
+    backToHome: string;
+    skipToEnd: string;
+    scrollHint: string;
+    voiceUi: {
+      micReady: string;
+      listening: string;
+      recordedSampleTe: string;
+      translatedSample: string;
+      attachLocation: string;
+      submitReport: string;
+      submittedToast: string;
+    };
+    understandingUi: {
+      categoryLabel: string;
+      summaryLabel: string;
+      locationLabel: string;
+      severityLabel: string;
+      sampleCategory: string;
+      sampleSummary: string;
+      sampleLocation: string;
+      sampleSeverity: string;
+    };
+    deskUi: {
+      workspaceLabel: string;
+      groupedReportsSuffix: string;
+      priorityLabel: string;
+      row2Title: string;
+      row2Category: string;
+      row3Title: string;
+      row3Category: string;
+    };
+    actionUi: {
+      trackingLabel: string;
+      stepPrefix: string;
+    };
+    notificationUi: {
+      toastTitle: string;
+      toastBody: string;
+      beforeLabel: string;
+      afterLabel: string;
+    };
+    chapters: {
+      id: string;
+      num: string;
+      shortTitle: string;
+      headline: string;
+      teluguLine: string;
+      supportingCopy: string;
+    }[];
+    finaleMotto: string;
+    humanSupportsNote: string;
+    finaleCtaReport: string;
+    finaleCtaMap: string;
+  };
 }
