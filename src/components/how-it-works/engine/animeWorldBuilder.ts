@@ -1,20 +1,25 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
   AnimeAtmosphereUniforms,
   AnimeWorldTextures,
   createAnimeCelMaterial,
   createDelicateInkOutlineMaterial,
+  createSeaHorizonMaterial,
+  createWetAsphaltSheenMaterial,
   createWetPuddleMaterial,
 } from "./animeShadersAndTextures";
 import { createAnimeCharacterRig, AnimeCharacterRig } from "./animeCharactersBuilder";
 import { createAnimeTrafficSystem, AnimeTrafficSystem } from "./animeTrafficBuilder";
+import { createVoiceRibbonSystem, VoiceRibbonRig } from "./voiceRibbonBuilder";
+import {
+  getPriorityColorForScore,
+  SceneBarProjection,
+  WardBarInput,
+} from "../storyTypes";
 
 function clamp01(v: number) {
   return Math.max(0, Math.min(1, v));
-}
-
-function lerp(a: number, b: number, t: number) {
-  return a + (b - a) * t;
 }
 
 function smoothstep(e0: number, e1: number, x: number) {
@@ -23,10 +28,9 @@ function smoothstep(e0: number, e1: number, x: number) {
 }
 
 /**
- * Generates an organic multi-ridge curved horizon mountain range silhouette
- * using Shape/Extrude ribbon instead of simplistic single-triangle cone peaks.
+ * Kailasagiri multi-ridge coastal headland silhouette framing the Bay of Bengal horizon.
  */
-function createOrganicHorizonRidgeGeo(
+function createCoastalHeadlandGeo(
   width: number,
   baseHeight: number,
   seed: number
@@ -35,46 +39,48 @@ function createOrganicHorizonRidgeGeo(
   const half = width * 0.5;
   shape.moveTo(-half, -1);
 
-  const steps = 40;
+  const steps = 48;
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const x = -half + t * width;
-    const edgeEnv = Math.sin(t * Math.PI);
-    const wave =
-      Math.sin(t * 7.2 + seed) * 0.42 +
-      Math.sin(t * 14.5 + seed * 1.9) * 0.22 +
-      Math.cos(t * 23.0 + seed * 0.7) * 0.1;
-    const y = Math.max(0.2, edgeEnv * baseHeight * (0.62 + wave * 0.38));
+    const env = Math.sin(t * Math.PI);
+    const ridge =
+      Math.sin(t * 6.4 + seed) * 0.44 +
+      Math.sin(t * 13.8 + seed * 1.7) * 0.24 +
+      Math.cos(t * 21.0 + seed * 0.6) * 0.1;
+    const y = Math.max(0.15, env * baseHeight * (0.58 + ridge * 0.42));
     shape.lineTo(x, y);
   }
 
   shape.lineTo(half, -1);
   shape.closePath();
-
-  const geo = new THREE.ShapeGeometry(shape, 16);
-  return geo;
+  return new THREE.ShapeGeometry(shape, 18);
 }
 
 export interface AnimeStoryWorldRig {
   root: THREE.Group;
   update: (progress: number, elapsed: number) => void;
+  projectWardBars: (camera: THREE.Camera) => SceneBarProjection[];
   dispose: () => void;
 }
 
 /**
- * Unified, art-directed Indian coastal ward environment uniting the street canyon
- * (flagstone pavements, downpipes, balconies, pitched roofs, branching sprig trees,
- * organic mountain ridges, moving auto-rickshaws/pedestrians) and the second-floor
- * Municipal Civic Kendra overlooking that very street through an open glass gallery.
+ * Cohesive stylized Visakhapatnam civic diorama linking:
+ * - Main Road school-zone street, Telugu shop signage, swaying coastal palms & Gulmohar canopies
+ * - Flooded school-gate pothole, swerving auto-rickshaws, pre-dawn road crew & asphalt roller
+ * - Floor 2 Municipal Civic Studio with oak drafting table, progressive Ch 04 tags,
+ *   real-data Ch 05 priority grid bars, and re-blocked Ch 06 over-the-shoulder console
+ * - Continuous 3D Voice Ribbon weaving sequentially across all 9 chapters
  */
 export function createAnimeStoryWorld(
   atmosphere: AnimeAtmosphereUniforms,
-  textures: AnimeWorldTextures
+  textures: AnimeWorldTextures,
+  wardBarsData: WardBarInput[] = []
 ): AnimeStoryWorldRig {
   const root = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
 
-  const inkMat = createDelicateInkOutlineMaterial(0.0042, "#241e32");
+  const inkMat = createDelicateInkOutlineMaterial(0.0038, "#172536");
   disposables.push(inkMat);
 
   const track = <T extends THREE.BufferGeometry>(g: T): T => {
@@ -129,9 +135,9 @@ export function createAnimeStoryWorld(
   };
 
   // =========================================================================
-  // 1. MULTI-SKY ATMOSPHERE + DRIFTING PARALLAX CLOUDS + CREPUSCULAR RAYS
+  // 1. MULTI-SKY ATMOSPHERE, CLOUDS, BAY OF BENGAL HORIZON & KAILASAGIRI RIDGE
   // =========================================================================
-  const skyGeo = track(new THREE.SphereGeometry(68, 32, 24));
+  const skyGeo = track(new THREE.SphereGeometry(72, 32, 24));
   const skyDuskMat = new THREE.MeshBasicMaterial({
     map: textures.skyDuskMap,
     side: THREE.BackSide,
@@ -175,8 +181,8 @@ export function createAnimeStoryWorld(
   const cloudSprites: THREE.Mesh[] = [];
   for (const [cx, cy, cz, sc] of [
     [-11, 10.5, -38, 1.35],
-    [3, 11.8, -46, 1.65],
-    [14, 9.2, -34, 1.2],
+    [4, 12.2, -46, 1.65],
+    [14, 9.4, -34, 1.2],
   ]) {
     const cm = new THREE.Mesh(cloudPlaneGeo, cloudPlaneMat);
     cm.position.set(cx, cy, cz);
@@ -185,105 +191,112 @@ export function createAnimeStoryWorld(
     cloudSprites.push(cm);
   }
 
-  const beamGeo = track(new THREE.PlaneGeometry(3.4, 15));
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: "#ffd9a0",
-    transparent: true,
-    opacity: 0.075,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  disposables.push(beamMat);
-  const sunBeams: THREE.Mesh[] = [];
-  for (const [bx, bz] of [
-    [-0.9, 0.4],
-    [1.2, -5.8],
-  ]) {
-    const beam = new THREE.Mesh(beamGeo, beamMat);
-    beam.position.set(bx, 5.4, bz);
-    beam.rotation.set(0.15, 0.35, -0.34);
-    root.add(beam);
-    sunBeams.push(beam);
-  }
+  // Coastal Bay of Bengal horizon strip beyond avenue end
+  const seaMat = createSeaHorizonMaterial(atmosphere);
+  disposables.push(seaMat);
+  const seaPlane = new THREE.Mesh(track(new THREE.PlaneGeometry(110, 42)), seaMat);
+  seaPlane.rotation.x = -Math.PI / 2;
+  seaPlane.position.set(4, -0.35, -45);
+  root.add(seaPlane);
+
+  // Kailasagiri headland ridges + distant lighthouse beacon
+  const farRidgeMat = cel("#2e445e", { rim: 0.18 });
+  const nearRidgeMat = cel("#243952", { rim: 0.22 });
+  const farRidge = new THREE.Mesh(track(createCoastalHeadlandGeo(54, 6.2, 1.3)), farRidgeMat);
+  farRidge.position.set(10, -0.35, -38);
+  root.add(farRidge);
+
+  const nearRidge = new THREE.Mesh(track(createCoastalHeadlandGeo(36, 4.1, 3.6)), nearRidgeMat);
+  nearRidge.position.set(-12, -0.35, -31);
+  root.add(nearRidge);
 
   // =========================================================================
-  // 2. PAVEMENT, FLAGSTONE FOOTPATHS, CURBS & ARCHITECTURAL TOWN BUILDINGS
+  // 2. ROADWAY, WET ASPHALT SHEEN, SCHOOL ARCHWAY & TELUGU STOREFRONTS
   // =========================================================================
   const districtGroup = new THREE.Group();
   root.add(districtGroup);
 
-  const apronGeo = track(new THREE.PlaneGeometry(140, 140));
-  const apronMat = cel("#292c3b", { rim: 0.08, spec: 0.02 });
+  const apronGeo = track(new THREE.PlaneGeometry(140, 120));
+  const apronMat = cel("#1d2a3d", { rim: 0.1, spec: 0.03 });
   const apron = new THREE.Mesh(apronGeo, apronMat);
   apron.rotation.x = -Math.PI / 2;
-  apron.position.y = -0.02;
+  apron.position.set(0, -0.02, -14);
   districtGroup.add(apron);
 
-  const roadGeo = track(new THREE.PlaneGeometry(5.2, 34));
-  const roadMat = cel("#ffffff", { map: textures.roadPainterlyMap, rim: 0.14, spec: 0.14 });
+  const roadGeo = track(new THREE.PlaneGeometry(5.2, 36));
+  const roadMat = cel("#ffffff", { map: textures.roadPainterlyMap, rim: 0.14, spec: 0.16 });
   const road = addOutlined(roadGeo, roadMat, districtGroup, false, true, false);
   road.rotation.x = -Math.PI / 2;
-  road.position.set(0, 0.002, -6.5);
+  road.position.set(0, 0.002, -8.0);
 
-  const pavMat = cel("#ffffff", { map: textures.pavingStoneMap, rim: 0.2, spec: 0.03 });
-  const kerbYellowMat = cel("#de9d28", { rim: 0.28, spec: 0.06 });
-  const kerbDarkMat = cel("#232836", { rim: 0.18, spec: 0.04 });
-  const sidewalkGeo = track(new THREE.BoxGeometry(3.4, 0.14, 34));
-  const kerbBlockGeo = track(new THREE.BoxGeometry(0.19, 0.17, 0.96));
+  const wetSheenMat = createWetAsphaltSheenMaterial(atmosphere);
+  disposables.push(wetSheenMat);
+  const wetSheen = new THREE.Mesh(track(new THREE.PlaneGeometry(4.8, 34)), wetSheenMat);
+  wetSheen.rotation.x = -Math.PI / 2;
+  wetSheen.position.set(0, 0.006, -8.0);
+  districtGroup.add(wetSheen);
+
+  const pavMat = cel("#ffffff", { map: textures.pavingStoneMap, rim: 0.2, spec: 0.04 });
+  const kerbYellowMat = cel("#e5a93c", { rim: 0.28, spec: 0.08 });
+  const kerbDarkMat = cel("#233145", { rim: 0.18, spec: 0.04 });
+  const sidewalkGeo = track(new RoundedBoxGeometry(3.4, 0.14, 36, 2, 0.03));
+  const kerbBlockGeo = track(new RoundedBoxGeometry(0.19, 0.17, 0.96, 2, 0.03));
 
   for (const side of [-1, 1]) {
     const pav = addOutlined(sidewalkGeo, pavMat, districtGroup, false, true, true);
-    pav.position.set(side * 4.3, 0.07, -6.5);
+    pav.position.set(side * 4.3, 0.07, -8.0);
 
-    for (let kz = -20; kz <= 9; kz += 1.0) {
+    for (let kz = -22; kz <= 9; kz += 1.0) {
       const kMat = Math.abs(Math.round(kz)) % 2 === 0 ? kerbYellowMat : kerbDarkMat;
       const kerb = addOutlined(kerbBlockGeo, kMat, districtGroup, true, true, false);
       kerb.position.set(side * 2.68, 0.085, kz);
     }
   }
 
-  // Detailed Neighborhood Townhouse Facades (pitched eaves, downpipes, pillars, awnings, terraces)
+  // Neighborhood Beveled Mid-Poly Townhouses + Telugu Storefront Signage
   const facadeMats = [
     cel("#ffffff", { map: textures.facadeWarmPlasterMap, rim: 0.3 }),
     cel("#ffffff", { map: textures.facadeTerracottaMap, rim: 0.3 }),
     cel("#ffffff", { map: textures.facadeMintPlasterMap, rim: 0.3 }),
   ];
   const concreteTrimMat = cel("#c2b3a0", { rim: 0.25 });
-  const ironGrillMat = cel("#1f2636", { rim: 0.22, spec: 0.18 });
+  const ironGrillMat = cel("#1d2b3e", { rim: 0.22, spec: 0.18 });
   const terracottaTileMat = cel("#8f4635", { rim: 0.3 });
-  const roofMat = cel("#44425a", { rim: 0.22 });
-  const pipeMat = cel("#3b4252", { rim: 0.25 });
+  const roofMat = cel("#3d455c", { rim: 0.22 });
   const awningMats = [cel("#29614e"), cel("#a34739"), cel("#2a5a75")];
-  const warmSignMat = cel("#ffe29a", { emissive: "#ffb347", emStrength: 0.65 });
-  const tankMat = cel("#1e293b", { rim: 0.25, spec: 0.2 });
+  const tankMat = cel("#1d2c3f", { rim: 0.25, spec: 0.2 });
+
+  const shopSignMat = new THREE.MeshBasicMaterial({ map: textures.shopSignMap });
+  const schoolSignMat = new THREE.MeshBasicMaterial({ map: textures.schoolSignMap });
+  const officeSignMat = new THREE.MeshBasicMaterial({ map: textures.officeSignMap });
+  disposables.push(shopSignMat, schoolSignMat, officeSignMat);
 
   const leftSpecs = [
-    { z: 4.0, h: 3.1, w: 2.3, d: 3.0, pitched: false },
-    { z: 0.4, h: 4.1, w: 2.4, d: 3.2, pitched: true },
-    { z: -3.4, h: 3.4, w: 2.3, d: 3.1, pitched: false },
-    { z: -7.2, h: 4.5, w: 2.5, d: 3.2, pitched: true },
-    { z: -11.2, h: 3.6, w: 2.4, d: 3.2, pitched: false },
-    { z: -15.2, h: 4.2, w: 2.4, d: 3.2, pitched: true },
+    { z: 3.6, h: 3.1, w: 2.3, d: 3.0, pitched: false, sign: "school" as const },
+    { z: -0.2, h: 4.1, w: 2.4, d: 3.2, pitched: true, sign: "shop" as const },
+    { z: -4.2, h: 3.4, w: 2.3, d: 3.1, pitched: false, sign: null },
+    { z: -8.2, h: 4.5, w: 2.5, d: 3.2, pitched: true, sign: null },
+    { z: -12.4, h: 3.6, w: 2.4, d: 3.2, pitched: false, sign: "shop" as const },
+    { z: -16.6, h: 4.2, w: 2.4, d: 3.2, pitched: true, sign: null },
   ];
 
   const rightSpecs = [
-    { z: 4.0, h: 3.3, w: 2.3, d: 3.0, pitched: true },
-    { z: -6.8, h: 4.2, w: 2.5, d: 3.2, pitched: false },
-    { z: -10.8, h: 3.7, w: 2.4, d: 3.1, pitched: true },
-    { z: -14.8, h: 4.4, w: 2.4, d: 3.2, pitched: false },
+    { z: 3.8, h: 3.3, w: 2.3, d: 3.0, pitched: true, sign: "shop" as const },
+    { z: -6.8, h: 4.2, w: 2.5, d: 3.2, pitched: false, sign: null },
+    { z: -11.0, h: 3.7, w: 2.4, d: 3.1, pitched: true, sign: null },
+    { z: -15.2, h: 4.4, w: 2.4, d: 3.2, pitched: false, sign: null },
   ];
 
   const buildArchitecture = (
     side: -1 | 1,
-    b: { z: number; h: number; w: number; d: number; pitched: boolean },
+    b: { z: number; h: number; w: number; d: number; pitched: boolean; sign: "school" | "shop" | null },
     idx: number
   ) => {
     const bx = side * 4.85;
     const facingX = bx - side * (b.w * 0.5);
     const fm = facadeMats[(idx + (side > 0 ? 1 : 0)) % facadeMats.length];
 
-    const body = addOutlined(track(new THREE.BoxGeometry(b.w, b.h, b.d)), fm, districtGroup);
+    const body = addOutlined(track(new RoundedBoxGeometry(b.w, b.h, b.d, 2, 0.05)), fm, districtGroup);
     body.position.set(bx, b.h * 0.5 + 0.14, b.z);
 
     if (b.pitched) {
@@ -296,7 +309,7 @@ export function createAnimeStoryWorld(
       slope.position.set(bx, b.h + 0.62, b.z);
     } else {
       const parapet = addOutlined(
-        track(new THREE.BoxGeometry(b.w + 0.22, 0.22, b.d + 0.22)),
+        track(new RoundedBoxGeometry(b.w + 0.22, 0.22, b.d + 0.22, 2, 0.04)),
         roofMat,
         districtGroup
       );
@@ -305,169 +318,206 @@ export function createAnimeStoryWorld(
       tank.position.set(bx + side * 0.35, b.h + 0.62, b.z - 0.5);
     }
 
-    // Ground storefront wooden veranda columns & sloped awning
-    for (const pz of [-b.d * 0.36, b.d * 0.36]) {
-      const col = addOutlined(track(new THREE.CylinderGeometry(0.055, 0.065, 1.12, 8)), concreteTrimMat, districtGroup);
-      col.position.set(facingX - side * 0.45, 0.7, b.z + pz);
-    }
-
-    const downPipe = addOutlined(track(new THREE.CylinderGeometry(0.032, 0.032, b.h, 8)), pipeMat, districtGroup);
-    downPipe.position.set(facingX - side * 0.03, b.h * 0.5 + 0.14, b.z + b.d * 0.46);
-
     const awning = addOutlined(
-      track(new THREE.BoxGeometry(0.64, 0.055, b.d * 0.8)),
+      track(new RoundedBoxGeometry(0.64, 0.055, b.d * 0.8, 2, 0.02)),
       awningMats[idx % awningMats.length],
       districtGroup
     );
     awning.position.set(facingX - side * 0.28, 1.24, b.z);
     awning.rotation.z = side * 0.32;
 
-    const sign = addOutlined(
-      track(new THREE.BoxGeometry(0.07, 0.24, b.d * 0.44)),
-      warmSignMat,
-      districtGroup,
-      false,
-      false,
-      true
-    );
-    sign.position.set(facingX - side * 0.06, 1.56, b.z);
+    if (b.sign) {
+      const signBoard = new THREE.Mesh(
+        track(new THREE.PlaneGeometry(b.d * 0.68, 0.38)),
+        b.sign === "school" ? schoolSignMat : shopSignMat
+      );
+      signBoard.position.set(facingX - side * 0.07, 1.62, b.z);
+      signBoard.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+      districtGroup.add(signBoard);
+    }
 
-    // First-Floor Balcony Slab + Railing + Flower Box
-    const balc = addOutlined(track(new THREE.BoxGeometry(0.54, 0.1, b.d * 0.62)), concreteTrimMat, districtGroup);
+    const balc = addOutlined(track(new RoundedBoxGeometry(0.54, 0.1, b.d * 0.62, 2, 0.03)), concreteTrimMat, districtGroup);
     balc.position.set(facingX - side * 0.24, 2.15, b.z);
 
     const rail = addOutlined(track(new THREE.BoxGeometry(0.045, 0.32, b.d * 0.6)), ironGrillMat, districtGroup);
     rail.position.set(facingX - side * 0.48, 2.35, b.z);
-
-    if (b.h >= 3.4) {
-      const chajja = addOutlined(track(new THREE.BoxGeometry(0.36, 0.07, b.d * 0.68)), concreteTrimMat, districtGroup);
-      chajja.position.set(facingX - side * 0.16, 3.12, b.z);
-    }
   };
 
   leftSpecs.forEach((b, i) => buildArchitecture(-1, b, i));
   rightSpecs.forEach((b, i) => buildArchitecture(1, b, i));
 
+  // School Gate Archway on West Sidewalk right by Pothole Hero
+  const gatePillarGeo = track(new RoundedBoxGeometry(0.28, 2.4, 0.28, 2, 0.04));
+  const pillarMat = cel("#d9ccb8", { rim: 0.26 });
+  for (const gz of [1.9, 3.4]) {
+    const gp = addOutlined(gatePillarGeo, pillarMat, districtGroup);
+    gp.position.set(-2.95, 1.34, gz);
+  }
+  const gateSignBanner = new THREE.Mesh(track(new THREE.PlaneGeometry(1.7, 0.48)), schoolSignMat);
+  gateSignBanner.position.set(-2.95, 2.52, 2.65);
+  gateSignBanner.rotation.y = Math.PI / 2;
+  districtGroup.add(gateSignBanner);
+
   // =========================================================================
-  // 3. FLOOR 2 CIVIC OFFICE OVERLOOKING STREET (OPEN PANORAMIC STUDIO)
+  // 3. FLOOR 2 CIVIC OFFICE (OPEN SPACE + RE-BLOCKED OTS WORKSPACE CH 04-06)
   // =========================================================================
-  const groundCivicShop = addOutlined(track(new THREE.BoxGeometry(2.6, 2.32, 3.8)), facadeMats[2], districtGroup);
+  const groundCivicShop = addOutlined(
+    track(new RoundedBoxGeometry(2.6, 2.32, 3.8, 2, 0.05)),
+    facadeMats[2],
+    districtGroup
+  );
   groundCivicShop.position.set(5.0, 1.3, -2.1);
 
-  const groundShopAwning = addOutlined(track(new THREE.BoxGeometry(0.65, 0.07, 3.1)), awningMats[0], districtGroup);
-  groundShopAwning.position.set(3.45, 1.25, -2.1);
-  groundShopAwning.rotation.z = 0.32;
+  const officeBanner = new THREE.Mesh(track(new THREE.PlaneGeometry(2.2, 0.46)), officeSignMat);
+  officeBanner.position.set(3.64, 1.72, -2.1);
+  officeBanner.rotation.y = -Math.PI / 2;
+  districtGroup.add(officeBanner);
 
   const civicOfficeGroup = new THREE.Group();
   civicOfficeGroup.position.set(4.95, 2.48, -2.1);
   districtGroup.add(civicOfficeGroup);
 
-  const officeFloorMat = cel("#6b4c39", { rim: 0.2, spec: 0.08, emissive: "#3b2a20", emStrength: 0.22 });
-  const officeWallMat = cel("#3f4c70", { rim: 0.26, emissive: "#ffe4b8", emStrength: 0.24, doubleSided: true });
-  const walnutBeamMat = cel("#3f2e26", { rim: 0.22 });
+  // Warm illuminated interior wood floor & slate-teal plastered walls (never pure dark!)
+  const officeFloorMat = cel("#7a5842", { rim: 0.25, spec: 0.1, emissive: "#4f3828", emStrength: 0.35 });
+  const officeWallMat = cel("#3f5978", { rim: 0.3, emissive: "#b5d2eb", emStrength: 0.28, doubleSided: true });
+  const walnutBeamMat = cel("#4c372d", { rim: 0.22, emissive: "#302119", emStrength: 0.18 });
 
-  const offFloor = addOutlined(track(new THREE.BoxGeometry(3.4, 0.16, 4.1)), officeFloorMat, civicOfficeGroup);
-  offFloor.position.set(0, -0.08, 0);
+  const offFloor = addOutlined(track(new RoundedBoxGeometry(4.4, 0.16, 4.6, 2, 0.03)), officeFloorMat, civicOfficeGroup);
+  offFloor.position.set(0.25, -0.08, 0);
 
-  const offEastWall = addOutlined(track(new THREE.BoxGeometry(0.18, 2.55, 4.1)), officeWallMat, civicOfficeGroup);
-  offEastWall.position.set(1.62, 1.27, 0);
+  // Pushed East wall cleanly behind Camera 06 (x = +2.35 -> zero collision!)
+  const offEastWall = addOutlined(track(new THREE.BoxGeometry(0.18, 2.7, 4.6)), officeWallMat, civicOfficeGroup);
+  offEastWall.position.set(2.35, 1.35, 0);
 
-  const offNorthWall = addOutlined(track(new THREE.BoxGeometry(3.4, 2.55, 0.18)), officeWallMat, civicOfficeGroup);
-  offNorthWall.position.set(0, 1.27, -1.96);
-
-  // Warm Wooden Bookshelf & Illuminated Wall Notice Board inside Studio
-  const shelfFrame = addOutlined(track(new THREE.BoxGeometry(0.28, 1.8, 1.15)), walnutBeamMat, civicOfficeGroup);
-  shelfFrame.position.set(1.42, 0.9, -1.25);
+  const offNorthWall = addOutlined(track(new THREE.BoxGeometry(4.4, 2.7, 0.18)), officeWallMat, civicOfficeGroup);
+  offNorthWall.position.set(0.25, 1.35, -2.2);
 
   const wallBoard = addOutlined(
-    track(new THREE.BoxGeometry(0.04, 0.84, 1.35)),
-    cel("#b8a386", { emissive: "#524332", emStrength: 0.1 }),
+    track(new RoundedBoxGeometry(1.4, 0.88, 0.05, 2, 0.02)),
+    cel("#cbd5e1", { emissive: "#64748b", emStrength: 0.2 }),
     civicOfficeGroup,
     false,
     false,
     true
   );
-  wallBoard.position.set(1.48, 1.48, -0.2);
+  wallBoard.position.set(-0.2, 1.56, -2.08);
 
-  const offRoof = addOutlined(track(new THREE.BoxGeometry(3.75, 0.22, 4.35)), roofMat, civicOfficeGroup);
-  offRoof.position.set(0.05, 2.62, 0);
+  const offRoof = addOutlined(track(new THREE.BoxGeometry(4.6, 0.2, 4.7)), roofMat, civicOfficeGroup);
+  offRoof.position.set(0.25, 2.72, 0);
 
-  const baySill = addOutlined(track(new THREE.BoxGeometry(0.24, 0.32, 4.0)), walnutBeamMat, civicOfficeGroup);
-  baySill.position.set(-1.58, 0.16, 0);
+  // Wide Open West Window Gallery looking directly over Visakhapatnam Main Road
+  const baySill = addOutlined(track(new RoundedBoxGeometry(0.22, 0.28, 4.4, 2, 0.03)), walnutBeamMat, civicOfficeGroup);
+  baySill.position.set(-1.62, 0.14, 0);
 
-  const mullionGeo = track(new THREE.BoxGeometry(0.11, 2.55, 0.11));
-  const rearCornerMullion = addOutlined(mullionGeo, walnutBeamMat, civicOfficeGroup);
-  rearCornerMullion.position.set(-1.58, 1.27, -1.92);
+  // Oak Civic Drafting Table (`Ch 04` AI Tags & `Ch 05` Ward Priority Bars)
+  const oakTableMat = cel("#8c654a", { rim: 0.3, spec: 0.12, emissive: "#422d1e", emStrength: 0.2 });
+  const mapTableTop = addOutlined(track(new RoundedBoxGeometry(1.58, 0.1, 1.75, 2, 0.03)), oakTableMat, civicOfficeGroup);
+  mapTableTop.position.set(-0.42, 0.74, 0.1);
 
-  // Oak Civic Map Drafting Table inside studio
-  const oakTableMat = cel("#7c5840", { rim: 0.28, spec: 0.1 });
-  const mapTableTop = addOutlined(track(new THREE.BoxGeometry(1.58, 0.1, 1.75)), oakTableMat, civicOfficeGroup);
-  mapTableTop.position.set(-0.32, 0.74, 0.05);
-
-  const tableBase = addOutlined(track(new THREE.BoxGeometry(1.18, 0.72, 1.35)), cel("#3e2c23"), civicOfficeGroup);
-  tableBase.position.set(-0.32, 0.35, 0.05);
+  const tableBase = addOutlined(track(new RoundedBoxGeometry(1.18, 0.72, 1.35, 2, 0.03)), cel("#3e2c23"), civicOfficeGroup);
+  tableBase.position.set(-0.42, 0.35, 0.1);
 
   const blueprintSurface = new THREE.Mesh(
-    track(new THREE.PlaneGeometry(1.36, 1.48)),
-    new THREE.MeshBasicMaterial({ map: textures.wardMapTableTex, transparent: true, opacity: 0.96 })
+    track(new THREE.PlaneGeometry(1.38, 1.52)),
+    new THREE.MeshBasicMaterial({ map: textures.wardMapTableTex, transparent: true, opacity: 0.98 })
   );
   blueprintSurface.rotation.x = -Math.PI / 2;
-  blueprintSurface.position.set(-0.32, 0.802, 0.05);
+  blueprintSurface.position.set(-0.42, 0.802, 0.1);
   civicOfficeGroup.add(blueprintSurface);
 
-  // Ch 04 Live CanvasTexture AI Transformation Projection Sheet directly above Table Map
-  const aiSheetMat = new THREE.MeshBasicMaterial({
-    map: textures.aiAnalysisSheetTex,
-    transparent: true,
-    opacity: 0,
-    side: THREE.DoubleSide,
+  // Ch 04: 4 Tactile Beveled 3D Structured Tag Plaques appearing 1-by-1 with scroll
+  const tagSpecs: Array<[string, number, number, number]> = [
+    ["#38BDF8", -0.78, 1.18, -0.25],
+    ["#FF003C", -0.22, 1.24, -0.25],
+    ["#34D399", -0.78, 0.96, 0.25],
+    ["#FF9D00", -0.22, 1.02, 0.25],
+  ];
+  const aiTagMeshes: Array<{ mesh: THREE.Mesh; mat: THREE.ShaderMaterial; baseY: number; idx: number }> = [];
+  tagSpecs.forEach(([col, x, y, z], idx) => {
+    const mat = cel(col, { emissive: col, emStrength: 0.55, opacity: 0, rim: 0.5 });
+    const mesh = addOutlined(track(new RoundedBoxGeometry(0.42, 0.16, 0.04, 2, 0.02)), mat, civicOfficeGroup, false, false, false);
+    mesh.position.set(x, y, z);
+    mesh.rotation.set(-0.18, -0.76, 0);
+    aiTagMeshes.push({ mesh, mat, baseY: y, idx });
   });
-  disposables.push(aiSheetMat);
-  const aiSheetMesh = new THREE.Mesh(track(new THREE.PlaneGeometry(1.36, 0.68)), aiSheetMat);
-  aiSheetMesh.position.set(-0.34, 1.15, 0.05);
-  aiSheetMesh.rotation.set(-0.18, -0.78, 0);
-  civicOfficeGroup.add(aiSheetMesh);
 
-  // Ch 05 Extruded 3D Ward Cluster Relief Bars rising from Map Blueprint
-  const reliefGeo = track(new THREE.BoxGeometry(0.18, 1, 0.18));
-  const wardHeights = [0.22, 0.68, 0.31, 0.54, 0.18, 0.78, 0.28, 0.44, 0.62];
-  const wardReliefBars: THREE.Mesh[] = [];
-  wardHeights.forEach((h, i) => {
-    const isHot = h > 0.6;
-    const isMed = h > 0.45 && h <= 0.6;
-    const mat = cel(isHot ? "#f59e0b" : isMed ? "#60a5fa" : "#64748b", {
-      emissive: isHot ? "#d97706" : isMed ? "#2563eb" : "#000000",
-      emStrength: isHot ? 0.55 : isMed ? 0.28 : 0,
+  // Ch 05: Real-Data Ward Priority Bars using EXACT JanVoice Priority Colors (#FF003C / #FF9D00 / #A855F7 / #00FF40)
+  const effectiveWards: WardBarInput[] =
+    wardBarsData.length > 0
+      ? wardBarsData.slice(0, 6)
+      : [
+          { wardNumber: "1", wardName: "Kondapeta", densityTier: "Medium", score: 54 },
+          { wardNumber: "2", wardName: "Madhurawada", densityTier: "Medium", score: 88, isFollowed: true },
+          { wardNumber: "3", wardName: "Marikavalasa", densityTier: "Medium", score: 62 },
+          { wardNumber: "14", wardName: "Gajuwaka", densityTier: "High", score: 74 },
+          { wardNumber: "98", wardName: "Bheemili", densityTier: "Low", score: 34 },
+        ];
+
+  const barBaseGeo = track(new RoundedBoxGeometry(0.18, 1.0, 0.18, 2, 0.03));
+  interface WardBarRig {
+    mesh: THREE.Mesh;
+    mat: THREE.ShaderMaterial;
+    halo: THREE.Mesh;
+    haloMat: THREE.MeshBasicMaterial;
+    targetH: number;
+    data: WardBarInput;
+    color: string;
+  }
+  const wardBarRigs: WardBarRig[] = [];
+
+  effectiveWards.forEach((wd, i) => {
+    const color = getPriorityColorForScore(wd.score, wd.status);
+    const mat = cel(color, {
+      emissive: color,
+      emStrength: wd.isFollowed ? 0.65 : 0.32,
       opacity: 0,
+      rim: 0.45,
     });
     const col = i % 3;
     const row = Math.floor(i / 3);
-    const bar = addOutlined(reliefGeo, mat, civicOfficeGroup, true, true, true);
-    bar.userData = { targetH: h, mat };
-    bar.position.set(-0.68 + col * 0.36, 0.8, -0.32 + row * 0.36);
+    const lx = -0.82 + col * 0.4;
+    const lz = -0.22 + row * 0.48;
+    const targetH = Math.max(0.24, (wd.score / 100) * 0.92);
+
+    const bar = addOutlined(barBaseGeo, mat, civicOfficeGroup, true, true, true);
+    bar.position.set(lx, 0.8, lz);
     bar.scale.set(1, 0.01, 1);
-    wardReliefBars.push(bar);
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: "#FF003C",
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+    });
+    disposables.push(haloMat);
+    const halo = new THREE.Mesh(track(new THREE.RingGeometry(0.13, 0.17, 24)), haloMat);
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.set(lx, 0.82, lz);
+    civicOfficeGroup.add(halo);
+
+    wardBarRigs.push({ mesh: bar, mat, halo, haloMat, targetH, data: wd, color });
   });
 
-  // Architect Lamp & Real `/mp` Widescreen Console beside Meera (`Ch 06`)
-  const deskLampBase = addOutlined(track(new THREE.CylinderGeometry(0.025, 0.035, 0.38, 10)), cel("#d97706"), civicOfficeGroup);
-  deskLampBase.position.set(0.28, 0.96, -0.62);
-  const deskShade = addOutlined(track(new THREE.ConeGeometry(0.14, 0.14, 14)), cel("#1e3a5f"), civicOfficeGroup);
-  deskShade.position.set(0.18, 1.15, -0.56);
-  deskShade.rotation.z = 0.45;
+  // Ch 06: Re-blocked Widescreen `/mp` Console + Meera Seated Clearly in OTS Angle
+  // Placed at local (0.15, 1.08, -0.62) rotated +0.85 rad so +Z monitor screen faces east-southeast directly toward OTS camera!
+  const deskLampBase = addOutlined(track(new THREE.CylinderGeometry(0.03, 0.04, 0.42, 10)), cel("#eab308"), civicOfficeGroup);
+  deskLampBase.position.set(-0.22, 0.99, -0.68);
+  const deskShade = addOutlined(track(new THREE.ConeGeometry(0.16, 0.15, 14)), cel("#2563EB", { emissive: "#ffd599", emStrength: 0.35 }), civicOfficeGroup);
+  deskShade.position.set(-0.14, 1.2, -0.62);
+  deskShade.rotation.z = -0.45;
 
-  const consoleFrame = addOutlined(track(new THREE.BoxGeometry(0.74, 0.42, 0.035)), cel("#1e293b"), civicOfficeGroup);
-  consoleFrame.position.set(0.18, 1.07, 0.52);
-  consoleFrame.rotation.set(-0.28, -0.82, 0);
+  const consoleFrame = addOutlined(track(new RoundedBoxGeometry(0.86, 0.48, 0.045, 2, 0.02)), cel("#1d2d44"), civicOfficeGroup);
+  consoleFrame.position.set(-0.08, 1.08, -0.68);
+  consoleFrame.rotation.set(-0.08, 0.9, 0);
 
-  const consoleStand = addOutlined(track(new THREE.CylinderGeometry(0.025, 0.055, 0.24, 10)), cel("#334155"), civicOfficeGroup);
-  consoleStand.position.set(0.18, 0.91, 0.54);
+  const consoleStand = addOutlined(track(new THREE.CylinderGeometry(0.03, 0.06, 0.24, 10)), cel("#334155"), civicOfficeGroup);
+  consoleStand.position.set(-0.08, 0.9, -0.68);
 
   const consoleScreenFace = new THREE.Mesh(
-    track(new THREE.PlaneGeometry(0.71, 0.39)),
+    track(new THREE.PlaneGeometry(0.81, 0.44)),
     new THREE.MeshBasicMaterial({ map: textures.mpMonitorTex })
   );
-  consoleScreenFace.position.set(0, 0, 0.023);
+  consoleScreenFace.position.set(0, 0, 0.026);
   consoleFrame.add(consoleScreenFace);
 
   const authorityRig: AnimeCharacterRig = createAnimeCharacterRig(
@@ -475,22 +525,21 @@ export function createAnimeStoryWorld(
     textures.authorityFaceTex,
     "authority"
   );
-  authorityRig.root.position.set(0.7, 0.02, 0.05);
-  authorityRig.root.rotation.y = -1.42;
+  // Seated directly opposite consoleFrame facing north-west (-X/-Z)
+  authorityRig.root.position.set(0.68, 0.02, -0.18);
+  authorityRig.root.rotation.y = 2.42;
   civicOfficeGroup.add(authorityRig.root);
 
-  const chairSeat = addOutlined(track(new THREE.BoxGeometry(0.42, 0.07, 0.42)), cel("#362b26"), civicOfficeGroup);
-  chairSeat.position.set(0.78, 0.48, 0.07);
-  const chairBack = addOutlined(track(new THREE.BoxGeometry(0.07, 0.52, 0.42)), cel("#362b26"), civicOfficeGroup);
-  chairBack.position.set(0.96, 0.76, 0.07);
+  const chairSeat = addOutlined(track(new RoundedBoxGeometry(0.44, 0.07, 0.44, 2, 0.02)), cel("#3b2e28"), civicOfficeGroup);
+  chairSeat.position.set(0.68, 0.48, -0.18);
 
   // =========================================================================
-  // 4. ORGANIC BRANCHING SPRIG TREES, SWEEPING COASTAL HILLS & ISSUE PROPS
+  // 4. VISAKHAPATNAM COCONUT PALMS, GULMOHAR TREES, CREW & ISSUE PROPS
   // =========================================================================
-  const poleMat = cel("#293044", { rim: 0.22 });
+  const poleMat = cel("#29384d", { rim: 0.24 });
   const lampGlowMat = new THREE.MeshBasicMaterial({ color: "#ffe3a8", transparent: true, opacity: 1 });
   disposables.push(lampGlowMat);
-  const bulbGeo = track(new THREE.SphereGeometry(0.075, 12, 10));
+  const bulbGeo = track(new THREE.SphereGeometry(0.08, 12, 10));
   const lampBulbs: THREE.Mesh[] = [];
 
   for (const zPos of [3.5, -1.8, -7.0, -12.2]) {
@@ -502,8 +551,7 @@ export function createAnimeStoryWorld(
         new THREE.Vector3(xP - side * 0.14, 2.46, zPos),
         new THREE.Vector3(xP - side * 0.5, 2.48, zPos),
       ]);
-      const pGeo = track(new THREE.TubeGeometry(curve, 14, 0.03, 8, false));
-      addOutlined(pGeo, poleMat, districtGroup, true, false, false);
+      addOutlined(track(new THREE.TubeGeometry(curve, 14, 0.03, 8, false)), poleMat, districtGroup, true, false, false);
 
       const bulb = new THREE.Mesh(bulbGeo, lampGlowMat);
       bulb.position.set(xP - side * 0.5, 2.4, zPos);
@@ -512,7 +560,7 @@ export function createAnimeStoryWorld(
     }
   }
 
-  const wireMat = new THREE.MeshBasicMaterial({ color: "#1d2136", transparent: true, opacity: 0.68 });
+  const wireMat = new THREE.MeshBasicMaterial({ color: "#1d2b3e", transparent: true, opacity: 0.65 });
   disposables.push(wireMat);
   const uPoleGeo = track(new THREE.CylinderGeometry(0.042, 0.062, 4.6, 8));
   const crossGeo = track(new THREE.BoxGeometry(0.7, 0.055, 0.055));
@@ -531,8 +579,48 @@ export function createAnimeStoryWorld(
     districtGroup.add(new THREE.Mesh(track(new THREE.TubeGeometry(cat, 20, 0.011, 4, false)), wireMat));
   }
 
-  // Organic Forked Trunk + Painted Alpha Botanical Leaf Sprig Foliage Canopies
-  const trunkMat = cel("#543d30", { rim: 0.2 });
+  // Coastal Coconut Palm Trees
+  const palmTrunkMat = cel("#6e5340", { rim: 0.24 });
+  const palmFrondMat = cel("#ffffff", {
+    map: textures.palmFrondMap,
+    alphaTest: 0.22,
+    doubleSided: true,
+    rim: 0.4,
+  });
+  const frondGeo = track(new THREE.PlaneGeometry(1.5, 1.5));
+  const palmCrowns: THREE.Group[] = [];
+
+  for (const [px, pz, height] of [
+    [-3.15, -2.5, 3.6],
+    [3.15, -0.4, 3.8],
+    [-3.15, -9.8, 4.0],
+    [3.15, -13.2, 3.7],
+    [-3.15, -18.5, 3.9],
+    [3.15, -19.2, 3.8],
+  ]) {
+    const pCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(px, 0.14, pz),
+      new THREE.Vector3(px + (px < 0 ? 0.18 : -0.18), height * 0.52, pz - 0.12),
+      new THREE.Vector3(px + (px < 0 ? 0.3 : -0.3), height, pz + 0.08),
+    ]);
+    addOutlined(track(new THREE.TubeGeometry(pCurve, 12, 0.08, 8, false)), palmTrunkMat, districtGroup);
+
+    const crown = new THREE.Group();
+    crown.position.set(px + (px < 0 ? 0.3 : -0.3), height, pz + 0.08);
+    districtGroup.add(crown);
+    palmCrowns.push(crown);
+
+    for (let k = 0; k < 6; k++) {
+      const ang = (k / 6) * Math.PI * 2;
+      const fg = new THREE.Mesh(frondGeo, palmFrondMat);
+      fg.rotation.set(-0.55, ang, 0.35);
+      fg.position.set(Math.cos(ang) * 0.48, 0.15, Math.sin(ang) * 0.48);
+      crown.add(fg);
+    }
+  }
+
+  // Branching Gulmohar Trees
+  const trunkMat = cel("#543d30", { rim: 0.22 });
   const sprigMat = cel("#ffffff", {
     map: textures.foliageSprigMap,
     alphaTest: 0.25,
@@ -544,25 +632,17 @@ export function createAnimeStoryWorld(
   const canopyGroups: THREE.Group[] = [];
 
   for (const [tx, tz] of [
-    [-3.18, 1.5],
-    [3.18, 1.2],
-    [-3.18, -5.2],
+    [-3.18, 1.2],
+    [3.18, 1.8],
+    [-3.18, -6.4],
     [3.18, -8.5],
-    [-3.18, -12.6],
   ]) {
-    // Gnarled curved main trunk + 2 forked upper boughs
     const mainCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(tx, 0.14, tz),
       new THREE.Vector3(tx + 0.04, 0.95, tz + 0.04),
       new THREE.Vector3(tx - 0.05, 1.75, tz - 0.03),
     ]);
     addOutlined(track(new THREE.TubeGeometry(mainCurve, 10, 0.075, 8, false)), trunkMat, districtGroup);
-
-    const branchB = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(tx + 0.02, 1.25, tz),
-      new THREE.Vector3(tx + (tx < 0 ? 0.38 : -0.38), 1.85, tz + 0.16),
-    ]);
-    addOutlined(track(new THREE.TubeGeometry(branchB, 6, 0.04, 6, false)), trunkMat, districtGroup);
 
     const cg = new THREE.Group();
     cg.position.set(tx, 1.98, tz);
@@ -573,7 +653,6 @@ export function createAnimeStoryWorld(
       [0, 0.12, 0, 0.2, 1.15],
       [0.24, 0.26, 0.18, 1.1, 0.92],
       [-0.25, 0.18, -0.14, -0.8, 0.96],
-      [0.05, 0.38, -0.12, 2.2, 0.85],
     ]) {
       const sp = new THREE.Mesh(sprigGeo, sprigMat);
       sp.position.set(ox, oy, oz);
@@ -584,56 +663,36 @@ export function createAnimeStoryWorld(
     }
   }
 
-  // Sweeping Multi-Peak Coastal Ridges (replaces boxy triangular cones!)
-  const farRidgeMat = cel("#484269", { rim: 0.14 });
-  const nearRidgeMat = cel("#373556", { rim: 0.18 });
-  const farRidge = new THREE.Mesh(track(createOrganicHorizonRidgeGeo(48, 5.6, 1.4)), farRidgeMat);
-  farRidge.position.set(0, -0.3, -32);
-  districtGroup.add(farRidge);
-
-  const nearRidge = new THREE.Mesh(track(createOrganicHorizonRidgeGeo(36, 3.8, 3.8)), nearRidgeMat);
-  nearRidge.position.set(-2, -0.3, -25);
-  districtGroup.add(nearRidge);
-
-  // Pothole + Reflective Ripple Puddle + Bin + Active Dawn Roadwork Barrier & Safety Cones
+  // Pothole + Reflective Ripple Puddle + Ch 07 Repair Barriers & Crew
   const puddleMat = createWetPuddleMaterial(atmosphere);
   disposables.push(puddleMat);
-  const potholeRimMat = cel("#1d212e", { rim: 0.2, spec: 0.12 });
-  const potholeRim = addOutlined(track(new THREE.CylinderGeometry(0.55, 0.46, 0.035, 22)), potholeRimMat, districtGroup, false, true, false);
-  potholeRim.position.set(-0.68, 0.015, 1.3);
+  const potholeRimMat = cel("#1e293b", { rim: 0.22, spec: 0.14 });
+  const potholeRim = addOutlined(
+    track(new THREE.CylinderGeometry(0.58, 0.48, 0.04, 24)),
+    potholeRimMat,
+    districtGroup,
+    false,
+    true,
+    false
+  );
+  potholeRim.position.set(-0.35, 0.015, 1.35);
   potholeRim.scale.set(1.28, 1, 0.86);
 
-  const puddle = new THREE.Mesh(track(new THREE.CircleGeometry(0.49, 24)), puddleMat);
+  const puddle = new THREE.Mesh(track(new THREE.CircleGeometry(0.52, 24)), puddleMat);
   puddle.rotation.x = -Math.PI / 2;
-  puddle.position.set(-0.68, 0.036, 1.3);
+  puddle.position.set(-0.35, 0.038, 1.35);
   puddle.scale.set(1.22, 0.82, 1);
   districtGroup.add(puddle);
 
-  const bin = addOutlined(track(new THREE.CylinderGeometry(0.21, 0.18, 0.56, 14)), cel("#276a4d"), districtGroup);
-  bin.position.set(2.34, 0.42, 0.4);
-
-  const bagGeo = track(new THREE.DodecahedronGeometry(0.14, 0));
-  const litterMeshes: THREE.Mesh[] = [];
-  for (const [lx, lz, sc] of [
-    [2.02, 0.62, 1.0],
-    [1.86, 0.34, 0.85],
-    [2.15, 0.12, 0.78],
-  ]) {
-    const lm = addOutlined(bagGeo, cel(litterMeshes.length % 2 === 0 ? "#d7cab2" : "#3f4556"), districtGroup);
-    lm.position.set(lx, 0.11, lz);
-    lm.scale.set(sc, sc * 0.65, sc);
-    litterMeshes.push(lm);
-  }
-
-  // Active Dawn Repair Props (`Ch 07`): Safety Cones + Striped Municipal Barrier Sawhorse
-  const coneMat = cel("#ea580c", { opacity: 0, rim: 0.4 });
-  const barrierMat = cel("#f59e0b", { opacity: 0, rim: 0.35 });
+  const coneMat = cel("#ea580c", { opacity: 0, rim: 0.4, emissive: "#c2410c", emStrength: 0.22 });
+  const barrierMat = cel("#FF9D00", { opacity: 0, rim: 0.35, emissive: "#d97706", emStrength: 0.25 });
   const coneGeo = track(new THREE.ConeGeometry(0.13, 0.42, 12));
   const repairCones: THREE.Mesh[] = [];
   for (const [cx, cz] of [
-    [-1.28, 1.78],
-    [-0.08, 1.78],
-    [-1.28, 0.82],
+    [-1.08, 1.95],
+    [0.32, 1.95],
+    [-1.08, 0.75],
+    [0.32, 0.75],
   ]) {
     const cn = addOutlined(coneGeo, coneMat, districtGroup);
     cn.position.set(cx, 0.22, cz);
@@ -641,42 +700,38 @@ export function createAnimeStoryWorld(
   }
 
   const barrierGroup = new THREE.Group();
-  const barBeam = addOutlined(track(new THREE.BoxGeometry(1.15, 0.14, 0.08)), barrierMat, barrierGroup);
-  barBeam.position.set(-0.68, 0.46, 1.85);
+  const barBeam = addOutlined(track(new RoundedBoxGeometry(1.25, 0.14, 0.08, 2, 0.02)), barrierMat, barrierGroup);
+  barBeam.position.set(-0.38, 0.46, 2.02);
   districtGroup.add(barrierGroup);
 
+  // Ch 07 Field Engineers (high-vis vest + hardhat)
+  const crewRig1: AnimeCharacterRig = createAnimeCharacterRig(atmosphere, textures.characterFaceTex, "crew");
+  crewRig1.root.position.set(-1.32, 0.14, 1.05);
+  crewRig1.root.rotation.y = 1.45;
+  districtGroup.add(crewRig1.root);
+
   // =========================================================================
-  // 5. CITIZEN HERO ("AARAV"), LIVING TRAFFIC & SIGNAL STREAM TO CIVIC WINDOW
+  // 5. CITIZEN HERO ("AARAV"), LIVING TRAFFIC & CONTINUOUS 3D VOICE RIBBON
   // =========================================================================
   const citizenRig: AnimeCharacterRig = createAnimeCharacterRig(
     atmosphere,
     textures.characterFaceTex,
-    "citizen"
+    "citizen",
+    undefined,
+    textures.phoneScreenTex
   );
-  citizenRig.root.position.set(-1.62, 0.14, 2.75);
-  citizenRig.root.rotation.y = 0.78;
+  // Facing north-east (Math.PI - 0.42) straight toward the flooded school gate pothole
+  citizenRig.root.position.set(-1.28, 0.14, 2.55);
+  citizenRig.root.rotation.y = Math.PI - 0.42;
   districtGroup.add(citizenRig.root);
 
   const traffic: AnimeTrafficSystem = createAnimeTrafficSystem(atmosphere);
   districtGroup.add(traffic.group);
 
-  const dispatchCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-1.42, 1.38, 1.85),
-    new THREE.Vector3(0.45, 2.55, 0.65),
-    new THREE.Vector3(2.85, 3.45, -1.35),
-    new THREE.Vector3(4.62, 3.42, -2.05),
-  ]);
-  const wireStreamMat = new THREE.MeshBasicMaterial({ color: "#7dd3fc", transparent: true, opacity: 0 });
-  disposables.push(wireStreamMat);
-  const streamTube = new THREE.Mesh(track(new THREE.TubeGeometry(dispatchCurve, 56, 0.016, 6, false)), wireStreamMat);
-  root.add(streamTube);
+  const voiceRibbon: VoiceRibbonRig = createVoiceRibbonSystem();
+  root.add(voiceRibbon.mesh);
 
-  const signalSlipMat = new THREE.MeshBasicMaterial({ color: "#fef3c7", transparent: true, opacity: 0 });
-  disposables.push(signalSlipMat);
-  const signalSlip = new THREE.Mesh(track(new THREE.BoxGeometry(0.24, 0.025, 0.34)), signalSlipMat);
-  root.add(signalSlip);
-
-  // Morning Gulmohar Petals drifting peacefully across restored avenue (`Ch 08–09`)
+  // Morning Gulmohar petals drifting softly across clean golden avenue (`Ch 09`)
   const petalGeo = track(new THREE.PlaneGeometry(0.06, 0.036));
   const petalMat = new THREE.MeshBasicMaterial({
     color: "#fde68a",
@@ -688,18 +743,40 @@ export function createAnimeStoryWorld(
   const petals: THREE.Mesh[] = [];
   for (let i = 0; i < 28; i++) {
     const pm = new THREE.Mesh(petalGeo, petalMat);
-    pm.position.set(Math.sin(i * 2.1) * 3.8, 0.6 + (i % 6) * 0.5, 4.0 - i * 0.36);
+    pm.position.set(Math.sin(i * 2.1) * 3.8, 0.6 + (i % 6) * 0.5, 4.0 - i * 0.42);
     districtGroup.add(pm);
     petals.push(pm);
   }
 
+  const tmpProjVec = new THREE.Vector3();
+
   return {
     root,
+    projectWardBars: (camera: THREE.Camera): SceneBarProjection[] => {
+      return wardBarRigs.map((rig) => {
+        rig.mesh.updateWorldMatrix(true, false);
+        tmpProjVec.setFromMatrixPosition(rig.mesh.matrixWorld);
+        tmpProjVec.y += rig.mesh.scale.y * 0.5 + 0.18;
+        tmpProjVec.project(camera);
+        const visible = rig.mesh.visible && tmpProjVec.z < 1 && tmpProjVec.z > -1;
+        return {
+          wardNumber: rig.data.wardNumber,
+          wardName: rig.data.wardName,
+          densityTier: rig.data.densityTier,
+          score: rig.data.score,
+          color: rig.color,
+          x: (tmpProjVec.x + 1) * 0.5,
+          y: (1 - tmpProjVec.y) * 0.5,
+          visible,
+          isFollowed: Boolean(rig.data.isFollowed),
+        };
+      });
+    },
     update: (progress, elapsed) => {
       const p = clamp01(progress);
 
-      const twilightWeight = smoothstep(0.24, 0.38, p) * (1 - smoothstep(0.66, 0.78, p));
-      const morningWeight = smoothstep(0.66, 0.8, p);
+      const twilightWeight = smoothstep(0.22, 0.36, p) * (1 - smoothstep(0.66, 0.78, p));
+      const morningWeight = smoothstep(0.68, 0.85, p);
       const duskWeight = Math.max(0, 1 - twilightWeight - morningWeight);
 
       skyDuskMat.opacity = duskWeight;
@@ -712,103 +789,100 @@ export function createAnimeStoryWorld(
       cloudSprites.forEach((cs, idx) => {
         cs.position.x = -12 + ((idx * 10 + elapsed * 0.14) % 28);
       });
-      beamMat.opacity = lerp(0.075, 0.125, morningWeight) * (1 - twilightWeight * 0.7);
-      sunBeams.forEach((sb, idx) => {
-        sb.visible = beamMat.opacity > 0.01;
-        sb.rotation.z = -0.34 + Math.sin(elapsed * 0.25 + idx) * 0.02;
-      });
 
       puddleMat.uniforms.uTime.value = elapsed;
+      wetSheenMat.uniforms.uTime.value = elapsed;
+      seaMat.uniforms.uTime.value = elapsed;
+
       const windGust = 0.85 + Math.sin(elapsed * 0.85) * 0.35;
       canopyGroups.forEach((cg, idx) => {
-        cg.rotation.z = Math.sin(elapsed * 1.45 + idx) * 0.042 * windGust;
-        cg.rotation.x = Math.cos(elapsed * 1.15 + idx) * 0.028 * windGust;
+        cg.rotation.z = Math.sin(elapsed * 1.45 + idx) * 0.04 * windGust;
+        cg.rotation.x = Math.cos(elapsed * 1.15 + idx) * 0.025 * windGust;
+      });
+      palmCrowns.forEach((pc, idx) => {
+        pc.rotation.z = Math.sin(elapsed * 1.2 + idx * 1.4) * 0.05 * windGust;
       });
 
-      const repairPhase = smoothstep(0.7, 0.8, p);
-      const resolvedClean = smoothstep(0.81, 0.89, p);
-      const conesVis = repairPhase * (1 - resolvedClean);
+      // Ch 07 pre-dawn repair props + field crew visible cleanly around p = 0.67..0.84
+      const repairIn = smoothstep(0.66, 0.73, p);
+      const resolvedClean = smoothstep(0.82, 0.9, p);
+      const conesVis = repairIn * (1 - resolvedClean);
       coneMat.uniforms.uOpacity.value = conesVis;
       barrierMat.uniforms.uOpacity.value = conesVis;
       repairCones.forEach((c) => {
         c.visible = conesVis > 0.02;
       });
       barrierGroup.visible = conesVis > 0.02;
-
-      const wasteVis = 1 - smoothstep(0.72, 0.8, p);
-      litterMeshes.forEach((lm) => {
-        lm.visible = wasteVis > 0.02;
-        lm.scale.setScalar(wasteVis);
+      crewRig1.update(elapsed, {
+        inspectLean: 0.25,
+        headTurn: Math.sin(elapsed * 0.8) * 0.2,
+        opacity: conesVis,
       });
 
+      // Pothole disappears seamlessly as Ch 07->08 completes
       potholeRimMat.uniforms.uOpacity.value = 1 - resolvedClean;
-      puddleMat.uniforms.uOpacity.value = 0.92 * (1 - repairPhase);
+      puddleMat.uniforms.uOpacity.value = 0.94 * (1 - repairIn);
       potholeRim.visible = potholeRimMat.uniforms.uOpacity.value > 0.02;
       puddle.visible = puddleMat.uniforms.uOpacity.value > 0.02;
 
-      const flicker = p < 0.24 ? 0.75 + Math.sin(elapsed * 11) * 0.25 : 1.0;
+      const flicker = p < 0.22 ? 0.78 + Math.sin(elapsed * 11) * 0.22 : 1.0;
       lampBulbs.forEach((lb, idx) => {
         lb.scale.setScalar(idx === 0 ? flicker : 1.0);
       });
 
-      // Continuous Character Walk -> Inspect -> Report -> Walk Morning Transition
-      const introWalkEnd = smoothstep(0.0, 0.09, p);
-      const inspectBlend = smoothstep(0.07, 0.12, p) * (1 - smoothstep(0.17, 0.21, p));
-      const phoneBlend = smoothstep(0.16, 0.21, p) * (1 - smoothstep(0.32, 0.4, p));
-      const finaleWalk = smoothstep(0.72, 0.98, p);
-
-      const walkZ = lerp(3.35, 1.95, introWalkEnd) - finaleWalk * 1.65;
-      citizenRig.root.position.set(-1.62, 0.14, walkZ);
-      citizenRig.root.rotation.y = lerp(0.78, -0.22, smoothstep(0.74, 0.94, p));
+      // Citizen Aarav: Ch 01 notice -> Ch 02 raise phone cleanly -> Ch 09 serene morning
+      const inspectBlend = smoothstep(0.0, 0.08, p) * (1 - smoothstep(0.11, 0.16, p));
+      const phoneBlend = smoothstep(0.08, 0.13, p) * (1 - smoothstep(0.28, 0.36, p));
+      const hideCitizenMiddle = smoothstep(0.35, 0.42, p) * (1 - smoothstep(0.84, 0.92, p));
 
       citizenRig.update(elapsed, {
-        walkCycle: elapsed * 4.0,
-        walkBlend: Math.max((1 - introWalkEnd) * 0.9, finaleWalk * (p < 0.97 ? 0.75 : 0.15)),
+        walkCycle: elapsed * 3.8,
+        walkBlend: p > 0.88 ? 0.55 : 0,
         inspectLean: inspectBlend,
         phoneRaise: phoneBlend,
         windStrength: windGust,
-        opacity: 1,
+        opacity: 1 - hideCitizenMiddle,
       });
 
       traffic.update(elapsed, p);
+      voiceRibbon.update(p, elapsed);
 
-      // Signal trajectory across street into Floor 2 Office
-      const streamVis = smoothstep(0.23, 0.3, p) * (1 - smoothstep(0.42, 0.49, p));
-      wireStreamMat.opacity = streamVis * 0.58;
-      streamTube.visible = streamVis > 0.01;
-      const flyT = smoothstep(0.25, 0.41, p);
-      signalSlipMat.opacity = streamVis;
-      signalSlip.visible = streamVis > 0.01;
-      if (signalSlip.visible) {
-        const pos = dispatchCurve.getPointAt(flyT);
-        signalSlip.position.copy(pos);
-        signalSlip.rotation.set(Math.sin(elapsed * 2.5) * 0.2, elapsed * 1.4, Math.cos(elapsed * 2) * 0.15);
-      }
+      // Ch 04: 4 Tactile 3D AI Tags resolve sequentially 1-by-1 across scroll [0.31 .. 0.43]
+      const tagsMasterOut = 1 - smoothstep(0.44, 0.49, p);
+      aiTagMeshes.forEach((item) => {
+        const stepIn = smoothstep(0.31 + item.idx * 0.025, 0.34 + item.idx * 0.025, p);
+        const vis = stepIn * tagsMasterOut;
+        item.mat.uniforms.uOpacity.value = vis;
+        item.mesh.visible = vis > 0.02;
+        if (item.mesh.visible) {
+          item.mesh.position.y = item.baseY + (1 - stepIn) * 0.12 + Math.sin(elapsed * 1.8 + item.idx) * 0.012;
+        }
+      });
 
-      // Ch 04 Live Blueprint AI Extraction Board fading cleanly out before Ch 05 Prioritization
-      const sheetVis = smoothstep(0.38, 0.43, p) * (1 - smoothstep(0.47, 0.52, p));
-      aiSheetMat.opacity = sheetVis * 0.96;
-      aiSheetMesh.visible = sheetVis > 0.02;
-      aiSheetMesh.position.y = 1.22 + Math.sin(elapsed * 1.5) * 0.02;
-
-      // Ch 05 Extruded Ward Cluster Bars rising cleanly before Ch 06 Meera close-up
-      const barsVis = smoothstep(0.49, 0.54, p) * (1 - smoothstep(0.59, 0.64, p));
-      wardReliefBars.forEach((bar) => {
-        const uMat = bar.userData.mat as THREE.ShaderMaterial;
-        const targetH = bar.userData.targetH as number;
-        uMat.uniforms.uOpacity.value = barsVis;
-        uMat.depthWrite = barsVis > 0.75;
-        bar.visible = barsVis > 0.01;
-        if (bar.visible) {
-          const h = Math.max(0.02, targetH * 0.72 * smoothstep(0.51, 0.57, p));
-          bar.scale.y = h;
-          bar.position.y = 0.8 + h * 0.5;
+      // Ch 05: Real-Data Ward Bars rise cleanly inside [0.45 .. 0.58]
+      const barsVis = smoothstep(0.44, 0.49, p) * (1 - smoothstep(0.57, 0.62, p));
+      const riseT = smoothstep(0.46, 0.53, p);
+      wardBarRigs.forEach((rig) => {
+        rig.mat.uniforms.uOpacity.value = barsVis;
+        rig.mat.depthWrite = barsVis > 0.72;
+        rig.mesh.visible = barsVis > 0.02;
+        if (rig.mesh.visible) {
+          const h = Math.max(0.02, rig.targetH * riseT);
+          rig.mesh.scale.y = h;
+          rig.mesh.position.y = 0.8 + h * 0.5;
+        }
+        const isFollowPulse = Boolean(rig.data.isFollowed) && barsVis > 0.25;
+        rig.halo.visible = isFollowPulse;
+        if (isFollowPulse) {
+          const pulse = (elapsed * 1.4) % 1;
+          rig.halo.scale.setScalar(1 + pulse * 1.15);
+          rig.haloMat.opacity = (1 - pulse) * barsVis * 0.85;
         }
       });
 
       authorityRig.update(elapsed, {
         seated: 1.0,
-        headTurn: smoothstep(0.62, 0.72, p) * 0.28,
+        headTurn: smoothstep(0.56, 0.66, p) * 0.18,
         windStrength: 0.15,
         opacity: 1,
       });
@@ -826,7 +900,9 @@ export function createAnimeStoryWorld(
     dispose: () => {
       citizenRig.dispose();
       authorityRig.dispose();
+      crewRig1.dispose();
       traffic.dispose();
+      voiceRibbon.dispose();
       disposables.forEach((d) => d.dispose());
     },
   };

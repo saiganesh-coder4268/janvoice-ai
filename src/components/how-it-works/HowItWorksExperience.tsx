@@ -91,6 +91,7 @@ export function HowItWorksExperience() {
 
   const chapters = t.howItWorksPage.chapters;
   const wardBarsData = useMemo(() => buildWardBarsData(complaints), [complaints]);
+  const initialWardBarsRef = useRef(wardBarsData);
 
   const scrollToChapter = useCallback(
     (idx: number, instant = false) => {
@@ -135,7 +136,7 @@ export function HowItWorksExperience() {
       try {
         instance = new HowItWorksScene(canvasHost, false, {
           maxDpr: isMobileViewport ? 1.5 : 2,
-          wardBarsData,
+          wardBarsData: initialWardBarsRef.current,
           onFirstFrame: () => setWebglReady(true),
           onContextLost: () => setWebglFailed(true),
           onBarsProjected: (bars) => setProjectedBars(bars),
@@ -164,7 +165,7 @@ export function HowItWorksExperience() {
         sceneRef.current = null;
       }
     };
-  }, [reducedMotion, saveData, webglFailed, wardBarsData]);
+  }, [reducedMotion, saveData, webglFailed]);
 
   // Synchronized master ScrollTrigger + single chapter hysteresis state machine + #chapter-N support
   useEffect(() => {

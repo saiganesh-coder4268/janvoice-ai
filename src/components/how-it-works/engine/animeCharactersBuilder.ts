@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
   AnimeAtmosphereUniforms,
   createAnimeCelMaterial,
@@ -22,11 +23,6 @@ export interface AnimeCharacterRig {
   dispose: () => void;
 }
 
-/**
- * Creates an anatomically refined anime head geometry (~0.118m radius) with a gentle
- * jawline chin taper and frontal cylindrical-spherical UV mapping so painted almond eyes,
- * lashes, irises, and soft mouth render crisply directly onto the curved facial plane.
- */
 function createAnimeFaceHeadGeo(): THREE.BufferGeometry {
   const geo = new THREE.SphereGeometry(0.118, 32, 26);
   const pos = geo.attributes.position;
@@ -49,14 +45,12 @@ function createAnimeFaceHeadGeo(): THREE.BufferGeometry {
     }
     pos.setXYZ(i, x, y, z);
 
-    // Map front-facing facial hemisphere directly onto expressive face texture
     if (z > 0.008) {
       const ang = Math.atan2(x, z);
       const u = Math.max(0.03, Math.min(0.97, 0.5 + ang / 2.2));
       const v = Math.max(0.03, Math.min(0.97, 0.5 + (y / 0.125) * 0.34));
       uv.setXY(i, u, v);
     } else {
-      // Sample clean warm skin tone from upper edge for back/scalp under hair
       uv.setXY(i, 0.04, 0.96);
     }
   }
@@ -66,16 +60,18 @@ function createAnimeFaceHeadGeo(): THREE.BufferGeometry {
 }
 
 /**
- * Original stylized anime citizen ("Aarav"), authority representative ("Meera"), and
- * background commuters sculpted at realistic feature-anime proportions (~1:6.2 head:body),
- * featuring tailored open-collar overshirt coats, matte cel skin, frontal painted almond eyes,
- * multi-strand swept hair framing, and natural articulated motion blending.
+ * Stylized feature-anime characters:
+ * - "citizen" (Aarav): raises smartphone displaying crisp Telugu voice UI cleanly toward OTS camera
+ * - "authority" (Meera): sits naturally at Floor 2 console with tailored terracotta blazer
+ * - "crew": municipal road engineer in high-vis safety vest + hardhat in Ch 07 pre-dawn repair
+ * - "pedestrian": neighborhood commuters
  */
 export function createAnimeCharacterRig(
   atmosphere: AnimeAtmosphereUniforms,
   faceTexture: THREE.Texture | null,
-  variant: "citizen" | "authority" | "pedestrian",
-  tintCoat?: string
+  variant: "citizen" | "authority" | "crew" | "pedestrian",
+  tintCoat?: string,
+  phoneScreenTexture?: THREE.Texture | null
 ): AnimeCharacterRig {
   const root = new THREE.Group();
   const geos: THREE.BufferGeometry[] = [];
@@ -83,14 +79,24 @@ export function createAnimeCharacterRig(
 
   const isCitizen = variant === "citizen";
   const isAuthority = variant === "authority";
+  const isCrew = variant === "crew";
   const isPedestrian = variant === "pedestrian";
 
-  const cel = (color: string, rim = 0.25, spec = 0.04, map?: THREE.Texture | null) => {
+  const cel = (
+    color: string,
+    rim = 0.28,
+    spec = 0.05,
+    map?: THREE.Texture | null,
+    emissive?: string,
+    emStrength = 0
+  ) => {
     const m = createAnimeCelMaterial(atmosphere, {
       color,
       map,
       rimStrength: rim,
       specularStrength: spec,
+      emissiveColor: emissive,
+      emissiveStrength: emStrength,
       opacity: 1,
     });
     mats.push(m);
@@ -117,19 +123,21 @@ export function createAnimeCharacterRig(
 
   const skinMat = cel("#ffffff", 0.16, 0.0, faceTexture);
   const plainSkinMat = cel(isAuthority ? "#ecc0a4" : "#f0c6ab", 0.16, 0.0);
-  const hairMat = cel(isCitizen ? "#1b2136" : isAuthority ? "#261f33" : "#22273a", 0.34, 0.1);
-  const coatMat = cel(tintCoat ?? (isCitizen ? "#27477a" : isAuthority ? "#87473f" : "#44526e"), 0.32, 0.05);
-  const collarTrimMat = cel(isCitizen ? "#3c4a6b" : "#d98f66", 0.25, 0.04);
-  const trouserMat = cel("#1f2536", 0.2, 0.03);
-  const shoeMat = cel("#151923", 0.16, 0.1);
+  const hairMat = cel(isCitizen ? "#1b283f" : isAuthority ? "#282238" : "#222c42", 0.34, 0.1);
+  const coatMat = cel(
+    tintCoat ?? (isCitizen ? "#274d80" : isAuthority ? "#8f4a40" : isCrew ? "#ea580c" : "#445873"),
+    0.34,
+    0.06
+  );
+  const collarTrimMat = cel(isCitizen ? "#3c5070" : isCrew ? "#facc15" : "#d98f66", 0.28, 0.05);
+  const trouserMat = cel("#1e2b3e", 0.22, 0.03);
+  const shoeMat = cel("#17202e", 0.18, 0.1);
   const bagMat = cel("#967854", 0.26, 0.04);
 
-  // Proportional heroic stance height (~1.66m total): pelvis at y = 0.86
   const pelvisGroup = new THREE.Group();
   pelvisGroup.position.set(0, 0.86, 0);
   root.add(pelvisGroup);
 
-  // Slender Tapered Legs & Contoured Shoes
   const thighGeo = track(new THREE.CylinderGeometry(0.058, 0.046, 0.43, 14));
   thighGeo.translate(0, -0.215, 0);
   const shinGeo = track(new THREE.CylinderGeometry(0.045, 0.036, 0.41, 14));
@@ -162,24 +170,31 @@ export function createAnimeCharacterRig(
   rightShoe.rotation.x = Math.PI / 2;
   rightShoe.position.set(0, -0.4, 0.032);
 
-  // Tailored Sculpted Torso / Jacket Coat with Clean Collared Neckline (no white polygon bib)
   const spinePivot = new THREE.Group();
   spinePivot.position.set(0, 0.02, 0);
   pelvisGroup.add(spinePivot);
 
   const coatProfile = [
-    new THREE.Vector2(0.168, -0.2), // flared open coat tail
+    new THREE.Vector2(0.168, -0.2),
     new THREE.Vector2(0.138, -0.02),
-    new THREE.Vector2(0.114, 0.15), // natural slim waist
-    new THREE.Vector2(0.146, 0.36), // upper chest
-    new THREE.Vector2(0.154, 0.48), // shoulder slope
-    new THREE.Vector2(0.068, 0.54), // tailored coat collar base
+    new THREE.Vector2(0.114, 0.15),
+    new THREE.Vector2(0.146, 0.36),
+    new THREE.Vector2(0.154, 0.48),
+    new THREE.Vector2(0.068, 0.54),
   ];
   const coatGeo = track(new THREE.LatheGeometry(coatProfile, 22));
   const coatMesh = addPart(coatGeo, coatMat, spinePivot);
   coatMesh.scale.set(1.06, 1.0, 0.72);
 
-  // Clean high-collar turtleneck trim tucked flush along neck seam
+  if (isCrew) {
+    // High-vis reflective silver vest strip for road crew
+    const stripeMat = cel("#f8fafc", 0.25, 0.2, null, "#e2e8f0", 0.35);
+    const stripeGeo = track(new THREE.CylinderGeometry(0.15, 0.148, 0.045, 18));
+    const stripeMesh = addPart(stripeGeo, stripeMat, spinePivot, false);
+    stripeMesh.scale.set(1.05, 1, 0.72);
+    stripeMesh.position.set(0, 0.22, 0);
+  }
+
   const collarTrimGeo = track(new THREE.CylinderGeometry(0.056, 0.066, 0.048, 14));
   const collarTrim = addPart(collarTrimGeo, collarTrimMat, spinePivot, false);
   collarTrim.position.set(0, 0.538, 0.0);
@@ -196,13 +211,14 @@ export function createAnimeCharacterRig(
     satchel.rotation.z = 0.22;
   }
 
-  // Natural Rounded Shoulders + 2-Segment Arms + Hands
+  // Articulated shoulders, forearms & sculpted stylized palms + thumbs
   const shoulderCapGeo = track(new THREE.SphereGeometry(0.046, 12, 10));
   const upperArmGeo = track(new THREE.CylinderGeometry(0.04, 0.033, 0.24, 12));
   upperArmGeo.translate(0, -0.12, 0);
   const foreArmGeo = track(new THREE.CylinderGeometry(0.032, 0.026, 0.22, 12));
   foreArmGeo.translate(0, -0.11, 0);
-  const handGeo = track(new THREE.SphereGeometry(0.029, 10, 10));
+  const palmGeo = track(new RoundedBoxGeometry(0.046, 0.064, 0.024, 2, 0.008));
+  const thumbGeo = track(new THREE.CapsuleGeometry(0.009, 0.022, 4, 6));
 
   const leftShoulder = new THREE.Group();
   leftShoulder.position.set(-0.158, 0.465, 0);
@@ -213,9 +229,11 @@ export function createAnimeCharacterRig(
   leftElbow.position.set(0, -0.235, 0);
   leftShoulder.add(leftElbow);
   addPart(foreArmGeo, coatMat, leftElbow);
-  const leftHand = addPart(handGeo, plainSkinMat, leftElbow, false);
-  leftHand.position.set(0, -0.225, 0);
-  leftHand.scale.set(0.85, 1.15, 0.72);
+  const leftHand = addPart(palmGeo, plainSkinMat, leftElbow, false);
+  leftHand.position.set(0, -0.235, 0.005);
+  const leftThumb = addPart(thumbGeo, plainSkinMat, leftHand, false);
+  leftThumb.position.set(0.024, 0.01, 0.01);
+  leftThumb.rotation.z = -0.5;
 
   const rightShoulder = new THREE.Group();
   rightShoulder.position.set(0.158, 0.465, 0);
@@ -226,32 +244,37 @@ export function createAnimeCharacterRig(
   rightElbow.position.set(0, -0.235, 0);
   rightShoulder.add(rightElbow);
   addPart(foreArmGeo, coatMat, rightElbow);
-  const rightHand = addPart(handGeo, plainSkinMat, rightElbow, false);
-  rightHand.position.set(0, -0.225, 0);
-  rightHand.scale.set(0.85, 1.15, 0.72);
+  const rightHand = addPart(palmGeo, plainSkinMat, rightElbow, false);
+  rightHand.position.set(0, -0.235, 0.005);
+  const rightThumb = addPart(thumbGeo, plainSkinMat, rightHand, false);
+  rightThumb.position.set(-0.024, 0.01, 0.01);
+  rightThumb.rotation.z = 0.5;
 
-  // Smartphone held upright by Citizen hero
+  // Raised Beveled Smartphone with crisp live Telugu transcript UI texture
   let phoneScreenMat: THREE.MeshBasicMaterial | null = null;
   if (isCitizen) {
-    const phoneGeo = track(new THREE.BoxGeometry(0.064, 0.115, 0.009));
-    const phoneBody = cel("#141926", 0.4, 0.25);
+    const phoneGeo = track(new RoundedBoxGeometry(0.112, 0.21, 0.014, 2, 0.004));
+    const phoneBody = cel("#162336", 0.42, 0.3);
     const phoneMesh = addPart(phoneGeo, phoneBody, rightElbow, false);
-    phoneMesh.position.set(-0.014, -0.235, 0.042);
-    phoneMesh.rotation.set(-1.12, 0.12, 0);
+    phoneMesh.position.set(-0.04, -0.255, 0.056);
+    // Align local -Z normal toward character eyes and OTS camera with +Y upright
+    phoneMesh.rotation.set(Math.PI - 0.14, -0.16, 0);
 
-    const screenGeo = track(new THREE.PlaneGeometry(0.054, 0.098));
+    const screenGeo = track(new THREE.PlaneGeometry(0.098, 0.19));
     phoneScreenMat = new THREE.MeshBasicMaterial({
-      color: "#7dd3fc",
+      map: phoneScreenTexture ?? null,
+      color: phoneScreenTexture ? "#ffffff" : "#7dd3fc",
       transparent: true,
-      opacity: 0.94,
+      opacity: 0.98,
     });
     mats.push(phoneScreenMat);
     const screen = new THREE.Mesh(screenGeo, phoneScreenMat);
-    screen.position.set(0, 0, 0.006);
+    screen.position.set(0, 0, -0.008);
+    screen.rotation.y = Math.PI;
     phoneMesh.add(screen);
   }
 
-  // Head + Expressive UV-Mapped Almond Eyes + Swept Hair Crown & Temples
+  // Head + Expressive Faces + Hair + Optional Crew Hardhat
   const headPivot = new THREE.Group();
   headPivot.position.set(0, 0.56, 0);
   spinePivot.add(headPivot);
@@ -264,7 +287,6 @@ export function createAnimeCharacterRig(
   const headMesh = addPart(headGeo, faceTexture ? skinMat : plainSkinMat, headPivot, false);
   headMesh.position.set(0, 0.138, 0);
 
-  // Multi-strand curved hair crown + temple side sweeps (zero rigid helmet shadow!)
   const crownGeo = track(new THREE.SphereGeometry(0.126, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.45));
   const crown = addPart(crownGeo, hairMat, headPivot, false);
   crown.position.set(0, 0.155, -0.018);
@@ -292,9 +314,19 @@ export function createAnimeCharacterRig(
   }
 
   if (isAuthority) {
-    const bunGeo = track(new THREE.SphereGeometry(0.062, 16, 12));
+    const bunGeo = track(new THREE.SphereGeometry(0.064, 16, 12));
     const bun = addPart(bunGeo, hairMat, headPivot, false);
     bun.position.set(0, 0.205, -0.14);
+  }
+
+  if (isCrew) {
+    const helmetMat = cel("#facc15", 0.4, 0.25);
+    const domeGeo = track(new THREE.SphereGeometry(0.138, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52));
+    const dome = addPart(domeGeo, helmetMat, headPivot, false);
+    dome.position.set(0, 0.165, 0);
+    const brimGeo = track(new THREE.CylinderGeometry(0.155, 0.155, 0.016, 16));
+    const brim = addPart(brimGeo, helmetMat, headPivot, false);
+    brim.position.set(0, 0.17, 0.02);
   }
 
   return {
@@ -332,22 +364,22 @@ export function createAnimeCharacterRig(
       rightHip.rotation.x = strideR - seated * 1.42 - inspect * 0.26;
       rightKnee.rotation.x = Math.max(0, -Math.sin(walkCycle + Math.PI - 0.5) * 0.52) * walk + seated * 1.45 + inspect * 0.36;
 
-      spinePivot.rotation.x = inspect * 0.38 + seated * 0.14 + Math.sin(elapsed * 1.6) * 0.012;
+      spinePivot.rotation.x = inspect * 0.38 + seated * 0.12 + Math.sin(elapsed * 1.6) * 0.012;
       spinePivot.rotation.y = Math.sin(walkCycle) * 0.05 * walk;
 
-      headPivot.rotation.x = inspect * 0.28 + Math.sin(elapsed * 1.2) * 0.022;
-      headPivot.rotation.y = (opts.headTurn ?? 0) + Math.sin(elapsed * 0.7) * 0.05;
+      headPivot.rotation.x = inspect * 0.26 + Math.sin(elapsed * 1.2) * 0.02;
+      headPivot.rotation.y = (opts.headTurn ?? 0) + Math.sin(elapsed * 0.7) * 0.04;
 
       const armWalkL = Math.sin(walkCycle + Math.PI) * 0.35 * walk;
       const armWalkR = Math.sin(walkCycle) * 0.35 * walk;
 
-      rightShoulder.rotation.x = armWalkR - phone * 1.15 - seated * 0.52 + Math.sin(elapsed * 1.5) * 0.02;
-      rightShoulder.rotation.z = phone * 0.2 - 0.08;
-      rightElbow.rotation.x = -phone * 1.14 - seated * 0.58 - 0.16;
+      rightShoulder.rotation.x = armWalkR - phone * 1.12 - seated * 0.56 + Math.sin(elapsed * 1.5) * 0.02;
+      rightShoulder.rotation.z = phone * 0.18 - 0.08;
+      rightElbow.rotation.x = -phone * 1.1 - seated * 0.52 - 0.16;
 
-      leftShoulder.rotation.x = armWalkL - phone * 0.52 - seated * 0.48 + Math.sin(elapsed * 1.5 + 1.2) * 0.02;
-      leftShoulder.rotation.z = 0.08 - phone * 0.16;
-      leftElbow.rotation.x = -phone * 0.85 - seated * 0.55 - 0.16;
+      leftShoulder.rotation.x = armWalkL - phone * 0.48 - seated * 0.5 + Math.sin(elapsed * 1.5 + 1.2) * 0.02;
+      leftShoulder.rotation.z = 0.08 - phone * 0.14;
+      leftElbow.rotation.x = -phone * 0.8 - seated * 0.48 - 0.16;
 
       const gust = Math.sin(elapsed * 2.9) * 0.055 * wind + Math.cos(elapsed * 4.5) * 0.022 * wind;
       flutterStrands.forEach((fs, idx) => {
@@ -355,7 +387,7 @@ export function createAnimeCharacterRig(
       });
 
       if (phoneScreenMat) {
-        phoneScreenMat.opacity = vis * (0.28 + phone * 0.72);
+        phoneScreenMat.opacity = vis * (0.38 + phone * 0.62);
       }
     },
     dispose: () => {
