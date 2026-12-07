@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useUIStore } from "@/store/useUIStore";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { useI18n } from "@/lib/i18n/I18nContext";
 import ProfileHeader from "./ProfileHeader";
 import ProfileStats from "./ProfileStats";
 import ThemeSwitcher from "./ThemeSwitcher";
@@ -15,6 +16,7 @@ import { LogOut } from "lucide-react";
 export default function ProfilePanel() {
   const { isProfilePanelOpen, closeProfilePanel } = useUIStore();
   const { logout } = useAuth();
+  const { t } = useI18n();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -78,10 +80,10 @@ export default function ProfilePanel() {
                 <div className="p-6">
                   <button
                     onClick={handleLogoutClick}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 py-3 text-sm font-semibold text-red-600 transition-colors hover:bg-red-100 hover:text-red-700 dark:border-red-900/30 dark:bg-red-500/10 dark:text-red-500 dark:hover:bg-red-500/20"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 py-3 text-sm font-semibold text-red-600 transition-colors hover:bg-red-100 hover:text-red-700 dark:border-red-900/30 dark:bg-red-500/10 dark:text-red-500 dark:hover:bg-red-500/20 cursor-pointer"
                   >
                     <LogOut className="w-4 h-4" />
-                    Sign out
+                    {t.profile.signOut}
                   </button>
                 </div>
               </div>

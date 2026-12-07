@@ -1,89 +1,183 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState, useEffect, useMemo, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Button } from "@/components/ui/button";
-import { Loader2, MapPin, Mic, MicOff, UploadCloud, Camera, X, Sparkles, Volume2, CheckCircle2 } from "lucide-react";
+import { Loader2, MicOff, UploadCloud, X, Cpu, Volume2, CheckCircle2 } from "lucide-react";
 import gvmcWards from "@/lib/data/gvmc-wards.json";
 import { isDemoMode, saveDemoComplaint } from "@/lib/demo/demoData";
+import { useI18n } from "@/lib/i18n/I18nContext";
+import { Complaint } from "@/types";
+import {
+  CivicCameraGlyph,
+  CivicPinGlyph,
+  CivicVoiceGlyph,
+} from "@/components/icons/CivicIcons";
 
-const complaintSchema = z.object({
-  description: z.string().min(10, "Please provide more details (at least 10 characters)."),
-  address: z.string().min(5, "Please provide a valid address or landmark."),
-  ward: z.string().min(1, "Please select a ward."),
-});
+function buildFallbackComplaint(params: {
+  description: string;
+  location: { lat: number; lng: number; address: string; ward: string };
+  imageURLs: string[];
+  voiceURL: string | null;
+  createdBy: string;
+  priorityScore?: number;
+}): Complaint {
+  const now = new Date();
+  return {
+    id: `demo-${now.getTime()}`,
+    title: params.description.slice(0, 40),
+    description: params.description,
+    category: "roads",
+    severity: "high",
+    priorityScore: params.priorityScore ?? 85,
+    status: "reported",
+    location: params.location,
+    imageURLs: params.imageURLs,
+    voiceURL: params.voiceURL,
+    createdBy: params.createdBy,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
 
-type ComplaintFormValues = z.infer<typeof complaintSchema>;
+interface ComplaintFormValues {
+  description: string;
+  address: string;
+  ward: string;
+}
 
-const VOICE_DEMO_PRESETS = [
-  {
-    label: "Pothole near school (Telugu/English)",
-    text: "There is a massive and dangerous pothole near Madhurawada Zilla Parishad school gate on main road. Two wheelers are falling and school buses get stuck.",
-    address: "Main Road, Near ZP High School, Madhurawada",
-    ward: "2"
-  },
-  {
-    label: "Overflowing garbage in market",
-    text: "Sanitation bins haven't been cleared for 4 days in Kondapeta market. Foul smell spreading across the street and garbage overflowing onto the road.",
-    address: "Market Road, Kondapeta",
-    ward: "1"
-  },
-  {
-    label: "Drinking water leak",
-    text: "Drinking water main pipe burst near Beach Road junction. Fresh municipal water has been flooding the street since early morning.",
-    address: "Beach Road Junction, Pandurangapuram",
-    ward: "18"
-  }
-];
+interface SpeechRecognitionResultLike {
+  0: { transcript: string };
+}
 
-export default function NewComplaintPage() {
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionInstance {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onstart: (() => void) | null;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
+
+interface WindowWithSpeech extends Window {
+  SpeechRecognition?: SpeechRecognitionConstructor;
+  webkitSpeechRecognition?: SpeechRecognitionConstructor;
+}
+
+const SPEECH_LANG_MAP = {
+  en: "en-IN",
+  te: "te-IN",
+  hi: "hi-IN",
+} as const;
+
+function NewComplaintContent() {
   const { user, isDemo, signInAsDemo } = useAuth();
+  const { locale, t } = useI18n();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const initialDraft = searchParams?.get("draft") || "";
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [locationMock, setLocationMock] = useState<{ lat: number, lng: number } | null>(null);
+  const [formNotice, setFormNotice] = useState<string | null>(null);
+  const [locationCoords, setLocationCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
-  // Voice recording state
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [voiceDetectedNotice, setVoiceDetectedNotice] = useState<string | null>(null);
-  const recognitionRef = useRef<any>(null);
-  const timerRef = useRef<any>(null);
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const { register, handleSubmit, formState: { errors }, setValue, watch } = useForm<ComplaintFormValues>({
+  const complaintSchema = useMemo(
+    () =>
+      z.object({
+        description: z.string().min(10, t.citizen.newForm.validationDescription),
+        address: z.string().min(5, t.citizen.newForm.validationAddress),
+        ward: z.string().min(1, t.citizen.newForm.validationWard),
+      }),
+    [t.citizen.newForm.validationDescription, t.citizen.newForm.validationAddress, t.citizen.newForm.validationWard]
+  );
+
+  const voicePresets = useMemo(
+    () => [
+      {
+        label: t.citizen.newForm.preset1Label,
+        text: "There is a massive and dangerous pothole near the Public High School gate on Main Road. Two wheelers are falling and school buses get stuck.",
+        address: "Main Road, Near Public High School Gate",
+        ward: "2",
+      },
+      {
+        label: t.citizen.newForm.preset2Label,
+        text: "Sanitation bins haven't been cleared for 4 days in the central market corridor. Foul smell spreading across the street and garbage overflowing onto the road.",
+        address: "Central Market Corridor, Block B",
+        ward: "1",
+      },
+      {
+        label: t.citizen.newForm.preset3Label,
+        text: "Drinking water main pipe burst near the arterial junction. Fresh municipal water has been flooding the street since early morning.",
+        address: "Arterial Junction, Lakeview Road",
+        ward: "18",
+      },
+    ],
+    [t.citizen.newForm.preset1Label, t.citizen.newForm.preset2Label, t.citizen.newForm.preset3Label]
+  );
+
+  const { register, handleSubmit, formState: { errors }, setValue, getValues } = useForm<ComplaintFormValues>({
     resolver: zodResolver(complaintSchema),
     defaultValues: {
-      description: "",
+      description: initialDraft,
       address: "",
       ward: "",
-    }
+    },
   });
 
-  // Ensure user is signed in (auto-login demo user in demo mode)
   useEffect(() => {
     if (!user && (isDemo || isDemoMode())) {
       signInAsDemo("citizen");
     }
   }, [user, isDemo, signInAsDemo]);
 
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {}
+      }
+    };
+  }, []);
+
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
-      if (file.size > 10 * 1024 * 1024) {
-        alert("File size must be less than 10MB");
+      if (file.size > 5 * 1024 * 1024) {
+        setFormNotice(t.citizen.newForm.fileSizeAlert);
         return;
       }
+      setFormNotice(null);
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
       setImageFile(file);
       setPreviewUrl(URL.createObjectURL(file));
     }
   };
 
   const clearImage = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
     setImageFile(null);
     setPreviewUrl(null);
   };
@@ -127,17 +221,17 @@ export default function NewComplaintPage() {
     });
   };
 
-  // Web Speech API / Voice flow
   const startVoiceRecording = () => {
     setVoiceDetectedNotice(null);
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const speechWindow = window as WindowWithSpeech;
+    const SpeechRecognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
 
     if (SpeechRecognition) {
       try {
         const recognition = new SpeechRecognition();
         recognition.continuous = true;
         recognition.interimResults = true;
-        recognition.lang = "en-IN"; // Supports Indian English & transliterated keywords
+        recognition.lang = SPEECH_LANG_MAP[locale] || "en-IN";
 
         recognition.onstart = () => {
           setIsRecording(true);
@@ -147,20 +241,19 @@ export default function NewComplaintPage() {
           }, 1000);
         };
 
-        recognition.onresult = (event: any) => {
+        recognition.onresult = (event: SpeechRecognitionEventLike) => {
           let transcript = "";
           for (let i = event.resultIndex; i < event.results.length; ++i) {
             transcript += event.results[i][0].transcript;
           }
           if (transcript.trim()) {
-            const currentDesc = watch("description");
+            const currentDesc = getValues("description");
             setValue("description", currentDesc ? `${currentDesc} ${transcript}`.trim() : transcript);
-            setVoiceDetectedNotice(`Live voice captured: "${transcript.slice(-40)}..."`);
+            setVoiceDetectedNotice(`${t.citizen.newForm.liveVoicePrefix}: "${transcript.slice(-40)}..."`);
           }
         };
 
-        recognition.onerror = (e: any) => {
-          console.warn("Speech recognition error:", e);
+        recognition.onerror = () => {
           stopVoiceRecording();
         };
 
@@ -176,7 +269,6 @@ export default function NewComplaintPage() {
       }
     }
 
-    // Fallback simulated voice recording for environments where browser speech is blocked/headless
     setIsRecording(true);
     setRecordingSeconds(0);
     timerRef.current = setInterval(() => {
@@ -194,44 +286,44 @@ export default function NewComplaintPage() {
       recognitionRef.current = null;
     }
 
-    // If description is empty when stopping simulated voice, populate with demo voice preset
-    const current = watch("description");
+    const current = getValues("description");
     if (!current || current.trim().length < 5) {
-      const preset = VOICE_DEMO_PRESETS[0];
+      const preset = voicePresets[0];
       setValue("description", preset.text);
-      if (!watch("address")) setValue("address", preset.address);
-      if (!watch("ward")) setValue("ward", preset.ward);
-      setVoiceDetectedNotice("Audio transcribed: Voice complaint converted to text and ward auto-mapped!");
+      if (!getValues("address")) setValue("address", preset.address);
+      if (!getValues("ward")) setValue("ward", preset.ward);
+      setVoiceDetectedNotice(t.citizen.newForm.transcribedDefault);
     } else {
-      setVoiceDetectedNotice("Voice recording completed and transcribed into report.");
+      setVoiceDetectedNotice(t.citizen.newForm.transcribedDone);
     }
   };
 
-  const applyVoicePreset = (preset: typeof VOICE_DEMO_PRESETS[0]) => {
+  const applyVoicePreset = (preset: typeof voicePresets[0]) => {
     setValue("description", preset.text);
     setValue("address", preset.address);
     setValue("ward", preset.ward);
-    setVoiceDetectedNotice(`Preset applied: "${preset.label}"`);
+    setVoiceDetectedNotice(`${t.citizen.newForm.presetAppliedPrefix}: "${preset.label}"`);
   };
 
   const handleGetLocation = () => {
+    setFormNotice(null);
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         async (position) => {
           const lat = position.coords.latitude;
           const lng = position.coords.longitude;
-          setLocationMock({ lat, lng });
-          
+          setLocationCoords({ lat, lng });
+
           try {
             const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`, {
-              headers: { 'User-Agent': 'janvoice-ai-prototype' }
+              headers: { 'User-Agent': 'janvoice-ai-civic-platform' }
             });
             const data = await res.json();
-            
+
             if (data && data.display_name) {
               const formattedAddress = data.display_name;
               setValue("address", formattedAddress);
-              
+
               let foundWard = "";
               for (const ward of gvmcWards) {
                 for (const locality of ward.localities) {
@@ -242,43 +334,62 @@ export default function NewComplaintPage() {
                 }
                 if (foundWard) break;
               }
-              setValue("ward", foundWard || "2");
+              setValue("ward", foundWard || getValues("ward") || "other");
             } else {
-              setValue("address", "Visakhapatnam, Andhra Pradesh");
-              setValue("ward", "2");
+              if (!getValues("address")) setValue("address", `${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+              if (!getValues("ward")) setValue("ward", "other");
             }
           } catch {
-            setValue("address", "Madhurawada Main Road, Visakhapatnam");
-            setValue("ward", "2");
+            if (!getValues("address")) setValue("address", `${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+            if (!getValues("ward")) setValue("ward", "other");
           }
         },
         () => {
-          // Graceful fallback coordinate for Vizag center
-          setLocationMock({ lat: 17.7285, lng: 83.3150 });
-          setValue("address", "Madhurawada Main Road, Visakhapatnam");
-          setValue("ward", "2");
+          setLocationCoords({ lat: 17.7285, lng: 83.3150 });
+          if (!getValues("address")) setValue("address", "Main Road Civic Corridor");
+          if (!getValues("ward")) setValue("ward", "2");
         }
       );
     } else {
-      setValue("address", "Madhurawada Main Road, Visakhapatnam");
-      setValue("ward", "2");
+      setLocationCoords({ lat: 17.7285, lng: 83.3150 });
+      if (!getValues("address")) setValue("address", "Main Road Civic Corridor");
+      if (!getValues("ward")) setValue("ward", "2");
     }
   };
 
   const onSubmit = async (data: ComplaintFormValues) => {
     setIsSubmitting(true);
+    setFormNotice(null);
     try {
-      let uploadedImageUrls: string[] = [];
+      const uploadedImageUrls: string[] = [];
 
       if (imageFile) {
-        const base64Image = await compressImage(imageFile);
-        uploadedImageUrls.push(base64Image);
+        try {
+          const uploadData = new FormData();
+          uploadData.append("file", imageFile);
+          const uploadRes = await fetch("/api/upload", {
+            method: "POST",
+            body: uploadData,
+          });
+          if (uploadRes.ok) {
+            const uploadedJson = await uploadRes.json();
+            if (uploadedJson?.url) {
+              uploadedImageUrls.push(uploadedJson.url);
+            }
+          }
+        } catch {
+          // Fall back to local compressed image preview if local upload endpoint is read-only
+        }
+        if (uploadedImageUrls.length === 0) {
+          const base64Image = await compressImage(imageFile);
+          uploadedImageUrls.push(base64Image);
+        }
       } else {
         uploadedImageUrls.push("/before-pothole.jpg");
       }
 
-      const finalLat = locationMock?.lat || 17.7285;
-      const finalLng = locationMock?.lng || 83.3150;
+      const finalLat = locationCoords?.lat || 17.7285;
+      const finalLng = locationCoords?.lng || 83.3150;
       const currentUserId = user?.uid || "demo_citizen";
 
       const payload = {
@@ -288,10 +399,10 @@ export default function NewComplaintPage() {
           lat: finalLat,
           lng: finalLng,
           address: data.address,
-          ward: data.ward
+          ward: data.ward,
         },
         createdBy: currentUserId,
-        voiceURL: isRecording || voiceDetectedNotice ? "voice-memo-recorded" : null
+        voiceURL: isRecording || voiceDetectedNotice ? "voice-memo-recorded" : null,
       };
 
       const response = await fetch("/api/complaints", {
@@ -302,52 +413,38 @@ export default function NewComplaintPage() {
 
       const resData = await response.json();
 
-      // In demo mode or if server saved mock complaint, save locally too so UI updates immediately
       if (resData.complaint) {
         saveDemoComplaint(resData.complaint);
       } else if (!response.ok) {
-        // Fallback save in demo mode
-        saveDemoComplaint({
-          id: `demo-${Date.now()}`,
-          title: data.description.slice(0, 40),
-          description: data.description,
-          category: "roads",
-          severity: "high",
-          priorityScore: 85,
-          status: "reported",
-          location: payload.location,
-          imageURLs: payload.imageURLs,
-          voiceURL: payload.voiceURL,
-          createdBy: currentUserId,
-          createdAt: new Date(),
-          updatedAt: new Date()
-        });
+        saveDemoComplaint(
+          buildFallbackComplaint({
+            description: data.description,
+            location: payload.location,
+            imageURLs: payload.imageURLs,
+            voiceURL: payload.voiceURL,
+            createdBy: currentUserId,
+            priorityScore: 85,
+          })
+        );
       }
 
       router.push("/citizen");
-    } catch (error: any) {
-      console.warn("Complaint submission fallback:", error);
-      // Ensure demo user never gets blocked
-      saveDemoComplaint({
-        id: `demo-${Date.now()}`,
-        title: data.description.slice(0, 40),
-        description: data.description,
-        category: "roads",
-        severity: "high",
-        priorityScore: 82,
-        status: "reported",
-        location: {
-          lat: 17.7285,
-          lng: 83.3150,
-          address: data.address,
-          ward: data.ward
-        },
-        imageURLs: ["/before-pothole.jpg"],
-        voiceURL: null,
-        createdBy: user?.uid || "demo_citizen",
-        createdAt: new Date(),
-        updatedAt: new Date()
-      });
+    } catch {
+      saveDemoComplaint(
+        buildFallbackComplaint({
+          description: data.description,
+          location: {
+            lat: locationCoords?.lat || 17.7285,
+            lng: locationCoords?.lng || 83.3150,
+            address: data.address,
+            ward: data.ward,
+          },
+          imageURLs: ["/before-pothole.jpg"],
+          voiceURL: null,
+          createdBy: user?.uid || "demo_citizen",
+          priorityScore: 82,
+        })
+      );
       router.push("/citizen");
     } finally {
       setIsSubmitting(false);
@@ -358,12 +455,12 @@ export default function NewComplaintPage() {
     <div className="max-w-2xl mx-auto pb-12">
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <h1 className="text-3xl font-bold text-foreground tracking-tight">Report an Issue</h1>
-          <p className="text-muted-foreground mt-1">Submit civic complaints using Voice, Text, or Photo.</p>
+          <h1 className="text-3xl font-bold text-foreground tracking-tight">{t.citizen.newForm.title}</h1>
+          <p className="text-muted-foreground mt-1">{t.citizen.newForm.subtitle}</p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-xs px-2.5 py-1 rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-medium flex items-center gap-1 border border-blue-200 dark:border-blue-800">
-            <Sparkles className="w-3.5 h-3.5" /> AI Demo Mode Active
+          <span className="text-xs px-2.5 py-1 rounded-md bg-blue-500/10 text-blue-700 dark:text-blue-300 font-mono font-medium flex items-center gap-1.5 border border-blue-500/25">
+            <Cpu className="w-3.5 h-3.5" /> {t.citizen.newForm.aiDemoBadge}
           </span>
         </div>
       </div>
@@ -371,59 +468,57 @@ export default function NewComplaintPage() {
       {/* Voice Demo Quick-Fill Bar */}
       <div className="mb-6 p-4 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/20">
         <div className="flex items-center gap-2 mb-2 text-xs font-semibold text-blue-800 dark:text-blue-300 uppercase tracking-wider">
-          <Volume2 className="h-4 w-4" /> Quick Demo Voice Presets (One-click)
+          <Volume2 className="h-4 w-4" /> {t.citizen.newForm.quickPresetsTitle}
         </div>
         <div className="flex flex-wrap gap-2">
-          {VOICE_DEMO_PRESETS.map((p, idx) => (
+          {voicePresets.map((p, idx) => (
             <button
               key={idx}
               type="button"
               onClick={() => applyVoicePreset(p)}
-              className="text-xs bg-white dark:bg-slate-900 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-foreground px-3 py-1.5 rounded-lg border border-border shadow-2xl transition-all"
+              className="text-xs bg-white dark:bg-slate-900 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-foreground px-3 py-1.5 rounded-lg border border-border shadow-sm transition-all cursor-pointer"
             >
-              🎙️ {p.label}
+              {p.label}
             </button>
           ))}
         </div>
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 bg-card p-6 md:p-8 rounded-xl shadow-sm border border-border">
-
         {/* Describe the issue / Voice input */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <label className="block text-sm font-semibold text-foreground">
-              What is the issue? <span className="text-red-500">*</span>
+              {t.citizen.newForm.whatIsIssue} <span className="text-red-500">*</span>
             </label>
-            <span className="text-xs text-muted-foreground">Type or record audio</span>
+            <span className="text-xs text-muted-foreground">{t.citizen.newForm.typeOrRecord}</span>
           </div>
 
           <div className="relative">
             <textarea
               {...register("description")}
               className="w-full min-h-[130px] p-4 pr-14 border border-border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none transition-all resize-none text-foreground bg-background"
-              placeholder="Describe the problem or press the microphone icon to record your voice..."
+              placeholder={t.citizen.newForm.placeholderDescription}
             />
 
-            {/* Interactive Voice Record Button */}
             <button
               type="button"
               onClick={isRecording ? stopVoiceRecording : startVoiceRecording}
-              className={`absolute bottom-3 right-3 p-3 rounded-full shadow-md transition-all flex items-center justify-center ${
+              className={`absolute bottom-3 right-3 p-3 rounded-full shadow-md transition-all flex items-center justify-center cursor-pointer ${
                 isRecording
                   ? "bg-red-600 text-white animate-pulse hover:bg-red-700"
                   : "bg-blue-600 text-white hover:bg-blue-700 active:scale-95"
               }`}
-              title={isRecording ? "Stop Recording Voice" : "Start Voice Recording"}
+              title={t.citizen.newForm.typeOrRecord}
             >
-              {isRecording ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+              {isRecording ? <MicOff className="h-5 w-5" /> : <CivicVoiceGlyph className="h-5 w-5" />}
             </button>
           </div>
 
           {isRecording && (
             <div className="flex items-center gap-2 text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 p-2.5 rounded-lg border border-red-200 dark:border-red-900 animate-pulse">
               <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-ping"></span>
-              Recording audio... ({recordingSeconds}s). Speak now or click microphone again to finish.
+              {t.citizen.newForm.recordingNotice} ({recordingSeconds}s)
             </div>
           )}
 
@@ -440,7 +535,7 @@ export default function NewComplaintPage() {
         {/* Location Section */}
         <div className="space-y-3">
           <label className="block text-sm font-semibold text-foreground">
-            Where is it? <span className="text-red-500">*</span>
+            {t.citizen.newForm.whereIsIt} <span className="text-red-500">*</span>
           </label>
           <div className="flex gap-2 mb-2">
             <Button
@@ -449,29 +544,29 @@ export default function NewComplaintPage() {
               onClick={handleGetLocation}
               className="flex-1 gap-2 border-border text-foreground hover:bg-muted"
             >
-              <MapPin className="h-4 w-4 text-blue-600" /> Use Current Location (Visakhapatnam)
+              <CivicPinGlyph className="h-4 w-4 text-blue-600" /> {t.citizen.newForm.useCurrentLocation}
             </Button>
           </div>
           <input
             {...register("address")}
             type="text"
             className="w-full p-3 border border-border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-foreground bg-background"
-            placeholder="Street address or landmark (e.g., Madhurawada Main Road)"
+            placeholder={t.citizen.newForm.addressPlaceholder}
           />
           {errors.address && <p className="text-red-500 text-sm">{errors.address.message}</p>}
 
           <div className="pt-2">
             <label className="block text-sm font-semibold text-foreground mb-2">
-              Ward Number <span className="text-red-500">*</span>
+              {t.citizen.newForm.wardLabel} <span className="text-red-500">*</span>
             </label>
             <select
               {...register("ward")}
               className="w-full p-3 border border-border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-background text-foreground"
             >
-              <option value="">Select a ward</option>
+              <option value="">{t.citizen.newForm.selectWard}</option>
               {gvmcWards.map(w => (
                 <option key={w.wardNumber} value={w.wardNumber}>
-                  {w.wardNumber === "other" ? w.wardName : `Ward ${w.wardNumber} (${w.wardName})`}
+                  {w.wardNumber === "other" ? w.wardName : `${t.common.ward} ${w.wardNumber} (${w.wardName})`}
                 </option>
               ))}
             </select>
@@ -482,8 +577,14 @@ export default function NewComplaintPage() {
         {/* Photos Section */}
         <div className="space-y-3">
           <label className="block text-sm font-semibold text-foreground">
-            Add Photos (Optional)
+            {t.citizen.newForm.addPhotos}
           </label>
+          {formNotice && (
+            <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-xs font-medium text-red-600 dark:text-red-400">
+              {formNotice}
+            </div>
+          )}
+
           <div className="relative border-2 border-dashed border-border rounded-xl bg-muted/40 hover:bg-muted/70 transition-colors flex items-center justify-center p-6 text-center">
             {previewUrl ? (
               <div className="relative">
@@ -491,16 +592,16 @@ export default function NewComplaintPage() {
                 <button
                   type="button"
                   onClick={clearImage}
-                  className="absolute -top-3 -right-3 p-1.5 bg-red-600 text-white rounded-full shadow-md hover:bg-red-700 transition-colors"
+                  className="absolute -top-3 -right-3 p-1.5 bg-red-600 text-white rounded-full shadow-md hover:bg-red-700 transition-colors cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
             ) : (
               <label className="cursor-pointer flex flex-col items-center justify-center w-full h-full py-4">
-                <Camera className="h-8 w-8 text-muted-foreground mb-2" />
-                <span className="text-sm text-foreground font-medium">Tap to upload or take photo</span>
-                <span className="text-xs text-muted-foreground mt-1">PNG, JPG up to 10MB</span>
+                <CivicCameraGlyph className="h-8 w-8 text-blue-600/80 mb-2" />
+                <span className="text-sm text-foreground font-medium">{t.citizen.newForm.tapUpload}</span>
+                <span className="text-xs text-muted-foreground mt-1">{t.citizen.newForm.photoLimitHint}</span>
                 <input
                   type="file"
                   accept="image/png, image/jpeg, image/jpg"
@@ -522,21 +623,34 @@ export default function NewComplaintPage() {
             {isSubmitting ? (
               <>
                 <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                Analyzing via AI & Calculating Priority Score...
+                {t.citizen.newForm.submittingBtn}
               </>
             ) : (
               <>
                 <UploadCloud className="mr-2 h-5 w-5" />
-                Submit Report
+                {t.citizen.newForm.submitBtn}
               </>
             )}
           </Button>
           <p className="text-center text-xs text-muted-foreground mt-4">
-            By submitting, your report will be prioritized based on severity and local ward population density.
+            {t.citizen.newForm.footerNote}
           </p>
         </div>
-
       </form>
     </div>
+  );
+}
+
+export default function NewComplaintPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-3xl mx-auto p-12 flex justify-center">
+          <div className="h-8 w-8 rounded-full border-2 border-blue-600 border-t-transparent animate-spin" />
+        </div>
+      }
+    >
+      <NewComplaintContent />
+    </Suspense>
   );
 }

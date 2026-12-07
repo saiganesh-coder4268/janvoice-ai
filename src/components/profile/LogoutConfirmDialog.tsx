@@ -1,5 +1,8 @@
+"use client";
+
 import { motion, AnimatePresence } from "framer-motion";
 import { LogOut } from "lucide-react";
+import { useI18n } from "@/lib/i18n/I18nContext";
 
 interface LogoutConfirmDialogProps {
   isOpen: boolean;
@@ -8,6 +11,8 @@ interface LogoutConfirmDialogProps {
 }
 
 export default function LogoutConfirmDialog({ isOpen, onClose, onConfirm }: LogoutConfirmDialogProps) {
+  const { t } = useI18n();
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -34,9 +39,9 @@ export default function LogoutConfirmDialog({ isOpen, onClose, onConfirm }: Logo
                 <LogOut className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-lg font-semibold text-foreground">Sign out of JanVoice</h2>
+                <h2 className="text-lg font-semibold text-foreground">{t.profile.signOutTitle}</h2>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  Are you sure you want to sign out? You will need to sign back in to submit complaints or vote on issues.
+                  {t.profile.signOutConfirm}
                 </p>
               </div>
             </div>
@@ -44,15 +49,15 @@ export default function LogoutConfirmDialog({ isOpen, onClose, onConfirm }: Logo
             <div className="mt-6 flex justify-end gap-3">
               <button
                 onClick={onClose}
-                className="px-4 py-2 text-sm font-medium text-foreground bg-secondary hover:bg-secondary/80 rounded-lg transition-colors"
+                className="px-4 py-2 text-sm font-medium text-foreground bg-secondary hover:bg-secondary/80 rounded-lg transition-colors cursor-pointer"
               >
-                Cancel
+                {t.profile.cancel}
               </button>
               <button
                 onClick={onConfirm}
-                className="px-4 py-2 text-sm font-medium text-primary-foreground bg-red-600 hover:bg-red-700 rounded-lg transition-colors shadow-sm"
+                className="px-4 py-2 text-sm font-medium text-primary-foreground bg-red-600 hover:bg-red-700 rounded-lg transition-colors shadow-sm cursor-pointer"
               >
-                Sign out
+                {t.profile.signOut}
               </button>
             </div>
           </motion.div>

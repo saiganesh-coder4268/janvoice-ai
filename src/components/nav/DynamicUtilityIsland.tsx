@@ -1,0 +1,547 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
+import {
+  ArrowRight,
+  Bell,
+  Check,
+  CheckCircle2,
+  Languages,
+  MapPin,
+  Menu,
+  Search,
+  X,
+} from "lucide-react";
+import { useAuth } from "@/lib/auth/AuthContext";
+import { useUIStore } from "@/store/useUIStore";
+import { useI18n } from "@/lib/i18n/I18nContext";
+import { SUPPORTED_LOCALES } from "@/lib/i18n/types";
+import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
+import GameAvatar from "@/components/profile/GameAvatar";
+
+type ExpandMode = "idle" | "lang" | "search" | "notifications";
+
+interface DynamicUtilityIslandProps {
+  layoutPrefix?: string;
+  showMobileMenuTrigger?: boolean;
+  mobileMenuOpen?: boolean;
+  onToggleMobileMenu?: () => void;
+}
+
+const ISLAND_SPRING = {
+  type: "spring" as const,
+  stiffness: 450,
+  damping: 33,
+  mass: 0.72,
+};
+
+/**
+ * Cohesive Dynamic-Island-inspired utility capsule integrating Language Switcher,
+ * Live Quick Search, Recent Resolution Notifications, and Auth/Profile into one
+ * expandable, responsive surface.
+ */
+export function DynamicUtilityIsland({
+  layoutPrefix = "utility-island",
+  showMobileMenuTrigger = false,
+  mobileMenuOpen = false,
+  onToggleMobileMenu,
+}: DynamicUtilityIslandProps) {
+  const router = useRouter();
+  const { locale, setLocale, t } = useI18n();
+  const { user, signInWithGoogle, error: authError, clearError } = useAuth();
+  const { toggleProfilePanel, selectedAvatarId } = useUIStore();
+  const { complaints } = useLiveComplaints();
+
+  const [mode, setMode] = useState<ExpandMode>("idle");
+  const [quickQuery, setQuickQuery] = useState("");
+  const containerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const currentLocale =
+    SUPPORTED_LOCALES.find((l) => l.code === locale) || SUPPORTED_LOCALES[0];
+
+  const resolvedUpdates = useMemo(
+    () => complaints.filter((c) => c.status === "resolved").slice(0, 3),
+    [complaints]
+  );
+
+  const quickResults = useMemo(() => {
+    const q = quickQuery.trim().toLowerCase();
+    if (!q) return [];
+    return complaints
+      .filter(
+        (c) =>
+          c.title?.toLowerCase().includes(q) ||
+          c.description?.toLowerCase().includes(q) ||
+          c.location?.address?.toLowerCase().includes(q) ||
+          c.category?.toLowerCase().includes(q) ||
+          String(c.location?.ward || "").toLowerCase().includes(q) ||
+          c.id?.toLowerCase().includes(q)
+      )
+      .slice(0, 4);
+  }, [complaints, quickQuery]);
+
+  // Outside click, Escape key, and "/" quick-search shortcut
+  useEffect(() => {
+    const onPointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setMode("idle");
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMode("idle");
+        return;
+      }
+      if (
+        e.key === "/" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        document.activeElement?.tagName !== "INPUT" &&
+        document.activeElement?.tagName !== "TEXTAREA" &&
+        !(document.activeElement as HTMLElement | null)?.isContentEditable
+      ) {
+        e.preventDefault();
+        setMode("search");
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (mode === "search") {
+      const id = setTimeout(() => searchInputRef.current?.focus(), 60);
+      return () => clearTimeout(id);
+    }
+  }, [mode]);
+
+  const toggleMode = (target: ExpandMode) => {
+    setMode((prev) => (prev === target ? "idle" : target));
+  };
+
+  const handleSearchSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = quickQuery.trim();
+    setMode("idle");
+    router.push(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : "/search");
+  };
+
+  return (
+    <LayoutGroup id={layoutPrefix}>
+      <div ref={containerRef} className="relative flex items-center shrink-0">
+        {/* Unified Floating Utility Island */}
+        <motion.div
+          layout
+          transition={ISLAND_SPRING}
+          className={`relative flex items-center gap-0.5 p-1 rounded-[13px] janvoice-dock-surface transition-colors ${
+            mode !== "idle" ? "ring-1 ring-blue-600/25" : ""
+          }`}
+        >
+          {/* 1. Language Switcher Segment (inline morph on sm+, compact popover on mobile) */}
+          <motion.div layout transition={ISLAND_SPRING} className="flex items-center">
+            {mode === "lang" ? (
+              <>
+                {/* Desktop & Tablet inline Dynamic-Island horizontal selector */}
+                <motion.div
+                  key="lang-inline-desktop"
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.96 }}
+                  transition={ISLAND_SPRING}
+                  role="listbox"
+                  aria-label={t.language.switchLanguage}
+                  className="hidden sm:flex items-center gap-0.5 pr-0.5 shrink-0"
+                >
+                  {SUPPORTED_LOCALES.map((item) => {
+                    const active = item.code === locale;
+                    return (
+                      <button
+                        key={item.code}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        onClick={() => {
+                          setLocale(item.code);
+                          setMode("idle");
+                        }}
+                        className={`relative inline-flex items-center gap-1 rounded-[8px] px-2.5 py-1.5 text-xs transition-colors cursor-pointer whitespace-nowrap ${
+                          active
+                            ? "text-foreground font-semibold"
+                            : "text-muted-foreground hover:text-foreground hover:bg-muted/75 font-medium"
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId={`${layoutPrefix}-lang-pill`}
+                            transition={ISLAND_SPRING}
+                            className="absolute inset-0 -z-10 rounded-[8px] bg-background border border-border/85 shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+                          />
+                        )}
+                        <span>{item.nativeName}</span>
+                        {active && <Check className="h-3 w-3 text-blue-600 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setMode("idle")}
+                    aria-label={t.common.close}
+                    className="p-1.5 rounded-[8px] text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </motion.div>
+
+                {/* Mobile compact trigger stays anchored when lang tray drops below */}
+                <button
+                  type="button"
+                  onClick={() => toggleMode("lang")}
+                  aria-expanded={true}
+                  aria-label={`${t.language.switchLanguage}: ${currentLocale.nativeName}`}
+                  className="sm:hidden inline-flex items-center gap-1 rounded-[9px] bg-background border border-border/80 px-2.5 py-1.5 text-xs font-semibold text-foreground cursor-pointer"
+                >
+                  <Languages className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                  <span>{currentLocale.shortLabel}</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => toggleMode("lang")}
+                aria-expanded={false}
+                aria-haspopup="listbox"
+                aria-label={`${t.language.switchLanguage}: ${currentLocale.nativeName}`}
+                className="inline-flex items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-xs font-medium text-foreground/85 hover:text-foreground hover:bg-muted/85 transition-colors cursor-pointer"
+              >
+                <Languages className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                <span className="sm:hidden leading-none">{currentLocale.shortLabel}</span>
+                <span className="hidden sm:inline leading-none">
+                  {currentLocale.code === "en" ? "EN" : currentLocale.nativeName}
+                </span>
+              </button>
+            )}
+          </motion.div>
+
+          {/* 2. Expandable Quick Search Segment (desktop/tablet) */}
+          <motion.div layout transition={ISLAND_SPRING} className="hidden sm:flex items-center">
+            {mode === "search" ? (
+              <motion.form
+                key="search-inline"
+                onSubmit={handleSearchSubmit}
+                initial={{ opacity: 0, width: 32 }}
+                animate={{ opacity: 1, width: "auto" }}
+                exit={{ opacity: 0, width: 32 }}
+                transition={ISLAND_SPRING}
+                className="flex items-center gap-1.5 rounded-[9px] bg-background border border-border/90 pl-2.5 pr-1 py-1"
+              >
+                <Search className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={quickQuery}
+                  onChange={(e) => setQuickQuery(e.target.value)}
+                  placeholder={t.common.search}
+                  aria-label={t.common.search}
+                  className="w-36 md:w-48 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickQuery("");
+                    setMode("idle");
+                  }}
+                  aria-label={t.common.close}
+                  className="p-1 rounded-[6px] text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </motion.form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => toggleMode("search")}
+                aria-expanded={false}
+                aria-label={t.common.search}
+                className="inline-flex items-center justify-center rounded-[9px] p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted/85 transition-colors cursor-pointer"
+              >
+                <Search className="h-4 w-4" />
+              </button>
+            )}
+          </motion.div>
+
+          {/* 3. Civic Updates / Notifications Expandable Control */}
+          <motion.div layout transition={ISLAND_SPRING} className="flex items-center">
+            <button
+              type="button"
+              onClick={() => toggleMode("notifications")}
+              aria-expanded={mode === "notifications"}
+              aria-label={t.common.notifications}
+              className={`relative inline-flex items-center justify-center rounded-[9px] p-1.5 transition-colors cursor-pointer ${
+                mode === "notifications"
+                  ? "bg-background border border-border/80 text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.05)]"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted/85"
+              }`}
+            >
+              <Bell className="h-4 w-4" />
+              {resolvedUpdates.length > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500 ring-2 ring-card"
+                />
+              )}
+            </button>
+          </motion.div>
+
+          {/* Subtle Architectural Micro-Divider */}
+          <span
+            className="hidden sm:block h-4 w-px bg-border/80 mx-0.5 shrink-0"
+            aria-hidden="true"
+          />
+
+          {/* 4. Integrated Auth / User Identity Segment */}
+          <motion.div layout transition={ISLAND_SPRING} className="flex items-center">
+            {user ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("idle");
+                  toggleProfilePanel();
+                }}
+                title={t.profile.editProfile}
+                className="inline-flex items-center gap-2 rounded-[9px] pl-2 pr-1 py-1 bg-background/60 hover:bg-muted/90 border border-transparent hover:border-border/70 transition-all cursor-pointer"
+              >
+                <span className="hidden sm:block text-xs font-medium text-foreground max-w-[100px] truncate">
+                  {user.name}
+                </span>
+                <span className="flex items-center justify-center h-6 w-6 overflow-hidden bg-secondary text-brand-accent rounded-[6px] border border-border/60 shrink-0">
+                  <GameAvatar avatarId={selectedAvatarId} size="topbar" />
+                </span>
+              </button>
+            ) : (
+              <div className="hidden sm:flex items-center gap-1.5">
+                {authError && (
+                  <span
+                    className="hidden lg:inline text-[11px] text-red-600 max-w-[140px] truncate px-1"
+                    title={authError}
+                  >
+                    {authError}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearError();
+                    signInWithGoogle();
+                  }}
+                  className="text-xs font-semibold bg-foreground text-background hover:opacity-90 active:scale-[0.98] px-3 py-1.5 rounded-[9px] transition-all cursor-pointer whitespace-nowrap"
+                >
+                  {t.common.signIn}
+                </button>
+              </div>
+            )}
+
+            {/* Mobile Menu Trigger Integrated inside the Capsule */}
+            {showMobileMenuTrigger && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("idle");
+                  onToggleMobileMenu?.();
+                }}
+                aria-expanded={mobileMenuOpen}
+                aria-label={mobileMenuOpen ? t.common.close : "Menu"}
+                className={`lg:hidden inline-flex items-center justify-center rounded-[9px] p-1.5 ml-0.5 transition-colors cursor-pointer ${
+                  mobileMenuOpen
+                    ? "bg-foreground text-background"
+                    : "text-foreground hover:bg-muted/85"
+                }`}
+              >
+                {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              </button>
+            )}
+          </motion.div>
+        </motion.div>
+
+        {/* Attached Dynamic Drop Trays (anchored flush underneath the utility island) */}
+        <AnimatePresence>
+          {/* Mobile Language Selector Popover */}
+          {mode === "lang" && (
+            <motion.div
+              key="tray-mobile-lang"
+              initial={{ opacity: 0, y: -4, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.96 }}
+              transition={ISLAND_SPRING}
+              className="sm:hidden absolute right-0 top-[calc(100%+8px)] w-44 rounded-[14px] border border-border bg-card shadow-[0_12px_32px_-8px_rgba(15,23,42,0.16)] p-1.5 z-[95]"
+              role="listbox"
+              aria-label={t.language.switchLanguage}
+            >
+              <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-[0.18em] text-muted-foreground">
+                {t.language.switchLanguage}
+              </div>
+              {SUPPORTED_LOCALES.map((item) => {
+                const active = item.code === locale;
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    onClick={() => {
+                      setLocale(item.code);
+                      setMode("idle");
+                    }}
+                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-[9px] text-xs transition-colors cursor-pointer ${
+                      active
+                        ? "bg-blue-600/10 text-blue-600 font-semibold"
+                        : "text-foreground hover:bg-muted/85 font-medium"
+                    }`}
+                  >
+                    <span>{item.nativeName}</span>
+                    {active && <Check className="h-3.5 w-3.5 text-blue-600 shrink-0" />}
+                  </button>
+                );
+              })}
+            </motion.div>
+          )}
+
+          {/* Live Search Expanded Preview Tray */}
+          {mode === "search" && (
+            <motion.div
+              key="tray-search"
+              initial={{ opacity: 0, y: -4, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.97 }}
+              transition={ISLAND_SPRING}
+              className="hidden sm:block absolute right-0 top-[calc(100%+8px)] w-80 rounded-[14px] border border-border bg-card shadow-[0_14px_36px_-8px_rgba(15,23,42,0.18)] overflow-hidden z-[95]"
+            >
+              <div className="px-3.5 py-2.5 border-b border-border/70 flex items-center justify-between">
+                <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                  {t.searchPage.title}
+                </span>
+                <Link
+                  href={quickQuery.trim() ? `/search?q=${encodeURIComponent(quickQuery.trim())}` : "/search"}
+                  onClick={() => setMode("idle")}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:underline"
+                >
+                  <span>{t.mp.dashboard.viewAll}</span>
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+
+              <div className="p-1.5 max-h-64 overflow-y-auto">
+                {!quickQuery.trim() ? (
+                  <p className="px-2.5 py-3 text-xs text-muted-foreground">
+                    {t.searchPage.placeholder}
+                  </p>
+                ) : quickResults.length > 0 ? (
+                  quickResults.map((item) => {
+                    const targetQ = item.title || quickQuery.trim();
+                    return (
+                      <Link
+                        key={item.id}
+                        href={`/search?q=${encodeURIComponent(targetQ)}`}
+                        onClick={() => setMode("idle")}
+                        className="flex items-start justify-between gap-2.5 px-2.5 py-2 rounded-[9px] hover:bg-muted/85 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-foreground truncate">
+                            {item.title || item.description}
+                          </div>
+                          {item.location?.ward && (
+                            <div className="flex items-center gap-1 text-[11px] text-muted-foreground mt-0.5">
+                              <MapPin className="h-3 w-3 shrink-0" />
+                              <span className="truncate">{item.location.ward}</span>
+                            </div>
+                          )}
+                        </div>
+                        <span className="font-mono text-[10px] uppercase px-1.5 py-0.5 rounded bg-muted text-muted-foreground shrink-0">
+                          {item.priorityScore ?? 50}
+                        </span>
+                      </Link>
+                    );
+                  })
+                ) : (
+                  <p className="px-2.5 py-3 text-xs text-muted-foreground">
+                    {t.searchPage.noResultsPrefix} &ldquo;{quickQuery.trim()}&rdquo;
+                  </p>
+                )}
+              </div>
+            </motion.div>
+          )}
+
+          {/* Civic Updates / Notifications Expandable Capsule Tray */}
+          {mode === "notifications" && (
+            <motion.div
+              key="tray-notifications"
+              initial={{ opacity: 0, y: -4, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.97 }}
+              transition={ISLAND_SPRING}
+              className="absolute right-0 top-[calc(100%+8px)] w-72 sm:w-80 rounded-[14px] border border-border bg-card shadow-[0_14px_36px_-8px_rgba(15,23,42,0.18)] overflow-hidden z-[95]"
+            >
+              <div className="px-3.5 py-2.5 border-b border-border/70 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-foreground">
+                    {t.notifications.title}
+                  </span>
+                </div>
+                <Link
+                  href="/notifications"
+                  onClick={() => setMode("idle")}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:underline"
+                >
+                  <span>{t.mp.dashboard.viewAll}</span>
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+
+              <div className="p-1.5 space-y-0.5">
+                {resolvedUpdates.length > 0 ? (
+                  resolvedUpdates.map((item) => (
+                    <Link
+                      key={item.id}
+                      href="/notifications"
+                      onClick={() => setMode("idle")}
+                      className="flex items-start gap-2.5 px-2.5 py-2 rounded-[9px] hover:bg-muted/85 transition-colors"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-medium text-foreground line-clamp-1">
+                          {item.title || item.description || t.notifications.fallbackTitle}
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
+                          <span>{t.notifications.resolvedBadge}</span>
+                          {item.location?.ward && (
+                            <>
+                              <span>·</span>
+                              <span className="truncate">{item.location.ward}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </Link>
+                  ))
+                ) : (
+                  <p className="px-2.5 py-3 text-xs text-muted-foreground">
+                    {t.notifications.emptyTitle}
+                  </p>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </LayoutGroup>
+  );
+}

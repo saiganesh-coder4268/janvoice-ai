@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { collection, doc, setDoc, Timestamp } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
-import { Complaint, AIAnalysis } from "@/types";
+import { Complaint } from "@/types";
 import gvmcWards from "@/lib/data/gvmc-wards.json";
 import { isDemoMode } from "@/lib/demo/demoData";
 
@@ -54,7 +54,7 @@ function fallbackClassifier(description: string, ward: string) {
     translatedText: description,
     title,
     summary: description.slice(0, 140) + (description.length > 140 ? "..." : ""),
-    keywords: [category, ward ? `Ward ${ward}` : "Visakhapatnam", "Civic Report"],
+    keywords: [category, ward ? `Ward ${ward}` : "Civic Area", "Civic Report"],
     category,
     severity,
     confidenceScore: 92,
@@ -63,19 +63,33 @@ function fallbackClassifier(description: string, ward: string) {
   };
 }
 
+interface AIClassificationResult {
+  detectedLanguage?: string;
+  translatedText?: string;
+  title: string;
+  summary: string;
+  keywords: string[];
+  category: "roads" | "water" | "health" | "sanitation" | "safety" | "electricity" | "other";
+  severity: "critical" | "high" | "medium" | "low";
+  confidenceScore: number;
+  priorityScore: number;
+  priorityReasoning: string;
+}
+
 // Helper function to call Gemini API with JSON parsing and retry logic
-async function callGemini(prompt: string, retries = 1): Promise<any> {
+async function callGemini(prompt: string, retries = 1): Promise<AIClassificationResult> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === "your_gemini_api_key" || apiKey.includes("your_")) {
     throw new Error("NO_KEY");
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${apiKey}`;
   
   try {
     const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(5000),
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
@@ -91,9 +105,9 @@ async function callGemini(prompt: string, retries = 1): Promise<any> {
     const data = await response.json();
     let text = data.candidates[0].content.parts[0].text;
     text = text.replace(/```json|```/g, '').trim();
-    return JSON.parse(text);
-  } catch (error: any) {
-    if (error.message === "NO_KEY") throw error;
+    return JSON.parse(text) as AIClassificationResult;
+  } catch (error: unknown) {
+    if (error instanceof Error && error.message === "NO_KEY") throw error;
     if (retries > 0) {
       return callGemini(prompt, retries - 1);
     }
@@ -113,11 +127,11 @@ export async function POST(req: Request) {
     const ward = location.ward || "2";
     const wardData = gvmcWards.find(w => w.wardNumber === ward);
     const densityTier = wardData ? wardData.densityTier : "Medium";
-    const wardName = wardData ? wardData.wardName : "Visakhapatnam";
+    const wardName = wardData ? wardData.wardName : "Civic Area";
 
     const classificationPrompt = `
-You are an advanced government civic complaint analysis system. Analyze the following 
-citizen submission from Visakhapatnam and calculate a Priority Score (0-100) based on severity, population density, and potential public impact.
+You are an advanced civic complaint intelligence system. Analyze the following 
+citizen submission and calculate a Priority Score (0-100) based on severity, neighborhood density, and potential public safety impact.
 
 Context Information:
 - Submission text: "${description}"
@@ -139,10 +153,10 @@ Return ONLY valid JSON in the exact structure below:
 }
 `;
 
-    let aiResult;
+    let aiResult: AIClassificationResult;
     try {
       aiResult = await callGemini(classificationPrompt, 1);
-    } catch (e: any) {
+    } catch {
       // Graceful fallback to rule-based engine in demo mode or when key is absent
       aiResult = fallbackClassifier(description, ward);
     }
@@ -168,24 +182,30 @@ Return ONLY valid JSON in the exact structure below:
       updatedAt: new Date(),
     };
 
-    // Save to Firestore if available, otherwise return demo response
-    if (db && typeof db.type === "string") {
+    // Save to Firestore if available and not in demo mode, with timeout protection so offline environments never stall
+    if (db && typeof db.type === "string" && !isDemoMode()) {
       try {
         const complaintRef = doc(collection(db, "complaints"));
         newComplaint.id = complaintRef.id;
-        await setDoc(complaintRef, {
-          ...newComplaint,
-          createdAt: Timestamp.fromDate(newComplaint.createdAt),
-          updatedAt: Timestamp.fromDate(newComplaint.updatedAt)
-        });
         const aiAnalysisRef = doc(db, "aiAnalysis", newComplaint.id);
-        await setDoc(aiAnalysisRef, {
-          complaintId: newComplaint.id,
-          summary: aiResult.summary,
-          keywords: aiResult.keywords,
-          confidenceScore: aiResult.confidenceScore,
-          recommendation: aiResult.priorityReasoning,
-        });
+        const writeTask = Promise.all([
+          setDoc(complaintRef, {
+            ...newComplaint,
+            createdAt: Timestamp.fromDate(newComplaint.createdAt),
+            updatedAt: Timestamp.fromDate(newComplaint.updatedAt)
+          }),
+          setDoc(aiAnalysisRef, {
+            complaintId: newComplaint.id,
+            summary: aiResult.summary,
+            keywords: aiResult.keywords,
+            confidenceScore: aiResult.confidenceScore,
+            recommendation: aiResult.priorityReasoning,
+          }),
+        ]);
+        const timeoutTask = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Firestore write timeout")), 3500)
+        );
+        await Promise.race([writeTask, timeoutTask]);
       } catch (firestoreError) {
         console.warn("Firestore save skipped/failed, returning mock complaint:", firestoreError);
       }
@@ -196,11 +216,14 @@ Return ONLY valid JSON in the exact structure below:
       complaintId: newComplaint.id,
       priorityScore: totalPriorityScore,
       complaint: newComplaint,
+      aiSummary: aiResult.summary,
+      priorityReasoning: aiResult.priorityReasoning,
       demoMode: isDemoMode()
     });
 
-  } catch (error: any) {
-    console.error("API Error:", error);
-    return NextResponse.json({ error: error.message || "Internal Server Error" }, { status: 500 });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Internal Server Error";
+    console.error("API Error:", message);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

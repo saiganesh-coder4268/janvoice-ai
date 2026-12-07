@@ -52,7 +52,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isDemo, setIsDemo] = useState(false);
+  const [isDemo, setIsDemo] = useState(() => isDemoMode());
 
   const clearError = useCallback(() => setError(null), []);
 
@@ -66,31 +66,45 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     const checkDemoMode = isDemoMode();
-    setIsDemo(checkDemoMode);
 
-    // If demo mode or previous demo login saved
+    // Defer local demo hydration out of synchronous effect body
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("janvoice_demo_logged_in_user");
       if (saved) {
-        try {
-          setUser(JSON.parse(saved));
+        Promise.resolve().then(() => {
+          if (cancelled) return;
+          try {
+            setUser(JSON.parse(saved));
+          } catch {}
           setLoading(false);
-          return;
-        } catch {}
+        });
+        return () => {
+          cancelled = true;
+        };
       }
       if (checkDemoMode) {
-        // Auto-login as default Demo Citizen in demo mode
-        setUser(DEMO_USER);
-        setLoading(false);
-        return;
+        Promise.resolve().then(() => {
+          if (cancelled) return;
+          setUser(DEMO_USER);
+          setLoading(false);
+        });
+        return () => {
+          cancelled = true;
+        };
       }
     }
 
     if (!auth || typeof auth.onAuthStateChanged !== "function") {
-      setUser(DEMO_USER);
-      setLoading(false);
-      return;
+      Promise.resolve().then(() => {
+        if (cancelled) return;
+        setUser(DEMO_USER);
+        setLoading(false);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
 
     try {
@@ -129,7 +143,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 createdAt: new Date(),
               });
             }
-          } catch (firestoreError: any) {
+          } catch {
             setUser({
               uid: fbUser.uid,
               name: fbUser.displayName || "Citizen",
@@ -172,9 +186,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     try {
       await signInWithPopup(auth, provider);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.warn("Google sign-in error, falling back to demo mode:", err);
-      if (err.code === "auth/popup-closed-by-user") return;
+      const authErr = err as { code?: string };
+      if (authErr?.code === "auth/popup-closed-by-user") return;
       // Auto-fallback to Demo user so user is never blocked
       signInAsDemo("citizen");
       setError("Switched to Demo Mode (Firebase login unavailable in current environment)");
@@ -192,14 +207,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     try {
       await signInWithEmailAndPassword(auth, email, password);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const authErr = err as { code?: string; message?: string };
       // If it's a demo credential or network issue, fallback to demo mode
-      if (email.includes("mp@") || email.includes("demo@") || err.code === "auth/network-request-failed") {
+      if (email.includes("mp@") || email.includes("demo@") || authErr?.code === "auth/network-request-failed") {
         const role = email.toLowerCase().includes("mp") ? "mp" : "citizen";
         signInAsDemo(role);
         return;
       }
-      throw new Error(err.message || "Failed to sign in.");
+      throw new Error(authErr?.message || "Failed to sign in.");
     }
   }, [signInAsDemo]);
 

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useUIStore } from "@/store/useUIStore";
+import { useI18n } from "@/lib/i18n/I18nContext";
 import { motion } from "framer-motion";
 import { Check, ChevronDown } from "lucide-react";
 import GameAvatar, { GAME_AVATAR_IDS } from "./GameAvatar";
@@ -17,12 +18,13 @@ const FEATURED_AVATAR_IDS = [
 
 export default function AvatarPicker() {
   const { selectedAvatarId, setAvatar } = useUIStore();
+  const { t } = useI18n();
   const [showAllAvatars, setShowAllAvatars] = useState(false);
   const visibleAvatarIds = showAllAvatars ? GAME_AVATAR_IDS : FEATURED_AVATAR_IDS;
 
   return (
     <div className="p-6 border-b border-border">
-      <h3 className="text-sm font-semibold text-foreground mb-4">Choose your avatar</h3>
+      <h3 className="text-sm font-semibold text-foreground mb-4">{t.profile.chooseAvatar}</h3>
       
       <div className="grid grid-cols-3 gap-3">
         {visibleAvatarIds.map((avatarId) => {
@@ -64,10 +66,10 @@ export default function AvatarPicker() {
       <button
         type="button"
         onClick={() => setShowAllAvatars((isVisible) => !isVisible)}
-        className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-secondary/50 px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary"
+        className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-secondary/50 px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary cursor-pointer"
         aria-expanded={showAllAvatars}
       >
-        {showAllAvatars ? "Show fewer avatars" : "More avatars"}
+        {showAllAvatars ? t.profile.showFewerAvatars : t.profile.moreAvatars}
         <ChevronDown className={`h-4 w-4 transition-transform ${showAllAvatars ? "rotate-180" : ""}`} />
       </button>
     </div>

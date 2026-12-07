@@ -1,11 +1,11 @@
-import TopBar from "@/components/layout/TopBar";
+import TopBar, { Tab } from "@/components/layout/TopBar";
 
-const mpTabs = [
-  { name: "Dashboard", href: "/mp" },
-  { name: "Map", href: "/mp/map" },
-  { name: "Issues", href: "/mp/issues" },
-  { name: "Insights", href: "/mp/insights" },
-  { name: "Reports", href: "/mp/reports" },
+const mpTabs: Tab[] = [
+  { name: "Dashboard", href: "/mp", i18nKey: "dashboard" },
+  { name: "Map", href: "/mp/map", i18nKey: "map" },
+  { name: "Issues", href: "/mp/issues", i18nKey: "issues" },
+  { name: "Insights", href: "/mp/insights", i18nKey: "insights" },
+  { name: "Reports", href: "/mp/reports", i18nKey: "reports" },
 ];
 
 export default function MPLayout({ children }: { children: React.ReactNode }) {

@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 import { useUIStore } from "@/store/useUIStore";
+import { useI18n } from "@/lib/i18n/I18nContext";
 import { FileText, ChevronRight } from "lucide-react";
 import { LucideIcon } from "lucide-react";
 
@@ -12,9 +15,10 @@ type NavItem = {
 
 export default function ProfileNavList() {
   const closeProfilePanel = useUIStore((state) => state.closeProfilePanel);
+  const { t } = useI18n();
 
   const navItems: NavItem[] = [
-    { icon: FileText, label: "My Complaints", href: "/my-complaints" },
+    { icon: FileText, label: t.profile.myComplaints, href: "/my-complaints" },
   ];
 
   return (
@@ -22,7 +26,7 @@ export default function ProfileNavList() {
       {navItems.map((item, index) => {
         const Icon = item.icon;
         const isExternal = item.href.startsWith("mailto:");
-        
+
         return (
           <Link
             key={index}
@@ -35,7 +39,7 @@ export default function ProfileNavList() {
               <Icon className="w-4 h-4 text-muted-foreground" />
               <span>{item.label}</span>
             </div>
-            
+
             <div className="flex items-center gap-2">
               {item.badge && (
                 <span className="flex h-5 items-center justify-center rounded-full bg-red-500 px-2 text-[10px] font-bold text-primary-foreground">

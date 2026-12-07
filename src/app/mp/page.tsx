@@ -1,20 +1,20 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { APIProvider, Map, AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
-import { collection, query, onSnapshot } from "firebase/firestore";
-import { db } from "@/lib/firebase/config";
 import { Complaint } from "@/types";
-import { MoreHorizontal, Lightbulb, MapPin, AlertCircle, X, Info, Sparkles } from "lucide-react";
+import { Lightbulb, MapPin, X, Info } from "lucide-react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { getDemoComplaints, isDemoMode } from "@/lib/demo/demoData";
+import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
+import { useI18n } from "@/lib/i18n/I18nContext";
+import { ComplaintTranslator } from "@/components/i18n/ComplaintTranslator";
 
 const VIZAG_CENTER = { lat: 17.6868, lng: 83.2185 };
 
 function MapController({ center, zoom, complaints, onZoomChange }: { center: { lat: number, lng: number } | null, zoom: number, complaints?: Complaint[], onZoomChange: (z: number) => void }) {
   const map = useMap();
-  
+
   useEffect(() => {
     if (map) {
       const listener = map.addListener('zoom_changed', () => {
@@ -27,7 +27,7 @@ function MapController({ center, zoom, complaints, onZoomChange }: { center: { l
       };
     }
   }, [map, onZoomChange]);
-  
+
   useEffect(() => {
     if (map && center) {
       map.panTo(center);
@@ -39,7 +39,7 @@ function MapController({ center, zoom, complaints, onZoomChange }: { center: { l
     if (map && complaints && complaints.length > 0 && !center && window.google?.maps) {
       const bounds = new window.google.maps.LatLngBounds();
       let hasValidPoints = false;
-      
+
       complaints.forEach(c => {
         const lat = Number(c.location?.lat);
         const lng = Number(c.location?.lng);
@@ -59,17 +59,21 @@ function MapController({ center, zoom, complaints, onZoomChange }: { center: { l
 }
 
 export default function MPDashboard() {
-  const [complaints, setComplaints] = useState<Complaint[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { t } = useI18n();
+  const { complaints: liveComplaints } = useLiveComplaints();
+  const complaints = useMemo(
+    () => [...liveComplaints].sort((a, b) => (Number(b.priorityScore) || 0) - (Number(a.priorityScore) || 0)),
+    [liveComplaints]
+  );
   const [activeCenter, setActiveCenter] = useState<{ lat: number, lng: number } | null>(null);
   const [activeComplaint, setActiveComplaint] = useState<Complaint | null>(null);
   const [globalZoom, setGlobalZoom] = useState(13);
   const [showLegend, setShowLegend] = useState(true);
   const legendTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  const [insights, setInsights] = useState<string[]>([]);
-  const [loadingInsights, setLoadingInsights] = useState(false);
-  const [hasFetchedInsights, setHasFetchedInsights] = useState(false);
+  const [insights, setInsights] = useState<string[] | null>(null);
+  const hasFetchedInsightsRef = useRef(false);
+  const loadingInsights = insights === null;
 
   const resetLegendTimeout = () => {
     setShowLegend(true);
@@ -80,91 +84,50 @@ export default function MPDashboard() {
   };
 
   useEffect(() => {
-    resetLegendTimeout();
+    legendTimeoutRef.current = setTimeout(() => {
+      setShowLegend(false);
+    }, 6000);
     return () => {
       if (legendTimeoutRef.current) clearTimeout(legendTimeoutRef.current);
     };
   }, []);
 
-  const loadData = () => {
-    if (db && typeof db.type === "string" && !isDemoMode()) {
-      try {
-        const q = query(collection(db, "complaints"));
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-          const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Complaint));
-          if (data.length > 0) {
-            data.sort((a, b) => (Number(b.priorityScore) || 0) - (Number(a.priorityScore) || 0));
-            setComplaints(data);
-            setLoading(false);
-            return;
-          }
-          const demo = getDemoComplaints();
-          setComplaints(demo);
-          setLoading(false);
-        }, () => {
-          const demo = getDemoComplaints();
-          setComplaints(demo);
-          setLoading(false);
-        });
-        return unsubscribe;
-      } catch {
-        const demo = getDemoComplaints();
-        setComplaints(demo);
-        setLoading(false);
-      }
-    } else {
-      const demo = getDemoComplaints();
-      setComplaints(demo);
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    const unsub = loadData();
-    const onStorage = () => {
-      const demo = getDemoComplaints();
-      setComplaints(demo);
-    };
-    if (typeof window !== "undefined") {
-      window.addEventListener("janvoice-demo-storage", onStorage);
-    }
-    return () => {
-      if (typeof unsub === "function") unsub();
-      if (typeof window !== "undefined") {
-        window.removeEventListener("janvoice-demo-storage", onStorage);
-      }
-    };
-  }, []);
+    if (complaints.length === 0 || hasFetchedInsightsRef.current) return;
+    hasFetchedInsightsRef.current = true;
+    let cancelled = false;
 
-  useEffect(() => {
-    if (complaints.length > 0 && !hasFetchedInsights && !loadingInsights) {
-      setLoadingInsights(true);
-      setHasFetchedInsights(true);
-      fetch('/api/recommendations', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ complaints: complaints.slice(0, 15) })
-      })
-      .then(res => res.json())
-      .then(data => {
-        if (data.recommendations && data.recommendations.length > 0) {
+    const buildFallbackInsights = () => {
+      const topWard = complaints[0]?.location?.ward;
+      const wardLabel = topWard ? `Ward ${topWard}` : "high-priority wards";
+      return [
+        `Road surface and drainage clusters around ${wardLabel} show elevated urgency and warrant priority field crew dispatch.`,
+        "Recurring sanitation and utility bottlenecks along busy civic corridors indicate a need to rebalance maintenance schedules."
+      ];
+    };
+
+    fetch('/api/recommendations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ complaints: complaints.slice(0, 15) })
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (Array.isArray(data.recommendations) && data.recommendations.length > 0) {
           setInsights(data.recommendations);
         } else {
-          setInsights([
-            "3 pothole reports clustered in Ward 2 (Madhurawada) require emergency asphalt crew dispatch.",
-            "Sanitation waste overflow in Ward 1 market corridor requires adjusting contractor collection schedule."
-          ]);
+          setInsights(buildFallbackInsights());
         }
       })
       .catch(() => {
-        setInsights([
-          "3 pothole reports clustered in Ward 2 (Madhurawada) require emergency asphalt crew dispatch.",
-          "Sanitation waste overflow in Ward 1 market corridor requires adjusting contractor collection schedule."
-        ]);
-      })
-      .finally(() => setLoadingInsights(false));
-    }
-  }, [complaints, hasFetchedInsights, loadingInsights]);
+        if (!cancelled) setInsights(buildFallbackInsights());
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [complaints]);
 
   const getMarkerStyle = (score: number | string, status: string) => {
     const priorityScore = Number(score) || 0;
@@ -227,18 +190,16 @@ export default function MPDashboard() {
             </Map>
           </APIProvider>
         ) : (
-          /* Interactive SVG Map Fallback when Google Maps key is not provided */
           <div className="w-full h-full bg-slate-900 relative flex flex-col justify-between p-6 overflow-hidden">
             <div className="z-10 bg-slate-800/80 backdrop-blur-md p-4 rounded-xl border border-slate-700 max-w-md">
               <div className="flex items-center gap-2 text-white font-bold text-base mb-1">
-                <Sparkles className="h-5 w-5 text-amber-400" /> Visakhapatnam Interactive Civic Map
+                <MapPin className="h-5 w-5 text-blue-400" /> {t.mp.dashboard.fallbackTitle}
               </div>
               <p className="text-xs text-slate-300">
-                Displaying {complaints.length} active geocoded citizen reports across GVMC wards.
+                {t.mp.dashboard.fallbackSubtitlePrefix} {complaints.length} {t.mp.dashboard.fallbackSubtitleSuffix}
               </p>
             </div>
 
-            {/* Simulated Geographic Grid with active pins */}
             <div className="absolute inset-0 flex items-center justify-center opacity-20 pointer-events-none">
               <div className="w-[600px] h-[600px] border border-blue-500/40 rounded-full animate-pulse"></div>
               <div className="absolute w-[400px] h-[400px] border border-blue-500/30 rounded-full"></div>
@@ -253,9 +214,9 @@ export default function MPDashboard() {
                 >
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="text-xs font-bold text-white px-2 py-0.5 rounded-full" style={{ backgroundColor: getPriorityBgColor(c.priorityScore, c.status) }}>
-                      Ward {c.location.ward}
+                      {t.common.ward} {c.location.ward}
                     </span>
-                    <span className="text-xs font-semibold text-slate-300">Score: {c.priorityScore}</span>
+                    <span className="text-xs font-semibold text-slate-300">{t.common.score}: {c.priorityScore}</span>
                   </div>
                   <h4 className="text-sm font-bold text-white truncate">{c.title}</h4>
                   <p className="text-xs text-slate-400 truncate mt-1 flex items-center gap-1">
@@ -266,7 +227,7 @@ export default function MPDashboard() {
             </div>
 
             <div className="z-10 text-xs text-slate-400">
-              Tip: Set <code className="text-amber-300">NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code> in .env to switch to satellite terrain view.
+              {t.mp.dashboard.fallbackTip}
             </div>
           </div>
         )}
@@ -278,11 +239,12 @@ export default function MPDashboard() {
               initial={{ opacity: 0, y: 20, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 20, scale: 0.95 }}
-              className="absolute top-6 right-6 w-80 bg-card/95 backdrop-blur-xl p-5 rounded-2xl shadow-2xl border border-border z-50 overflow-hidden"
+              className="absolute top-6 right-6 w-80 max-h-[82vh] overflow-y-auto bg-card/95 backdrop-blur-xl p-5 rounded-2xl shadow-2xl border border-border z-50"
             >
               <button 
                 onClick={() => setActiveComplaint(null)}
-                className="absolute top-3 right-3 p-1.5 bg-muted hover:bg-secondary text-muted-foreground rounded-full transition-colors"
+                aria-label={t.common.close}
+                className="absolute top-3 right-3 p-1.5 bg-muted hover:bg-secondary text-muted-foreground rounded-full transition-colors cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -298,22 +260,31 @@ export default function MPDashboard() {
                 <div className="relative w-full mb-3 bg-muted rounded-xl overflow-hidden shadow-inner flex justify-center items-center">
                   <img 
                     src={activeComplaint.imageURLs[0]} 
-                    alt="Issue photo" 
+                    alt={activeComplaint.title} 
                     className="w-full h-auto max-h-[220px] object-cover"
                   />
                 </div>
               )}
 
-              <p className="text-sm text-muted-foreground line-clamp-3 mb-4">
+              <p className="text-sm text-muted-foreground mb-3">
                 {activeComplaint.description}
               </p>
 
+              <div className="mb-4">
+                <ComplaintTranslator
+                  complaintId={activeComplaint.id}
+                  title={activeComplaint.title}
+                  description={activeComplaint.description}
+                  compact
+                />
+              </div>
+
               <div className="flex items-center justify-between pt-3 border-t border-border">
-                <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${activeComplaint.status === 'resolved' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>
-                  {activeComplaint.status.toUpperCase()}
+                <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${activeComplaint.status === 'resolved' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-blue-500/15 text-blue-700 dark:text-blue-300'}`}>
+                  {t.statusLabels[activeComplaint.status] || activeComplaint.status}
                 </span>
                 <span className="text-xs font-medium text-muted-foreground">
-                  Priority: <span className="text-foreground font-bold">{activeComplaint.priorityScore}</span> / 100
+                  {t.common.priority}: <span className="text-foreground font-bold">{activeComplaint.priorityScore}</span> / 100
                 </span>
               </div>
             </motion.div>
@@ -323,23 +294,23 @@ export default function MPDashboard() {
         {/* Floating Legend */}
         <div className={`absolute bottom-6 left-6 bg-card p-3 sm:p-4 rounded-xl shadow-lg border border-border z-10 hidden sm:block transition-opacity duration-700 ${showLegend ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
           <div className="flex justify-between items-center mb-2 sm:mb-3">
-            <h4 className="text-[10px] sm:text-xs font-bold text-foreground uppercase tracking-wider">Priority Score</h4>
+            <h4 className="text-[10px] sm:text-xs font-bold text-foreground uppercase tracking-wider">{t.legend.title}</h4>
             <div className="relative group ml-4">
               <Info className="w-4 h-4 text-muted-foreground cursor-help" />
             </div>
           </div>
           <div className="flex flex-col gap-1.5 sm:gap-2">
             <div className="flex items-center gap-2 text-xs sm:text-sm text-muted-foreground">
-              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#FF4500' }}></span> High (70-100)
+              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#FF4500' }}></span> {t.legend.high}
             </div>
             <div className="flex items-center gap-2 text-xs sm:text-sm text-muted-foreground">
-              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#FFB300' }}></span> Medium (45-69)
+              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#FFB300' }}></span> {t.legend.medium}
             </div>
             <div className="flex items-center gap-2 text-xs sm:text-sm text-muted-foreground">
-              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#008080' }}></span> Low (0-44)
+              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#008080' }}></span> {t.legend.low}
             </div>
             <div className="flex items-center gap-2 text-xs sm:text-sm text-muted-foreground">
-              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#10B981' }}></span> Resolved
+              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#10B981' }}></span> {t.legend.resolved}
             </div>
           </div>
         </div>
@@ -351,18 +322,18 @@ export default function MPDashboard() {
         {/* Strategic Insights Panel */}
         <div className="p-6 border-b border-border">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold text-foreground">Strategic Development Insights</h2>
+            <h2 className="text-lg font-bold text-foreground">{t.mp.dashboard.insightsTitle}</h2>
             <span className="text-[11px] bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 px-2 py-0.5 rounded font-semibold">
-              Gemini AI
+              {t.mp.dashboard.geminiBadge}
             </span>
           </div>
 
           {loadingInsights ? (
             <div className="border border-border rounded-xl p-8 flex flex-col items-center justify-center text-center bg-muted">
               <Lightbulb className="h-8 w-8 text-muted-foreground mb-2 animate-pulse" />
-              <p className="text-xs text-muted-foreground">Clustering civic reports...</p>
+              <p className="text-xs text-muted-foreground">{t.mp.dashboard.clustering}</p>
             </div>
-          ) : insights.length > 0 ? (
+          ) : insights && insights.length > 0 ? (
             <div className="space-y-3">
               {insights.map((insight, idx) => (
                 <div key={idx} className="bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900 rounded-lg p-3.5 text-xs text-foreground leading-relaxed">
@@ -375,7 +346,7 @@ export default function MPDashboard() {
             </div>
           ) : (
             <div className="border border-border rounded-xl p-6 text-center text-xs text-muted-foreground">
-              No recommendations available yet.
+              {t.mp.dashboard.noRecommendations}
             </div>
           )}
         </div>
@@ -383,9 +354,9 @@ export default function MPDashboard() {
         {/* Recent Issues List */}
         <div className="p-6 flex-1">
           <div className="flex justify-between items-center mb-4">
-            <h2 className="text-lg font-bold text-foreground">Recent Issues</h2>
+            <h2 className="text-lg font-bold text-foreground">{t.mp.dashboard.recentIssues}</h2>
             <Link href="/mp/issues" className="text-xs text-blue-600 font-medium hover:underline">
-              View all ({complaints.length})
+              {t.mp.dashboard.viewAll} ({complaints.length})
             </Link>
           </div>
 
@@ -407,8 +378,8 @@ export default function MPDashboard() {
                     {complaint.location.address}
                   </p>
                   <div className="flex items-center justify-between mt-1 text-[11px]">
-                    <span className="text-muted-foreground">Ward {complaint.location.ward}</span>
-                    <span className="font-bold text-foreground">Score: {complaint.priorityScore}</span>
+                    <span className="text-muted-foreground">{t.common.ward} {complaint.location.ward}</span>
+                    <span className="font-bold text-foreground">{t.common.score}: {complaint.priorityScore}</span>
                   </div>
                 </div>
               </div>

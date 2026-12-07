@@ -1,14 +1,69 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
 import { WeeklySummary } from "@/types";
-import { Lightbulb, Calendar, TrendingUp, AlertTriangle } from "lucide-react";
+import { Lightbulb, Calendar, TrendingUp, AlertTriangle, RefreshCw, MapPin } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n/I18nContext";
+import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
 
 export default function InsightsPage() {
+  const { t } = useI18n();
+  const { complaints, loading: complaintsLoading } = useLiveComplaints();
   const [summary, setSummary] = useState<WeeklySummary | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [recommendations, setRecommendations] = useState<string[] | null>(null);
+  const [refreshingRecs, setRefreshingRecs] = useState(false);
+  const [loadingSummary, setLoadingSummary] = useState(true);
+  const hasAutoFetchedRef = useRef(false);
+
+  const loadRecommendations = useCallback(async () => {
+    if (complaints.length === 0) return [] as string[];
+    try {
+      const res = await fetch("/api/recommendations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ complaints: complaints.slice(0, 20) }),
+      });
+      const data = await res.json();
+      if (Array.isArray(data.recommendations) && data.recommendations.length > 0) {
+        return data.recommendations as string[];
+      }
+    } catch {
+      // Fallback derived from live complaints
+    }
+    const open = complaints.filter((c) => c.status !== "resolved");
+    return open[0]
+      ? [`Prioritize ${open[0].title} (Ward ${open[0].location.ward}, Score ${open[0].priorityScore}).`]
+      : [];
+  }, [complaints]);
+
+  const handleRefresh = async () => {
+    if (complaints.length === 0) return;
+    setRefreshingRecs(true);
+    try {
+      const next = await loadRecommendations();
+      setRecommendations(next);
+    } finally {
+      setRefreshingRecs(false);
+    }
+  };
+
+  useEffect(() => {
+    if (complaintsLoading || complaints.length === 0 || hasAutoFetchedRef.current) return;
+    hasAutoFetchedRef.current = true;
+    let cancelled = false;
+    loadRecommendations().then((next) => {
+      if (!cancelled) setRecommendations(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [complaintsLoading, complaints.length, loadRecommendations]);
+
+  const recList = recommendations ?? [];
+  const loadingRecs = refreshingRecs || (!complaintsLoading && complaints.length > 0 && recommendations === null);
 
   useEffect(() => {
     const fetchSummary = async () => {
@@ -18,86 +73,169 @@ export default function InsightsPage() {
         if (docSnap.exists()) {
           setSummary(docSnap.data() as WeeklySummary);
         }
-      } catch (error) {
-        console.error("Failed to fetch summary", error);
+      } catch {
+        // Compute live weekly summary fallback below
       } finally {
-        setLoading(false);
+        setLoadingSummary(false);
       }
     };
     fetchSummary();
   }, []);
 
+  // Derive live weekly summary from actual open complaints if Firestore weeklySummaries doc is not present
+  const openComplaints = complaints.filter((c) => c.status !== "resolved");
+  const topWards = Array.from(
+    openComplaints.reduce<Map<string, number>>((acc, c) => {
+      const ward = c.location?.ward || "General";
+      acc.set(ward, (acc.get(ward) || 0) + 1);
+      return acc;
+    }, new Map())
+  )
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4);
+
+  const computedSummary: WeeklySummary = summary || {
+    id: "live-computed",
+    weekOf: new Date().toISOString().slice(0, 10),
+    majorIssues: openComplaints
+      .slice(0, 3)
+      .map((c) => `${c.title} (${t.common.ward} ${c.location.ward} · ${t.common.score} ${c.priorityScore})`),
+    topAreas: topWards.map(([ward, count]) => `${t.common.ward} ${ward} (${count})`),
+    recommendedActions:
+      recList.length > 0
+        ? recList
+        : openComplaints
+            .slice(0, 3)
+            .map((c) => `${t.categoryLabels[c.category] || c.category}: ${c.location.address}`),
+    generatedAt: new Date(),
+  };
+
   return (
-    <div className="w-full h-full overflow-y-auto bg-muted p-6 md:p-8">
+    <div className="w-full h-full overflow-y-auto bg-background p-6 md:p-8">
       <div className="max-w-4xl mx-auto space-y-8">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground tracking-tight">AI Insights</h1>
-          <p className="text-muted-foreground mt-1">AI-generated summaries and development recommendations for Visakhapatnam.</p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-semibold text-foreground tracking-[-0.025em]">{t.mp.insights.title}</h1>
+            <p className="text-muted-foreground mt-1">{t.mp.insights.subtitle}</p>
+          </div>
+          <Button
+            variant="outline"
+            onClick={handleRefresh}
+            disabled={loadingRecs || complaints.length === 0}
+            className="gap-2 shrink-0"
+          >
+            <RefreshCw className={`h-4 w-4 ${loadingRecs ? "animate-spin" : ""}`} />
+            <span>{loadingRecs ? t.mp.insights.analyzing : t.mp.insights.refreshAnalysis}</span>
+          </Button>
         </div>
 
         {/* AI Recommendations Section */}
         <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
-          <div className="p-6 border-b border-border bg-muted/50 flex items-center gap-3">
-            <div className="bg-blue-100 p-2 rounded-lg text-blue-600">
-              <Lightbulb className="h-5 w-5" />
+          <div className="p-6 border-b border-border bg-muted/50 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="bg-blue-100 dark:bg-blue-950/60 p-2 rounded-lg text-blue-600">
+                <Lightbulb className="h-5 w-5" />
+              </div>
+              <h2 className="text-xl font-bold text-foreground">{t.mp.insights.activeRecs}</h2>
             </div>
-            <h2 className="text-xl font-bold text-foreground">Active Recommendations</h2>
+            <span className="text-xs font-mono bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 px-2.5 py-1 rounded-full">
+              {t.mp.dashboard.geminiBadge}
+            </span>
           </div>
-          <div className="p-12 flex flex-col items-center justify-center text-center">
-            <Lightbulb className="h-12 w-12 text-slate-300 mb-4" />
-            <h3 className="text-lg font-semibold text-muted-foreground mb-2">No active recommendations</h3>
-            <p className="text-muted-foreground max-w-md">Gemini is currently analyzing civic data across all wards. Check back later for clustered development recommendations.</p>
+
+          <div className="p-6">
+            {loadingRecs ? (
+              <div className="space-y-3 animate-pulse">
+                <div className="h-14 bg-muted rounded-xl" />
+                <div className="h-14 bg-muted rounded-xl" />
+              </div>
+            ) : recList.length > 0 ? (
+              <div className="space-y-3">
+                {recList.map((rec, i) => (
+                  <div
+                    key={i}
+                    className="p-4 rounded-xl border border-blue-200/70 dark:border-blue-900/60 bg-blue-50/50 dark:bg-blue-950/20 flex items-start gap-3"
+                  >
+                    <Lightbulb className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
+                    <p className="text-sm text-foreground leading-relaxed">{rec}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-8 flex flex-col items-center justify-center text-center">
+                <Lightbulb className="h-10 w-10 text-muted-foreground mb-3" />
+                <h3 className="text-base font-semibold text-foreground mb-1">{t.mp.insights.noActiveRecs}</h3>
+                <p className="text-sm text-muted-foreground max-w-md">{t.mp.insights.noActiveRecsDesc}</p>
+              </div>
+            )}
           </div>
         </div>
+
+        {/* Priority Wards Strip */}
+        {computedSummary.topAreas.length > 0 && (
+          <div className="bg-card border border-border rounded-xl p-6 shadow-sm">
+            <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider mb-3 flex items-center gap-2">
+              <MapPin className="h-4 w-4 text-blue-600" />
+              {t.mp.insights.topAffectedAreas}
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              {computedSummary.topAreas.map((area) => (
+                <span
+                  key={area}
+                  className="px-3 py-1.5 rounded-full text-xs font-semibold bg-muted border border-border text-foreground"
+                >
+                  {area}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Weekly Summary Section */}
         <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
           <div className="p-6 border-b border-border bg-muted/50 flex justify-between items-center">
             <div className="flex items-center gap-3">
-              <div className="bg-purple-100 p-2 rounded-lg text-purple-600">
+              <div className="bg-purple-100 dark:bg-purple-950/60 p-2 rounded-lg text-purple-600">
                 <Calendar className="h-5 w-5" />
               </div>
-              <h2 className="text-xl font-bold text-foreground">Weekly Summary</h2>
+              <h2 className="text-xl font-bold text-foreground">{t.mp.insights.weeklySummary}</h2>
             </div>
-            {summary && (
-              <span className="text-sm font-medium text-muted-foreground bg-card px-3 py-1 rounded-full border border-border">
-                Week of {summary.weekOf}
-              </span>
-            )}
+            <span className="text-sm font-medium text-muted-foreground bg-card px-3 py-1 rounded-full border border-border">
+              {t.mp.insights.weekOf} {computedSummary.weekOf}
+            </span>
           </div>
-          
+
           <div className="p-6">
-            {loading ? (
+            {loadingSummary && complaintsLoading ? (
               <div className="animate-pulse space-y-4">
-                <div className="h-4 bg-secondary rounded w-1/4 mb-6"></div>
-                <div className="h-4 bg-secondary rounded w-full"></div>
-                <div className="h-4 bg-secondary rounded w-5/6"></div>
-                <div className="h-4 bg-secondary rounded w-4/6"></div>
+                <div className="h-4 bg-secondary rounded w-1/4 mb-6" />
+                <div className="h-4 bg-secondary rounded w-full" />
+                <div className="h-4 bg-secondary rounded w-5/6" />
               </div>
-            ) : summary ? (
+            ) : computedSummary.majorIssues.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 <div>
                   <h3 className="flex items-center gap-2 font-bold text-foreground mb-4">
-                    <AlertTriangle className="h-4 w-4 text-orange-500" /> Major Issues
+                    <AlertTriangle className="h-4 w-4 text-orange-500" /> {t.mp.insights.majorIssues}
                   </h3>
                   <ul className="space-y-3">
-                    {summary.majorIssues.map((issue, i) => (
+                    {computedSummary.majorIssues.map((issue, i) => (
                       <li key={i} className="flex items-start gap-2 text-sm text-muted-foreground">
-                        <span className="w-1.5 h-1.5 rounded-full bg-orange-400 mt-1.5 shrink-0"></span>
-                        {issue}
+                        <span className="w-1.5 h-1.5 rounded-full bg-orange-400 mt-1.5 shrink-0" />
+                        <span>{issue}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
                 <div>
                   <h3 className="flex items-center gap-2 font-bold text-foreground mb-4">
-                    <TrendingUp className="h-4 w-4 text-green-500" /> Recommended Actions
+                    <TrendingUp className="h-4 w-4 text-green-500" /> {t.mp.insights.recommendedActions}
                   </h3>
                   <ul className="space-y-3">
-                    {summary.recommendedActions.map((action, i) => (
+                    {computedSummary.recommendedActions.map((action, i) => (
                       <li key={i} className="flex items-start gap-2 text-sm text-muted-foreground">
-                        <span className="w-1.5 h-1.5 rounded-full bg-green-400 mt-1.5 shrink-0"></span>
-                        {action}
+                        <span className="w-1.5 h-1.5 rounded-full bg-green-400 mt-1.5 shrink-0" />
+                        <span>{action}</span>
                       </li>
                     ))}
                   </ul>
@@ -105,12 +243,11 @@ export default function InsightsPage() {
               </div>
             ) : (
               <div className="text-center py-8">
-                <p className="text-muted-foreground">No weekly summary generated yet.</p>
+                <p className="text-muted-foreground">{t.mp.insights.noSummary}</p>
               </div>
             )}
           </div>
         </div>
-
       </div>
     </div>
   );

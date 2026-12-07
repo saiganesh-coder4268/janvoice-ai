@@ -3,20 +3,21 @@
 import { useState } from "react";
 import { useUIStore } from "@/store/useUIStore";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { useI18n } from "@/lib/i18n/I18nContext";
 import GameAvatar from "./GameAvatar";
 import { Check, X, Edit2 } from "lucide-react";
 
 export default function ProfileHeader() {
   const { user, updateName } = useAuth();
+  const { t } = useI18n();
   const selectedAvatarId = useUIStore((state) => state.selectedAvatarId);
   
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
-  // Role based on email or user metadata. Defaults to Citizen for demo.
   const isMP = user?.email?.includes("mp") || user?.role === "mp";
-  const roleName = isMP ? "MP — Visakhapatnam East" : "Citizen";
+  const roleName = isMP ? t.profile.roleMP : t.profile.roleCitizen;
   
   const handleEditClick = () => {
     setEditName(user?.name || "");
@@ -106,7 +107,7 @@ export default function ProfileHeader() {
           className="text-sm text-muted-foreground flex items-center gap-1.5 hover:text-foreground transition-colors font-medium"
         >
           <Edit2 className="w-3.5 h-3.5" />
-          Edit Profile
+          {t.profile.editProfile}
         </button>
       )}
     </div>

@@ -1,5 +1,5 @@
 // Mock sample data and storage for Zero-Key Hackathon Demo Mode
-import { Complaint, User, GVMCWard } from "@/types";
+import { Complaint, User } from "@/types";
 
 export const DEMO_USER: User = {
   uid: "demo_user_vizag",
@@ -143,8 +143,8 @@ export const getDemoComplaints = (): Complaint[] => {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_DEMO_COMPLAINTS));
       return INITIAL_DEMO_COMPLAINTS;
     }
-    const parsed = JSON.parse(raw);
-    return parsed.map((c: any) => ({
+    const parsed = JSON.parse(raw) as Array<Omit<Complaint, "createdAt" | "updatedAt"> & { createdAt: string | Date; updatedAt: string | Date }>;
+    return parsed.map((c) => ({
       ...c,
       createdAt: new Date(c.createdAt),
       updatedAt: new Date(c.updatedAt)

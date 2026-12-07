@@ -4,9 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { Button } from "@/components/ui/button";
-import { ShieldCheck, Loader2, Sparkles } from "lucide-react";
+import { ShieldCheck, Loader2 } from "lucide-react";
+import { useI18n } from "@/lib/i18n/I18nContext";
 
 export default function MPLoginPage() {
+  const { t } = useI18n();
   const [email, setEmail] = useState("mp@vizag.gov.in");
   const [password, setPassword] = useState("demo123");
   const [error, setError] = useState("");
@@ -22,7 +24,7 @@ export default function MPLoginPage() {
     try {
       await signInWithEmail(email, password);
       router.push("/mp");
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.warn("Sign-in fallback to demo login:", err);
       signInAsDemo("mp");
       router.push("/mp");
@@ -43,29 +45,29 @@ export default function MPLoginPage() {
           <div className="h-16 w-16 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mb-4">
             <ShieldCheck className="h-8 w-8" />
           </div>
-          <h1 className="text-2xl font-bold text-foreground">MP / Admin Portal</h1>
+          <h1 className="text-2xl font-bold text-foreground">{t.mp.login.title}</h1>
           <p className="text-muted-foreground mt-2 text-center text-sm">
-            Sign in with your official credentials to access the civic command center.
+            {t.mp.login.subtitle}
           </p>
         </div>
 
         {/* Quick Demo Login Option */}
         <div className="mb-6 p-4 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/60 dark:bg-emerald-950/20 text-center">
           <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 mb-2">
-            🏆 Hackathon Quick Access
+            {t.mp.login.quickAccessTitle}
           </p>
           <Button
             type="button"
             onClick={handleOneClickDemo}
             className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm gap-2"
           >
-            <Sparkles className="h-4 w-4" /> Enter as MP (1-Click Demo)
+            <ShieldCheck className="h-4 w-4" /> {t.mp.login.enterDemo}
           </Button>
         </div>
 
         <form onSubmit={handleLogin} className="space-y-5">
           <div>
-            <label className="block text-sm font-semibold text-muted-foreground mb-1">Official Email</label>
+            <label className="block text-sm font-semibold text-muted-foreground mb-1">{t.mp.login.officialEmail}</label>
             <input
               type="email"
               value={email}
@@ -76,7 +78,7 @@ export default function MPLoginPage() {
             />
           </div>
           <div>
-            <label className="block text-sm font-semibold text-muted-foreground mb-1">Password</label>
+            <label className="block text-sm font-semibold text-muted-foreground mb-1">{t.mp.login.password}</label>
             <input
               type="password"
               value={password}
@@ -97,10 +99,10 @@ export default function MPLoginPage() {
             {isSubmitting ? (
               <>
                 <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                Signing in...
+                {t.mp.login.signingIn}
               </>
             ) : (
-              "Sign In with Credentials"
+              t.mp.login.signInCredentials
             )}
           </Button>
         </form>

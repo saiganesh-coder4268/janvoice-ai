@@ -1,0 +1,674 @@
+import * as THREE from "three";
+import { createWasteTextureBundle, WasteTextureBundle } from "./wasteTextures";
+import { createEarthAndStreetTextures, EarthAndStreetTextures } from "./earthAndStreetTextures";
+import { createStreetDiorama, StreetDioramaRig } from "./streetDioramaBuilder";
+import { createEarthAndCloudsRig, EarthAndCloudsRig } from "./earthAndCloudsBuilder";
+import {
+  createBentCardboardGeometry,
+  createCrumpledPaperWadGeometry,
+  createCrushedCanGeometry,
+  createDentedBottleGeometry,
+  createFoldedPaperGeometry,
+  createFoilPouchGeometry,
+  createPaperCupGeometry,
+  createPlasticBottleGeometry,
+  mulberry32,
+} from "./wasteGeometries";
+
+interface WasteActor {
+  group: THREE.Group;
+  materials: THREE.Material[];
+  baseOpacities: number[];
+  baseColors: THREE.Color[];
+  baseMetalnesses: number[];
+  earthTint: THREE.Color;
+  startPos: THREE.Vector3;
+  startRot: THREE.Euler;
+  spherePos: THREE.Vector3;
+  surfacePos: THREE.Vector3;
+  sphereRot: THREE.Euler;
+  tangentQuat: THREE.Quaternion;
+  liftDelay: number;
+  arcSide: number;
+  baseScale: number;
+}
+
+function clamp01(v: number) {
+  return Math.max(0, Math.min(1, v));
+}
+
+function smoothstep(e0: number, e1: number, x: number) {
+  const t = clamp01((x - e0) / (e1 - e0));
+  return t * t * (3 - 2 * t);
+}
+
+function lerp(a: number, b: number, t: number) {
+  return a + (b - a) * t;
+}
+
+/**
+ * Unified 5-Stage WebGL Experience:
+ * 1. Miniature illustrated urban street with scattered realistic 3D waste
+ * 2. Convergence into an irregular interconnected spherical waste mass
+ * 3. Multi-axis rotation & smooth transformation into 3D Mother Earth
+ * 4. Two soft naturally animated clouds orbiting around Mother Earth
+ * 5. Smooth dissolve into reorganization particles & central quote as street fades away
+ */
+export class CivicRenewalScene {
+  private container: HTMLElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+
+  private wasteTextures: WasteTextureBundle;
+  private worldTextures: EarthAndStreetTextures;
+  private streetDiorama: StreetDioramaRig;
+  private earthRig: EarthAndCloudsRig;
+
+  private assemblyPivot: THREE.Group;
+  private wasteActors: WasteActor[] = [];
+
+  private shadowPlaneMat: THREE.ShadowMaterial;
+  private keyLight: THREE.DirectionalLight;
+  private fillLight: THREE.HemisphereLight;
+  private rimLight: THREE.DirectionalLight;
+
+  private targetProgress = 0;
+  private smoothProgress = 0;
+  private pointerX = 0;
+  private pointerY = 0;
+  private smoothPointerX = 0;
+  private smoothPointerY = 0;
+
+  private rafId: number | null = null;
+  private clock = new THREE.Clock();
+  private disposed = false;
+  private isVisible = true;
+  private onProgressSync?: (p: number) => void;
+  private lastSyncedProgress = -1;
+
+  private disposables: Array<{ dispose: () => void }> = [];
+
+  constructor(
+    container: HTMLElement,
+    initialDark: boolean,
+    onProgressSync?: (p: number) => void
+  ) {
+    this.container = container;
+    this.onProgressSync = onProgressSync;
+
+    const width = Math.max(container.clientWidth, 1);
+    const height = Math.max(container.clientHeight, 1);
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: "high-performance",
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(width, height);
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.domElement.style.display = "block";
+    this.renderer.domElement.style.width = "100%";
+    this.renderer.domElement.style.height = "100%";
+    container.appendChild(this.renderer.domElement);
+
+    this.wasteTextures = createWasteTextureBundle(this.renderer);
+    this.worldTextures = createEarthAndStreetTextures();
+
+    this.scene = new THREE.Scene();
+    this.scene.environment = this.wasteTextures.envMap;
+    // Distance fog matches the exact light/dark site ground so far miniature buildings feather out seamlessly
+    this.scene.fog = new THREE.Fog(initialDark ? "#0d1117" : "#ffffff", 7.8, 17.5);
+
+    this.camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 60);
+    this.camera.position.set(0, 2.55, 7.85);
+    this.camera.lookAt(0, 0.72, -0.4);
+
+    this.fillLight = new THREE.HemisphereLight("#f8fafc", "#5b6470", initialDark ? 0.92 : 0.78);
+    this.scene.add(this.fillLight);
+
+    this.keyLight = new THREE.DirectionalLight("#fffaf0", initialDark ? 2.15 : 1.95);
+    this.keyLight.position.set(5.2, 8.6, 5.8);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(1024, 1024);
+    this.keyLight.shadow.camera.near = 1;
+    this.keyLight.shadow.camera.far = 26;
+    this.keyLight.shadow.camera.left = -6.5;
+    this.keyLight.shadow.camera.right = 6.5;
+    this.keyLight.shadow.camera.top = 6.5;
+    this.keyLight.shadow.camera.bottom = -6.5;
+    this.keyLight.shadow.bias = -0.0005;
+    this.scene.add(this.keyLight);
+
+    this.rimLight = new THREE.DirectionalLight("#b8d7f5", 0.95);
+    this.rimLight.position.set(-5.4, 4.2, -4.6);
+    this.scene.add(this.rimLight);
+
+    // Subtle ground contact shadow layer aligned cleanly at road height
+    const shadowGeo = new THREE.PlaneGeometry(24, 24);
+    this.shadowPlaneMat = new THREE.ShadowMaterial({
+      opacity: initialDark ? 0.34 : 0.16,
+    });
+    const shadowPlane = new THREE.Mesh(shadowGeo, this.shadowPlaneMat);
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = 0.004;
+    shadowPlane.receiveShadow = true;
+    this.scene.add(shadowPlane);
+    this.disposables.push(shadowGeo, this.shadowPlaneMat);
+
+    // Miniature Illustrated Urban Street Diorama
+    this.streetDiorama = createStreetDiorama(this.worldTextures, initialDark);
+    this.scene.add(this.streetDiorama.group);
+
+    // Mother Earth + Two Animated Soft Clouds + Stage 5 Dissolve Mist
+    this.earthRig = createEarthAndCloudsRig(this.worldTextures);
+    this.scene.add(this.earthRig.earthGroup);
+    this.earthRig.clouds.forEach((c) => this.scene.add(c.group));
+    this.scene.add(this.earthRig.dissolvePoints);
+
+    // Pivot for interconnected spherical waste mass + multi-axis rotation
+    this.assemblyPivot = new THREE.Group();
+    this.assemblyPivot.position.set(0, 1.78, 0);
+    this.scene.add(this.assemblyPivot);
+
+    this.buildScatteredWasteActors();
+    this.bindEvents();
+
+    this.clock.start();
+    this.animate();
+  }
+
+  public setDarkTheme(isDark: boolean) {
+    if (this.scene.fog instanceof THREE.Fog) {
+      this.scene.fog.color.set(isDark ? "#0d1117" : "#ffffff");
+    }
+    this.shadowPlaneMat.opacity = isDark ? 0.34 : 0.16;
+    this.fillLight.intensity = isDark ? 0.92 : 0.78;
+    this.keyLight.intensity = isDark ? 2.15 : 1.95;
+    this.streetDiorama.setTheme(isDark);
+  }
+
+  private cloneMaterialWithFade(mat: THREE.Material, baseOpacity = 1) {
+    const cloned = mat.clone();
+    cloned.transparent = true;
+    const baseColor =
+      "color" in cloned && cloned.color instanceof THREE.Color
+        ? cloned.color.clone()
+        : new THREE.Color("#ffffff");
+    const baseMetalness =
+      "metalness" in cloned && typeof cloned.metalness === "number" ? cloned.metalness : 0.05;
+    return { mat: cloned, baseOpacity, baseColor, baseMetalness };
+  }
+
+  private buildScatteredWasteActors() {
+    const rand = mulberry32(2026);
+
+    const bottleGeo = createPlasticBottleGeometry();
+    const dentedBottleGeo = createDentedBottleGeometry(2.1);
+    const bottleCapGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.032, 16);
+    const bottleLabelGeo = new THREE.CylinderGeometry(0.094, 0.094, 0.105, 22, 1, true);
+    const canGeos = [createCrushedCanGeometry(1.4), createCrushedCanGeometry(3.8), createCrushedCanGeometry(5.1)];
+    const paperSheetGeos = [createFoldedPaperGeometry(0.56, 0.42, 5), createFoldedPaperGeometry(0.46, 0.52, 17)];
+    const paperWadGeos = [createCrumpledPaperWadGeometry(0.18, 9), createCrumpledPaperWadGeometry(0.21, 21)];
+    const cardboardGeos = [
+      createBentCardboardGeometry(0.62, 0.42, 0.024, 2),
+      createBentCardboardGeometry(0.5, 0.52, 0.022, 5),
+    ];
+    const cupGeo = createPaperCupGeometry();
+    const cupLidGeo = new THREE.CylinderGeometry(0.102, 0.108, 0.028, 22);
+    const foilGeos = [createFoilPouchGeometry(0.32, 0.42, 6), createFoilPouchGeometry(0.27, 0.36, 14)];
+
+    this.disposables.push(
+      bottleGeo,
+      dentedBottleGeo,
+      bottleCapGeo,
+      bottleLabelGeo,
+      ...canGeos,
+      ...paperSheetGeos,
+      ...paperWadGeos,
+      ...cardboardGeos,
+      cupGeo,
+      cupLidGeo,
+      ...foilGeos
+    );
+
+    const baseBottleMat = new THREE.MeshPhysicalMaterial({
+      color: "#d4e8f4",
+      roughness: 0.09,
+      metalness: 0.02,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+      ior: 1.49,
+      transparent: true,
+      opacity: 0.64,
+      envMapIntensity: 1.85,
+    });
+    const baseCapMat = new THREE.MeshStandardMaterial({ color: "#1d5b8f", roughness: 0.36 });
+    const baseLabelMat = new THREE.MeshStandardMaterial({
+      map: this.wasteTextures.bottleLabelMap,
+      roughness: 0.42,
+      side: THREE.DoubleSide,
+    });
+    const baseCanMats = this.wasteTextures.canMaps.map(
+      (map) =>
+        new THREE.MeshStandardMaterial({
+          map,
+          roughnessMap: this.wasteTextures.canRoughness,
+          roughness: 0.28,
+          metalness: 0.9,
+          envMapIntensity: 1.6,
+        })
+    );
+    const baseNewsMat = new THREE.MeshStandardMaterial({
+      map: this.wasteTextures.newsprintMap,
+      bumpMap: this.wasteTextures.newsprintBump,
+      bumpScale: 0.015,
+      roughness: 0.92,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    });
+    const baseKraftMat = new THREE.MeshStandardMaterial({
+      map: this.wasteTextures.kraftMap,
+      bumpMap: this.wasteTextures.kraftBump,
+      bumpScale: 0.022,
+      roughness: 0.88,
+      metalness: 0.02,
+    });
+    const baseCupMat = new THREE.MeshStandardMaterial({
+      map: this.wasteTextures.cupSleeveMap,
+      roughness: 0.78,
+      metalness: 0.03,
+      side: THREE.DoubleSide,
+    });
+    const baseLidMat = new THREE.MeshStandardMaterial({ color: "#f3f1ec", roughness: 0.32 });
+    const baseFoilMat = new THREE.MeshStandardMaterial({
+      map: this.wasteTextures.foilMap,
+      roughness: 0.26,
+      metalness: 0.82,
+      envMapIntensity: 1.5,
+    });
+
+    this.disposables.push(
+      baseBottleMat,
+      baseCapMat,
+      baseLabelMat,
+      ...baseCanMats,
+      baseNewsMat,
+      baseKraftMat,
+      baseCupMat,
+      baseLidMat,
+      baseFoilMat
+    );
+
+    const count = 42;
+    const kinds = [
+      "bottle",
+      "can",
+      "cardboard",
+      "paperSheet",
+      "cup",
+      "foil",
+      "bottleDented",
+      "paperWad",
+      "can",
+      "cardboard",
+      "paperSheet",
+      "bottle",
+      "foil",
+      "can",
+      "paperWad",
+      "cup",
+      "cardboard",
+      "bottleDented",
+      "can",
+      "paperSheet",
+      "cardboard",
+      "foil",
+      "can",
+      "paperWad",
+      "bottle",
+      "cup",
+      "cardboard",
+      "paperSheet",
+      "bottleDented",
+      "can",
+      "paperWad",
+      "foil",
+      "paperSheet",
+      "bottle",
+    ];
+
+    for (let i = 0; i < count; i++) {
+      const kind = kinds[i % kinds.length];
+      const actorGroup = new THREE.Group();
+      const materials: THREE.Material[] = [];
+      const baseOpacities: number[] = [];
+      const baseColors: THREE.Color[] = [];
+      const baseMetalnesses: number[] = [];
+
+      const reg = (m: THREE.Material, op = 1) => {
+        const res = this.cloneMaterialWithFade(m, op);
+        materials.push(res.mat);
+        baseOpacities.push(res.baseOpacity);
+        baseColors.push(res.baseColor);
+        baseMetalnesses.push(res.baseMetalness);
+        this.disposables.push(res.mat);
+        return res.mat;
+      };
+
+      if (kind === "bottle" || kind === "bottleDented") {
+        const bMat = reg(baseBottleMat, 0.64);
+        const cMat = reg(baseCapMat, 1);
+        const lMat = reg(baseLabelMat, 1);
+        const body = new THREE.Mesh(kind === "bottle" ? bottleGeo : dentedBottleGeo, bMat);
+        body.castShadow = true;
+        const cap = new THREE.Mesh(bottleCapGeo, cMat);
+        cap.position.y = 0.51;
+        cap.castShadow = true;
+        const lbl = new THREE.Mesh(bottleLabelGeo, lMat);
+        lbl.position.y = 0.22;
+        actorGroup.add(body, cap, lbl);
+      } else if (kind === "can") {
+        const canMat = reg(baseCanMats[i % baseCanMats.length], 1);
+        const mesh = new THREE.Mesh(canGeos[i % canGeos.length], canMat);
+        mesh.castShadow = true;
+        actorGroup.add(mesh);
+      } else if (kind === "cardboard") {
+        const kMat = reg(baseKraftMat, 1);
+        const mesh = new THREE.Mesh(cardboardGeos[i % cardboardGeos.length], kMat);
+        mesh.castShadow = true;
+        actorGroup.add(mesh);
+      } else if (kind === "paperSheet") {
+        const pMat = reg(baseNewsMat, 1);
+        const mesh = new THREE.Mesh(paperSheetGeos[i % paperSheetGeos.length], pMat);
+        mesh.castShadow = true;
+        actorGroup.add(mesh);
+      } else if (kind === "paperWad") {
+        const pMat = reg(baseNewsMat, 1);
+        const mesh = new THREE.Mesh(paperWadGeos[i % paperWadGeos.length], pMat);
+        mesh.castShadow = true;
+        actorGroup.add(mesh);
+      } else if (kind === "cup") {
+        const cupMat = reg(baseCupMat, 1);
+        const lidMat = reg(baseLidMat, 1);
+        const cup = new THREE.Mesh(cupGeo, cupMat);
+        cup.castShadow = true;
+        const lid = new THREE.Mesh(cupLidGeo, lidMat);
+        lid.position.y = 0.312;
+        lid.castShadow = true;
+        actorGroup.add(cup, lid);
+      } else {
+        const fMat = reg(baseFoilMat, 1);
+        const mesh = new THREE.Mesh(foilGeos[i % foilGeos.length], fMat);
+        mesh.castShadow = true;
+        actorGroup.add(mesh);
+      }
+
+      const baseScale = 0.72 + rand() * 0.34;
+      actorGroup.scale.setScalar(baseScale);
+
+      // Scatter onto road, gutter, and raised sidewalks (between x = ±2.8, z = -3.8..+4.2)
+      const onSidewalk = i % 5 === 0;
+      const sx = onSidewalk
+        ? (i % 2 === 0 ? -1 : 1) * (2.35 + rand() * 0.55)
+        : (rand() - 0.5) * 3.7;
+      const sz = lerp(-3.6, 3.8, rand());
+      const sy = (onSidewalk ? 0.12 : 0.01) + (kind === "paperSheet" || kind === "foil" ? 0.05 : 0.08);
+
+      const startPos = new THREE.Vector3(sx, sy, sz);
+      const startRot = new THREE.Euler(
+        kind === "paperSheet"
+          ? -Math.PI / 2 + (rand() - 0.5) * 0.25
+          : kind.includes("bottle") || kind === "can" || kind === "cup"
+          ? Math.PI / 2 + (rand() - 0.5) * 0.25
+          : (rand() - 0.5) * 0.3,
+        rand() * Math.PI * 2,
+        (rand() - 0.5) * 0.4
+      );
+
+      // Irregular interconnected waste mass (0.48..1.04) coalescing smoothly onto Earth's 1.18 crust
+      const phi = Math.acos(1 - (2 * (i + 0.5)) / count);
+      const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+      const unitDir = new THREE.Vector3(
+        Math.sin(phi) * Math.cos(theta),
+        Math.cos(phi) * 0.96,
+        Math.sin(phi) * Math.sin(theta)
+      ).normalize();
+      const irregularR = (i % 4 === 0 ? 0.34 : 0.68) + rand() * 0.36;
+      const spherePos = unitDir.clone().multiplyScalar(irregularR);
+      const surfacePos = unitDir.clone().multiplyScalar(1.182);
+
+      // Tangent quaternion aligns each flattened waste piece smoothly along Earth's outer sphere normal
+      const tangentQuat = new THREE.Quaternion().setFromUnitVectors(
+        new THREE.Vector3(0, 1, 0),
+        unitDir
+      );
+
+      // Assign continuous Earth biome palette (emerald forests, olive savanna, warm highlands, sapphire seas)
+      const biomeSelector = Math.sin(theta * 1.9 + phi * 2.2) + Math.cos(phi * 3.1) * 0.45;
+      const earthTint = new THREE.Color(
+        biomeSelector > 0.32
+          ? "#2d6f40"
+          : biomeSelector > -0.05
+          ? "#53864b"
+          : biomeSelector > -0.3
+          ? "#8e7b4b"
+          : "#1b558b"
+      );
+
+      // Align object obliquely around the interconnected waste sphere prior to morphing
+      const sphereRot = new THREE.Euler(
+        phi + (rand() - 0.5) * 0.9,
+        theta + (rand() - 0.5) * 1.1,
+        (rand() - 0.5) * 1.2
+      );
+
+      actorGroup.position.copy(startPos);
+      actorGroup.rotation.copy(startRot);
+      this.assemblyPivot.add(actorGroup);
+
+      this.wasteActors.push({
+        group: actorGroup,
+        materials,
+        baseOpacities,
+        baseColors,
+        baseMetalnesses,
+        earthTint,
+        startPos,
+        startRot,
+        spherePos,
+        surfacePos,
+        sphereRot,
+        tangentQuat,
+        liftDelay: rand() * 0.14,
+        arcSide: (rand() > 0.5 ? 1 : -1) * (0.4 + rand() * 0.45),
+        baseScale,
+      });
+    }
+  }
+
+  private bindEvents() {
+    window.addEventListener("resize", this.handleResize);
+    window.addEventListener("pointermove", this.handlePointerMove, { passive: true });
+  }
+
+  private handleResize = () => {
+    if (this.disposed) return;
+    const width = Math.max(this.container.clientWidth, 1);
+    const height = Math.max(this.container.clientHeight, 1);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height);
+  };
+
+  private handlePointerMove = (e: PointerEvent) => {
+    this.pointerX = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
+    this.pointerY = (e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1;
+  };
+
+  public setTargetProgress(p: number) {
+    this.targetProgress = clamp01(p);
+  }
+
+  public setVisible(visible: boolean) {
+    this.isVisible = visible;
+  }
+
+  private simElapsed = 0;
+  private tmpQuatStart = new THREE.Quaternion();
+  private tmpQuatSphere = new THREE.Quaternion();
+  private tmpEuler = new THREE.Euler();
+
+  private updateFrame(elapsed: number, dt: number) {
+    const progressDamp = 1 - Math.exp(-9.0 * dt);
+    const pointerDamp = 1 - Math.exp(-6.0 * dt);
+    this.smoothProgress += (this.targetProgress - this.smoothProgress) * progressDamp;
+    this.smoothPointerX += (this.pointerX - this.smoothPointerX) * pointerDamp;
+    this.smoothPointerY += (this.pointerY - this.smoothPointerY) * pointerDamp;
+
+    const p = this.smoothProgress;
+
+    // 1. Sophisticated Unbroken Camera Dolly
+    const camY =
+      lerp(2.55, 2.0, smoothstep(0.08, 0.45, p)) - smoothstep(0.74, 0.98, p) * 0.15;
+    const camZ =
+      lerp(7.9, 6.25, smoothstep(0.1, 0.48, p)) + smoothstep(0.72, 1.0, p) * 0.85;
+    const lookY = lerp(0.68, 1.78, smoothstep(0.1, 0.45, p));
+    const lookZ = lerp(-0.45, 0.0, smoothstep(0.1, 0.45, p));
+
+    this.camera.position.set(
+      this.smoothPointerX * 0.24,
+      camY - this.smoothPointerY * 0.12,
+      camZ
+    );
+    this.camera.lookAt(this.smoothPointerX * 0.08, lookY, lookZ);
+
+    // 2. Miniature Indian Urban Street Diorama remains solid through Stage 4 then fades smoothly in Stage 5 (0.73 -> 0.85)
+    const streetOpacity = 1 - smoothstep(0.73, 0.85, p);
+    this.streetDiorama.setOpacity(streetOpacity);
+    this.shadowPlaneMat.opacity =
+      (this.scene.fog instanceof THREE.Fog && this.scene.fog.color.r < 0.2 ? 0.34 : 0.16) *
+      streetOpacity;
+
+    // 3. Stage 1 -> 2 -> 3: Calmed Poised Rotation & True Physical Waste-to-Earth Morph
+    const pivotY = lerp(0.0, 1.78, smoothstep(0.09, 0.29, p));
+    this.assemblyPivot.position.set(0, pivotY, 0);
+
+    // Deliberate calm sculptural rotation (~3x slower & more serene than before)
+    const rotBlend = smoothstep(0.22, 0.56, p);
+    this.assemblyPivot.rotation.y =
+      rotBlend * 1.15 + elapsed * 0.032 * smoothstep(0.2, 0.45, p);
+    this.assemblyPivot.rotation.x = Math.sin(rotBlend * Math.PI) * 0.18;
+    this.assemblyPivot.rotation.z = Math.cos(rotBlend * Math.PI * 0.8) * 0.1;
+
+    const morphT = smoothstep(0.36, 0.54, p);
+    const wasteDissolve = smoothstep(0.49, 0.61, p);
+
+    for (let i = 0; i < this.wasteActors.length; i++) {
+      const a = this.wasteActors[i];
+      const convergeT = smoothstep(0.06 + a.liftDelay * 0.42, 0.27 + a.liftDelay * 0.2, p);
+
+      const localStartY = a.startPos.y - pivotY;
+      const midArcLift = Math.sin(convergeT * Math.PI) * 0.44;
+      const midArcX = Math.sin(convergeT * Math.PI) * a.arcSide * 0.38;
+
+      // Waste moves from street into irregular sphere, then adheres directly onto Earth's 1.18 crust
+      const targetX = lerp(a.spherePos.x, a.surfacePos.x, morphT);
+      const targetY = lerp(a.spherePos.y, a.surfacePos.y, morphT);
+      const targetZ = lerp(a.spherePos.z, a.surfacePos.z, morphT);
+
+      const x = lerp(a.startPos.x, targetX, convergeT) + midArcX;
+      const y = lerp(localStartY, targetY, convergeT) + midArcLift;
+      const z = lerp(a.startPos.z, targetZ, convergeT);
+
+      // Slerp from scattered rotation -> spherical tangle -> flattened tangent Earth-crust orientation
+      this.tmpQuatStart.setFromEuler(a.startRot);
+      this.tmpQuatSphere.setFromEuler(a.sphereRot);
+      this.tmpQuatStart.slerp(this.tmpQuatSphere, convergeT);
+      this.tmpQuatStart.slerp(a.tangentQuat, morphT);
+
+      const groundFlutter = (1 - convergeT) * Math.sin(elapsed * 1.4 + i) * 0.008;
+      a.group.position.set(x, y + Math.abs(groundFlutter), z);
+      a.group.quaternion.copy(this.tmpQuatStart);
+      if (groundFlutter !== 0) {
+        this.tmpEuler.set(0, groundFlutter, 0);
+        a.group.rotation.y += groundFlutter;
+      }
+
+      const vis = 1 - wasteDissolve;
+      a.group.visible = vis > 0.015;
+      if (a.group.visible) {
+        // As morphT climbs, pieces widen tangentially while compressing along normal to weld into crust
+        const tanStretch = 1 + morphT * 0.56;
+        const radFlatten = 1 - morphT * 0.72;
+        a.group.scale.set(
+          a.baseScale * tanStretch * (1 - wasteDissolve * 0.2),
+          a.baseScale * radFlatten * (1 - wasteDissolve * 0.2),
+          a.baseScale * tanStretch * (1 - wasteDissolve * 0.2)
+        );
+        for (let m = 0; m < a.materials.length; m++) {
+          const mat = a.materials[m];
+          mat.opacity = a.baseOpacities[m] * vis;
+          if ("color" in mat && mat.color instanceof THREE.Color) {
+            mat.color.copy(a.baseColors[m]).lerp(a.earthTint, morphT);
+          }
+          if ("metalness" in mat && typeof mat.metalness === "number") {
+            mat.metalness = lerp(a.baseMetalnesses[m], 0.04, morphT);
+          }
+        }
+      }
+    }
+
+    // 4. Stage 3 -> 5: Earth Seals Out of Morphed Waste Shell, Rotates Calmly & Dissolves (0.42 -> 0.84)
+    const earthAppear = smoothstep(0.42, 0.55, p);
+    const earthDissolve = smoothstep(0.73, 0.85, p);
+    const earthYaw = smoothstep(0.44, 0.84, p) * 1.5;
+    this.earthRig.setEarthProgress(earthAppear, earthDissolve, elapsed, earthYaw);
+
+    // 5. Stage 4 -> 5: Left & Right Clouds Glide Across Earth Equally & Fade Out WITH the Quote
+    const cloudArrive = smoothstep(0.55, 0.68, p);
+    const cloudTravel = smoothstep(0.62, 0.79, p);
+    const cloudDissolve = smoothstep(0.77, 0.92, p);
+    this.earthRig.setCloudsProgress(cloudArrive, cloudTravel, cloudDissolve, elapsed);
+
+    if (this.onProgressSync && Math.abs(p - this.lastSyncedProgress) >= 0.004) {
+      this.lastSyncedProgress = p;
+      this.onProgressSync(p);
+    }
+  }
+
+  private animate = () => {
+    if (this.disposed) return;
+    this.rafId = requestAnimationFrame(this.animate);
+    if (!this.isVisible) {
+      this.clock.getDelta();
+      return;
+    }
+    const dt = Math.min(this.clock.getDelta(), 0.05) || 0.016;
+    this.simElapsed += dt;
+    this.updateFrame(this.simElapsed, dt);
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  public dispose() {
+    this.disposed = true;
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    window.removeEventListener("resize", this.handleResize);
+    window.removeEventListener("pointermove", this.handlePointerMove);
+
+    this.streetDiorama.dispose();
+    this.earthRig.dispose();
+    this.disposables.forEach((d) => d.dispose());
+    this.wasteTextures.dispose();
+    this.worldTextures.dispose();
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentNode === this.container) {
+      this.container.removeChild(this.renderer.domElement);
+    }
+  }
+}
