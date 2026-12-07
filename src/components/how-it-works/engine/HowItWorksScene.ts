@@ -44,9 +44,9 @@ export class HowItWorksScene {
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
-  private composer: EffectComposer;
-  private bloomPass: UnrealBloomPass;
-  private cinePass: ShaderPass;
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
+  private cinePass: ShaderPass | null = null;
 
   private atmosphere: AnimeAtmosphereUniforms;
   private textures: AnimeWorldTextures;
@@ -74,6 +74,7 @@ export class HowItWorksScene {
   private onBarsProjected?: HowItWorksSceneOptions["onBarsProjected"];
   private onPerfSample?: HowItWorksSceneOptions["onPerfSample"];
   private onContextLost?: HowItWorksSceneOptions["onContextLost"];
+  private onFirstFrame?: HowItWorksSceneOptions["onFirstFrame"];
   private lastProjectionEmit = 0;
 
   private clock = new THREE.Clock();
@@ -96,19 +97,35 @@ export class HowItWorksScene {
     this.onBarsProjected = options?.onBarsProjected;
     this.onPerfSample = options?.onPerfSample;
     this.onContextLost = options?.onContextLost;
+    this.onFirstFrame = options?.onFirstFrame;
 
     const width = Math.max(container.clientWidth, 1);
     const height = Math.max(container.clientHeight, 1);
-    const dpr = Math.min(window.devicePixelRatio || 1, this.maxDpr);
+    const isMobile = width < 768;
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !isMobile,
       alpha: false,
       powerPreference: "high-performance",
     });
+
+    const glCtx = this.renderer.getContext();
+    const dbgExt = glCtx.getExtension("WEBGL_debug_renderer_info");
+    const unmaskedRenderer = dbgExt
+      ? String(glCtx.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL) || "")
+      : "";
+    const isSoftwareGl = /swiftshader|llvmpipe|basic render/i.test(unmaskedRenderer);
+
+    if (isSoftwareGl) {
+      this.qualityTier = "low";
+    } else if (isMobile) {
+      this.qualityTier = "medium";
+    }
+
+    const dpr = this.getActiveDpr();
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height);
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = !isSoftwareGl && !isMobile;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = 1.1;
@@ -122,8 +139,8 @@ export class HowItWorksScene {
 
     this.sunLight = new THREE.DirectionalLight("#ffd199", 1.9);
     this.sunLight.position.set(6, 10, -8);
-    this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(width < 768 ? 1024 : 2048, width < 768 ? 1024 : 2048);
+    this.sunLight.castShadow = !isSoftwareGl && !isMobile;
+    this.sunLight.shadow.mapSize.set(isMobile ? 512 : 2048, isMobile ? 512 : 2048);
     this.sunLight.shadow.camera.near = 1;
     this.sunLight.shadow.camera.far = 42;
     this.sunLight.shadow.camera.left = -10;
@@ -151,13 +168,13 @@ export class HowItWorksScene {
     // 9 Rule-of-Thirds Shot List Control Points (`t = 0/8 .. 8/8` matching Chapters 01..09)
     this.camPosSpline = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(-2.05, 1.28, 4.45),  // Ch 01 (0.000) Low 35mm puddled pothole + swerving auto
-        new THREE.Vector3(-1.62, 1.56, 3.04),  // Ch 02 (0.125) Macro OTS phone screen + Telugu transcript
+        new THREE.Vector3(-2.35, 1.48, 4.95),  // Ch 01 (0.000) Low 35mm puddled pothole + swerving auto
+        new THREE.Vector3(-0.6, 1.56, 2.52),   // Ch 02 (0.125) Clean OTS framing phone + hair profile
         new THREE.Vector3(-2.1, 3.65, 2.65),   // Ch 03 (0.250) Rooftop magenta dusk crane into office
-        new THREE.Vector3(2.68, 3.92, -0.52),  // Ch 04 (0.375) Navy night studio AI structured tags
-        new THREE.Vector3(3.35, 5.15, -0.35),  // Ch 05 (0.500) Top-down city grid orbit & ward bars
+        new THREE.Vector3(2.48, 3.92, -0.32),  // Ch 04 (0.375) Navy night studio AI structured tags
+        new THREE.Vector3(2.85, 4.95, 0.25),   // Ch 05 (0.500) Top-down city grid orbit (clear below skylight!)
         new THREE.Vector3(6.08, 3.86, -1.28),  // Ch 06 (0.625) Re-blocked OTS behind Meera onto /mp screen
-        new THREE.Vector3(-2.25, 2.05, 4.35),  // Ch 07 (0.750) Pre-dawn teal repair crew & road roller
+        new THREE.Vector3(-2.55, 2.22, 4.95),  // Ch 07 (0.750) Wide pre-dawn repair crew & road roller
         new THREE.Vector3(-1.65, 2.25, 5.2),   // Ch 08 (0.875) Sunrise road backing letterbox wipe
         new THREE.Vector3(-2.1, 3.15, 7.6),    // Ch 09 (1.000) Golden morning crane over coastal street
       ],
@@ -168,13 +185,13 @@ export class HowItWorksScene {
 
     this.camLookSpline = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(-0.75, 0.92, 0.25),  // Ch 01 frames puddle/Aarav/auto cleanly right
-        new THREE.Vector3(-1.38, 1.46, 2.02),  // Ch 02 frames phone display cleanly right
+        new THREE.Vector3(-1.35, 0.92, 0.55),  // Ch 01 frames puddle/Aarav/auto cleanly in right 2/3
+        new THREE.Vector3(-1.26, 1.44, 1.48),  // Ch 02 frames glowing phone UI cleanly right
         new THREE.Vector3(1.85, 3.25, -1.85),  // Ch 03 frames dusk street/office right
-        new THREE.Vector3(4.22, 3.56, -2.35),  // Ch 04 frames AI tag plaques right
-        new THREE.Vector3(4.22, 3.48, -2.02),  // Ch 05 frames extruded ward grid right
+        new THREE.Vector3(4.02, 3.55, -2.25),  // Ch 04 centers all 4 spaced AI tag plaques right
+        new THREE.Vector3(4.18, 3.35, -2.02),  // Ch 05 frames extruded ward grid right
         new THREE.Vector3(4.58, 3.48, -2.55),  // Ch 06 frames Meera + /mp monitor + skyline right
-        new THREE.Vector3(-0.82, 0.95, 0.55),  // Ch 07 frames roller + crew right
+        new THREE.Vector3(-0.75, 0.95, 0.75),  // Ch 07 frames crew + roller right
         new THREE.Vector3(-0.25, 1.25, -1.5),  // Ch 08
         new THREE.Vector3(0.4, 1.85, -15.0),   // Ch 09 frames avenue toward Bay of Bengal & Kailasagiri
       ],
@@ -304,38 +321,74 @@ export class HowItWorksScene {
       },
     ];
 
-    // Setup Post-Processing Stack
-    this.composer = new EffectComposer(this.renderer);
-    const renderPass = new RenderPass(this.scene, this.camera);
-    this.composer.addPass(renderPass);
+    // Setup Post-Processing Stack on hardware GPU paths (skip multi-target allocations on software WebGL)
+    if (!isSoftwareGl) {
+      const composer = new EffectComposer(this.renderer);
+      composer.addPass(new RenderPass(this.scene, this.camera));
 
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(width, height),
-      0.26,
-      0.42,
-      0.9
-    );
-    this.composer.addPass(this.bloomPass);
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(width, height),
+        0.26,
+        0.42,
+        0.9
+      );
+      bloomPass.enabled = this.qualityTier === "high";
+      composer.addPass(bloomPass);
 
-    this.cinePass = new ShaderPass(CinematographerPostShader);
-    this.cinePass.uniforms.uResolution.value.set(width * dpr, height * dpr);
-    this.composer.addPass(this.cinePass);
+      const cinePass = new ShaderPass(CinematographerPostShader);
+      cinePass.uniforms.uResolution.value.set(width * dpr, height * dpr);
+      composer.addPass(cinePass);
+      composer.addPass(new OutputPass());
 
-    const outputPass = new OutputPass();
-    this.composer.addPass(outputPass);
+      this.composer = composer;
+      this.bloomPass = bloomPass;
+      this.cinePass = cinePass;
+    }
 
     this.bindEvents();
+  }
+
+  public async startAsync() {
+    if (this.disposed) return;
     this.updateFrame(0, 0.016);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    if (this.disposed) return;
+    try {
+      await this.renderer.compileAsync(this.scene, this.camera);
+    } catch {
+      // Fall back gracefully to direct compile if browser lacks parallel shader compile
+    }
+    if (this.disposed) return;
+
+    const renderStart = performance.now();
     this.renderFrame();
-    options?.onFirstFrame?.();
+    const firstRenderMs = performance.now() - renderStart;
+    if (firstRenderMs > 28 && this.qualityTier !== "low") {
+      this.qualityTier = "low";
+      this.renderer.shadowMap.enabled = false;
+      if (this.bloomPass) this.bloomPass.enabled = false;
+      this.handleResize();
+    }
+    this.onFirstFrame?.();
     this.animate();
   }
 
   private bindEvents() {
     window.addEventListener("resize", this.handleResize);
     window.addEventListener("pointermove", this.handlePointerMove, { passive: true });
+    document.addEventListener("visibilitychange", this.handleVisibilityChange);
     this.renderer.domElement.addEventListener("webglcontextlost", this.handleContextLost);
   }
+
+  private handleVisibilityChange = () => {
+    if (document.hidden && this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    } else if (!document.hidden && this.rafId === null && !this.disposed) {
+      this.clock.getDelta();
+      this.animate();
+    }
+  };
 
   private handleContextLost = (e: Event) => {
     e.preventDefault();
@@ -352,10 +405,12 @@ export class HowItWorksScene {
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height);
-    this.composer.setSize(width, height);
-    this.composer.setPixelRatio(dpr);
-    this.bloomPass.resolution.set(width, height);
-    this.cinePass.uniforms.uResolution.value.set(width * dpr, height * dpr);
+    if (this.composer && this.bloomPass && this.cinePass) {
+      this.composer.setSize(width, height);
+      this.composer.setPixelRatio(dpr);
+      this.bloomPass.resolution.set(width, height);
+      this.cinePass.uniforms.uResolution.value.set(width * dpr, height * dpr);
+    }
   };
 
   private getActiveDpr(): number {
@@ -379,17 +434,18 @@ export class HowItWorksScene {
   }
 
   private stepAdaptiveQuality(frameMs: number) {
-    this.emaFrameMs = this.emaFrameMs * 0.92 + frameMs * 0.08;
+    this.emaFrameMs = this.emaFrameMs * 0.88 + frameMs * 0.12;
     this.perfFrameCount++;
-    if (this.perfFrameCount % 45 !== 0) return;
+    if (this.perfFrameCount % 8 !== 0) return;
 
-    if (this.emaFrameMs > 36 && this.qualityTier !== "low") {
+    if (this.emaFrameMs > 24 && this.qualityTier !== "low") {
       this.qualityTier = "low";
       this.renderer.shadowMap.enabled = false;
+      if (this.bloomPass) this.bloomPass.enabled = false;
       this.handleResize();
-    } else if (this.emaFrameMs > 26 && this.qualityTier === "high") {
+    } else if (this.emaFrameMs > 20 && this.qualityTier === "high") {
       this.qualityTier = "medium";
-      this.bloomPass.enabled = true;
+      if (this.bloomPass) this.bloomPass.enabled = false;
       this.handleResize();
     }
 
@@ -471,8 +527,10 @@ export class HowItWorksScene {
     );
     this.camera.updateMatrixWorld();
 
-    this.cinePass.uniforms.uDofAmount.value = this.qualityTier === "low" ? 0 : dof;
-    this.cinePass.uniforms.uGrainTime.value = elapsed;
+    if (this.cinePass) {
+      this.cinePass.uniforms.uDofAmount.value = this.qualityTier === "low" ? 0 : dof;
+      this.cinePass.uniforms.uGrainTime.value = elapsed;
+    }
 
     this.worldRig.update(p, elapsed);
 
@@ -487,7 +545,7 @@ export class HowItWorksScene {
   }
 
   private renderFrame() {
-    if (this.qualityTier === "low") {
+    if (this.qualityTier === "low" || !this.composer) {
       this.renderer.render(this.scene, this.camera);
     } else {
       this.composer.render();
@@ -513,11 +571,12 @@ export class HowItWorksScene {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     window.removeEventListener("resize", this.handleResize);
     window.removeEventListener("pointermove", this.handlePointerMove);
+    document.removeEventListener("visibilitychange", this.handleVisibilityChange);
     this.renderer.domElement.removeEventListener("webglcontextlost", this.handleContextLost);
 
     this.worldRig.dispose();
     this.textures.dispose();
-    this.composer.dispose();
+    this.composer?.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);

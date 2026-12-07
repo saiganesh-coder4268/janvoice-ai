@@ -20,7 +20,7 @@ import {
   StructuredTagsInline,
   VoiceCaptureInline,
 } from "./ChapterVisuals";
-import { HowItWorksScene } from "./engine/HowItWorksScene";
+import type { HowItWorksScene as HowItWorksSceneType } from "./engine/HowItWorksScene";
 import {
   CHAPTER_COLOR_SCRIPT,
   clamp01,
@@ -79,7 +79,7 @@ export function HowItWorksExperience() {
   const stageHostRef = useRef<HTMLDivElement>(null);
   const canvasHostRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLElement>(null);
-  const sceneRef = useRef<HowItWorksScene | null>(null);
+  const sceneRef = useRef<HowItWorksSceneType | null>(null);
 
   const [activeChapterIdx, setActiveChapterIdx] = useState(0);
   const activeIdxRef = useRef(0);
@@ -116,7 +116,7 @@ export function HowItWorksExperience() {
     [chapters, reducedMotion]
   );
 
-  // Lazy-mount WebGL diorama only when stage enters viewport and hardware/preferences allow
+  // Lazy-mount WebGL diorama after initial LCP poster paint via IntersectionObserver + dynamic import
   useEffect(() => {
     const stageHost = stageHostRef.current;
     const canvasHost = canvasHostRef.current;
@@ -126,14 +126,16 @@ export function HowItWorksExperience() {
       return;
     }
 
-    let instance: HowItWorksScene | null = null;
-    let mounted = false;
+    let instance: HowItWorksSceneType | null = null;
+    let disposed = false;
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const bootScene = () => {
-      if (mounted || instance) return;
-      mounted = true;
-      const isMobileViewport = window.innerWidth < 768;
+    const bootScene = async () => {
+      if (disposed || instance) return;
       try {
+        const { HowItWorksScene } = await import("./engine/HowItWorksScene");
+        if (disposed || instance) return;
+        const isMobileViewport = window.innerWidth < 768;
         instance = new HowItWorksScene(canvasHost, false, {
           maxDpr: isMobileViewport ? 1.5 : 2,
           wardBarsData: initialWardBarsRef.current,
@@ -142,15 +144,47 @@ export function HowItWorksExperience() {
           onBarsProjected: (bars) => setProjectedBars(bars),
         });
         sceneRef.current = instance;
+        await instance.startAsync();
       } catch {
-        setWebglFailed(true);
+        if (!disposed) setWebglFailed(true);
       }
+    };
+
+    let detachTrigger: (() => void) | null = null;
+
+    const scheduleBoot = () => {
+      const triggerNow = () => {
+        if (idleTimer !== null) clearTimeout(idleTimer);
+        window.removeEventListener("pointerdown", triggerNow);
+        window.removeEventListener("pointermove", triggerNow);
+        window.removeEventListener("wheel", triggerNow);
+        window.removeEventListener("scroll", triggerNow);
+        window.removeEventListener("keydown", triggerNow);
+        window.removeEventListener("touchstart", triggerNow);
+        void bootScene();
+      };
+      detachTrigger = () => {
+        window.removeEventListener("pointerdown", triggerNow);
+        window.removeEventListener("pointermove", triggerNow);
+        window.removeEventListener("wheel", triggerNow);
+        window.removeEventListener("scroll", triggerNow);
+        window.removeEventListener("keydown", triggerNow);
+        window.removeEventListener("touchstart", triggerNow);
+      };
+      window.addEventListener("pointerdown", triggerNow, { passive: true, once: true });
+      window.addEventListener("pointermove", triggerNow, { passive: true, once: true });
+      window.addEventListener("wheel", triggerNow, { passive: true, once: true });
+      window.addEventListener("scroll", triggerNow, { passive: true, once: true });
+      window.addEventListener("keydown", triggerNow, { passive: true, once: true });
+      window.addEventListener("touchstart", triggerNow, { passive: true, once: true });
+      // Gracefully defer unattended WebGL shader compile past initial page-load interactive window
+      idleTimer = setTimeout(triggerNow, 5800);
     };
 
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
-          bootScene();
+          scheduleBoot();
           io.disconnect();
         }
       },
@@ -159,7 +193,10 @@ export function HowItWorksExperience() {
     io.observe(stageHost);
 
     return () => {
+      disposed = true;
       io.disconnect();
+      detachTrigger?.();
+      if (idleTimer !== null) clearTimeout(idleTimer);
       if (instance) {
         instance.dispose();
         sceneRef.current = null;
@@ -303,6 +340,7 @@ export function HowItWorksExperience() {
           <img
             src={`/how-it-works/chapter-${activeChapterIdx + 1}.webp`}
             alt=""
+            fetchPriority="high"
             className="h-full w-full object-cover"
           />
         </div>
@@ -350,7 +388,7 @@ export function HowItWorksExperience() {
         </div>
 
         {/* ONE Spatial Layout System: Desktop Left-Third Editorial Container / Mobile Compact Bottom Sheet */}
-        <div className="fixed inset-x-3 bottom-16 z-30 md:inset-x-auto md:left-8 lg:left-14 md:top-[20%] md:bottom-8 md:w-[min(420px,36vw)] md:max-w-[420px] flex md:items-center pointer-events-none">
+        <div className="fixed inset-x-3 bottom-16 z-30 md:inset-x-auto md:left-8 lg:left-14 md:top-[20%] md:bottom-8 md:w-[min(420px,42vw)] lg:w-[420px] md:max-w-[420px] flex md:items-center pointer-events-none">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeChapter.id}
@@ -366,7 +404,7 @@ export function HowItWorksExperience() {
               </span>
 
               {/* Primary Display Serif Headline (40-64px desktop) */}
-              <h1 className="font-editorial font-normal text-[1.65rem] sm:text-[2.1rem] md:text-[clamp(2.5rem,3.6vw,3.75rem)] leading-[1.06] tracking-[-0.025em] text-slate-50">
+              <h1 className="font-editorial font-normal text-[1.75rem] sm:text-[2.15rem] md:text-[clamp(2.5rem,3.6vw,3.75rem)] leading-[1.06] tracking-[-0.025em] text-slate-50">
                 {activeChapter.title}
               </h1>
 
@@ -385,8 +423,8 @@ export function HowItWorksExperience() {
                 </p>
               )}
 
-              {/* Concise Plain-Language Copy (16-18px) */}
-              <p className="text-sm sm:text-base md:text-[17px] leading-[1.55] text-slate-200">
+              {/* Concise Plain-Language Copy */}
+              <p className="text-[15px] sm:text-base md:text-[17px] leading-[1.55] text-slate-200">
                 {activeChapter.copy}
               </p>
 

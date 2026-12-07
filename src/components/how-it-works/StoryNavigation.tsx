@@ -69,7 +69,7 @@ export function StoryNavigation({
                 width={132}
                 height={36}
                 preload={true}
-                className="h-6 sm:h-7 w-auto object-contain brightness-0 invert"
+                className="h-7 sm:h-8 w-auto object-contain drop-shadow-sm"
               />
             </Link>
           </div>

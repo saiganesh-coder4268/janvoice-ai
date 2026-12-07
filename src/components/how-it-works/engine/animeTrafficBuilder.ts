@@ -75,17 +75,33 @@ export function createAnimeTrafficSystem(
     cowl.add(new THREE.Mesh(cowlGeo, inkMat));
     rick.add(cowl);
 
-    const hoodGeo = track(new THREE.CylinderGeometry(0.46, 0.48, 1.32, 14, 1, false, 0, Math.PI));
+    const hoodGeo = track(new THREE.CylinderGeometry(0.45, 0.47, 1.34, 14, 1, false, 0, Math.PI));
     hoodGeo.rotateZ(Math.PI / 2);
     hoodGeo.rotateY(Math.PI / 2);
     const hood = new THREE.Mesh(hoodGeo, cabinRoofMat);
-    hood.position.set(0, 0.82, -0.05);
+    hood.position.set(0, 0.66, -0.06);
     hood.castShadow = true;
     rick.add(hood);
 
+    // 4 vertical steel roof support pillars & rear canvas back connecting canopy solidly to chassis
+    const pillarGeo = track(new THREE.CylinderGeometry(0.024, 0.024, 0.38, 6));
+    for (const [px, pz] of [
+      [-0.4, 0.48],
+      [0.4, 0.48],
+      [-0.42, -0.64],
+      [0.42, -0.64],
+    ]) {
+      const pil = new THREE.Mesh(pillarGeo, tireMat);
+      pil.position.set(px, 0.58, pz);
+      rick.add(pil);
+    }
+    const backFlap = new THREE.Mesh(track(new RoundedBoxGeometry(0.84, 0.34, 0.06, 2, 0.02)), greenBodyMat);
+    backFlap.position.set(0, 0.62, -0.7);
+    rick.add(backFlap);
+
     const winGeo = track(new THREE.PlaneGeometry(0.76, 0.36));
     const win = new THREE.Mesh(winGeo, glassMat);
-    win.position.set(0, 0.76, 0.62);
+    win.position.set(0, 0.68, 0.6);
     win.rotation.x = -0.25;
     rick.add(win);
 

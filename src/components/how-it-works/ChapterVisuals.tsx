@@ -141,11 +141,19 @@ export function StructuredTagsInline({ liveComplaints }: { liveComplaints: Compl
   );
 }
 
+const CLEAN_WARD_NAMES: Record<string, string> = {
+  "1": "Kondapeta",
+  "2": "Madhurawada",
+  "3": "Marikavalasa",
+  "14": "Gajuwaka",
+  "98": "Bheemili",
+};
+
 /**
  * Computes real GVMC ward grid metrics paired with live complaint scores for Ch 05.
  */
 export function buildWardBarsData(liveComplaints: Complaint[]): WardBarInput[] {
-  const realWards = gvmcWards.filter((w) => w.wardNumber !== "other").slice(0, 6);
+  const realWards = gvmcWards.filter((w) => w.wardNumber !== "other").slice(0, 5);
 
   return realWards.map((ward) => {
     const matching = liveComplaints.filter(
@@ -169,7 +177,8 @@ export function buildWardBarsData(liveComplaints: Complaint[]): WardBarInput[] {
 
     return {
       wardNumber: ward.wardNumber,
-      wardName: ward.wardName.split("/")[0].trim(),
+      wardName:
+        CLEAN_WARD_NAMES[ward.wardNumber] || ward.wardName.split("/")[0].trim(),
       densityTier: ward.densityTier,
       score,
       status: allResolved ? "resolved" : undefined,
@@ -395,7 +404,7 @@ export function ProofCaseSelectorInline({
  */
 export function LetterboxedProofStage({ caseIdx }: { caseIdx: number }) {
   const { t } = useI18n();
-  const [sliderPos, setSliderPos] = useState(58);
+  const [sliderPos, setSliderPos] = useState(64);
   const [dragging, setDragging] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
 
@@ -493,8 +502,8 @@ export function LetterboxedProofStage({ caseIdx }: { caseIdx: number }) {
           />
         </div>
 
-        {/* Minimal crisp tags positioned clear of left-third text */}
-        <div className="hidden md:flex absolute top-5 left-[44%] z-20 items-center gap-2 rounded-full bg-[#07141f]/88 px-3 py-1.5 text-xs text-white border border-white/15">
+        {/* Minimal crisp tags visible on both mobile and desktop without colliding */}
+        <div className="flex absolute top-3 left-3 md:top-5 md:left-[44%] z-20 items-center gap-2 rounded-full bg-[#07141f]/90 px-3 py-1.5 text-xs text-white border border-white/15">
           <span
             className="h-2 w-2 rounded-full shrink-0"
             style={{ backgroundColor: PRIORITY_PALETTE.criticalHigh }}
@@ -502,7 +511,7 @@ export function LetterboxedProofStage({ caseIdx }: { caseIdx: number }) {
           <span>{t.howItWorksPage.proofLabels.before}</span>
         </div>
 
-        <div className="absolute top-5 right-5 sm:right-10 z-20 flex items-center gap-2 rounded-full bg-[#07141f]/88 px-3 py-1.5 text-xs text-white border border-white/15">
+        <div className="absolute top-3 right-3 md:top-5 md:right-10 z-20 flex items-center gap-2 rounded-full bg-[#07141f]/90 px-3 py-1.5 text-xs text-white border border-white/15">
           <span
             className="h-2 w-2 rounded-full shrink-0"
             style={{ backgroundColor: PRIORITY_PALETTE.resolved }}

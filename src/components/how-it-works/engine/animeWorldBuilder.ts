@@ -402,8 +402,11 @@ export function createAnimeStoryWorld(
   );
   wallBoard.position.set(-0.2, 1.56, -2.08);
 
-  const offRoof = addOutlined(track(new THREE.BoxGeometry(4.6, 0.2, 4.7)), roofMat, civicOfficeGroup);
-  offRoof.position.set(0.25, 2.72, 0);
+  // Open skylight perimeter eaves (no low flat ceiling slab cutting through Ch 05 orbital camera!)
+  const offEaveN = addOutlined(track(new THREE.BoxGeometry(4.6, 0.2, 0.45)), roofMat, civicOfficeGroup);
+  offEaveN.position.set(0.25, 2.74, -2.15);
+  const offEaveE = addOutlined(track(new THREE.BoxGeometry(0.45, 0.2, 4.6)), roofMat, civicOfficeGroup);
+  offEaveE.position.set(2.25, 2.74, 0);
 
   // Wide Open West Window Gallery looking directly over Visakhapatnam Main Road
   const baySill = addOutlined(track(new RoundedBoxGeometry(0.22, 0.28, 4.4, 2, 0.03)), walnutBeamMat, civicOfficeGroup);
@@ -425,26 +428,41 @@ export function createAnimeStoryWorld(
   blueprintSurface.position.set(-0.42, 0.802, 0.1);
   civicOfficeGroup.add(blueprintSurface);
 
-  // Ch 04: 4 Tactile Beveled 3D Structured Tag Plaques appearing 1-by-1 with scroll
+  // Ch 04: 4 Tactile Beveled 3D Structured Tag Plaques arranged in clean 2x2 perpendicular grid facing Camera 04
   const tagSpecs: Array<[string, number, number, number]> = [
-    ["#38BDF8", -0.78, 1.18, -0.25],
-    ["#FF003C", -0.22, 1.24, -0.25],
-    ["#34D399", -0.78, 0.96, 0.25],
-    ["#FF9D00", -0.22, 1.02, 0.25],
+    ["#38BDF8", -0.86, 1.34, -0.26],
+    ["#FF003C", -0.28, 1.34, 0.2],
+    ["#34D399", -0.86, 1.02, -0.26],
+    ["#FF9D00", -0.28, 1.02, 0.2],
   ];
-  const aiTagMeshes: Array<{ mesh: THREE.Mesh; mat: THREE.ShaderMaterial; baseY: number; idx: number }> = [];
+  const aiTagMeshes: Array<{
+    mesh: THREE.Mesh;
+    mat: THREE.ShaderMaterial;
+    faceMat: THREE.MeshBasicMaterial;
+    baseY: number;
+    idx: number;
+  }> = [];
   tagSpecs.forEach(([col, x, y, z], idx) => {
-    const mat = cel(col, { emissive: col, emStrength: 0.55, opacity: 0, rim: 0.5 });
-    const mesh = addOutlined(track(new RoundedBoxGeometry(0.42, 0.16, 0.04, 2, 0.02)), mat, civicOfficeGroup, false, false, false);
+    const mat = cel(col, { emissive: col, emStrength: 0.35, opacity: 0, rim: 0.45 });
+    const mesh = addOutlined(track(new RoundedBoxGeometry(0.5, 0.2, 0.036, 2, 0.02)), mat, civicOfficeGroup, false, false, false);
+    const faceMat = new THREE.MeshBasicMaterial({
+      map: textures.aiTagTextures[idx] ?? null,
+      transparent: true,
+      opacity: 0,
+    });
+    disposables.push(faceMat);
+    const face = new THREE.Mesh(track(new THREE.PlaneGeometry(0.46, 0.18)), faceMat);
+    face.position.set(0, 0, 0.02);
+    mesh.add(face);
     mesh.position.set(x, y, z);
-    mesh.rotation.set(-0.18, -0.76, 0);
-    aiTagMeshes.push({ mesh, mat, baseY: y, idx });
+    mesh.rotation.set(-0.14, -0.68, 0);
+    aiTagMeshes.push({ mesh, mat, faceMat, baseY: y, idx });
   });
 
-  // Ch 05: Real-Data Ward Priority Bars using EXACT JanVoice Priority Colors (#FF003C / #FF9D00 / #A855F7 / #00FF40)
+  // Ch 05: Real-Data Ward Priority Bars using staggered non-colliding footprint
   const effectiveWards: WardBarInput[] =
     wardBarsData.length > 0
-      ? wardBarsData.slice(0, 6)
+      ? wardBarsData.slice(0, 5)
       : [
           { wardNumber: "1", wardName: "Kondapeta", densityTier: "Medium", score: 54 },
           { wardNumber: "2", wardName: "Madhurawada", densityTier: "Medium", score: 88, isFollowed: true },
@@ -452,6 +470,14 @@ export function createAnimeStoryWorld(
           { wardNumber: "14", wardName: "Gajuwaka", densityTier: "High", score: 74 },
           { wardNumber: "98", wardName: "Bheemili", densityTier: "Low", score: 34 },
         ];
+
+  const barOffsets: Array<[number, number]> = [
+    [-0.86, -0.32],
+    [-0.18, -0.26],
+    [-0.78, 0.18],
+    [-0.04, 0.22],
+    [-0.44, 0.56],
+  ];
 
   const barBaseGeo = track(new RoundedBoxGeometry(0.18, 1.0, 0.18, 2, 0.03));
   interface WardBarRig {
@@ -473,11 +499,8 @@ export function createAnimeStoryWorld(
       opacity: 0,
       rim: 0.45,
     });
-    const col = i % 3;
-    const row = Math.floor(i / 3);
-    const lx = -0.82 + col * 0.4;
-    const lz = -0.22 + row * 0.48;
-    const targetH = Math.max(0.24, (wd.score / 100) * 0.92);
+    const [lx, lz] = barOffsets[i] ?? [-0.42 + (i % 3) * 0.35, -0.2 + Math.floor(i / 3) * 0.4];
+    const targetH = Math.max(0.24, (wd.score / 100) * 0.88);
 
     const bar = addOutlined(barBaseGeo, mat, civicOfficeGroup, true, true, true);
     bar.position.set(lx, 0.8, lz);
@@ -500,10 +523,11 @@ export function createAnimeStoryWorld(
 
   // Ch 06: Re-blocked Widescreen `/mp` Console + Meera Seated Clearly in OTS Angle
   // Placed at local (0.15, 1.08, -0.62) rotated +0.85 rad so +Z monitor screen faces east-southeast directly toward OTS camera!
+  // Desk lamp tucked cleanly to far-left back corner clear of monitor screen!
   const deskLampBase = addOutlined(track(new THREE.CylinderGeometry(0.03, 0.04, 0.42, 10)), cel("#eab308"), civicOfficeGroup);
-  deskLampBase.position.set(-0.22, 0.99, -0.68);
-  const deskShade = addOutlined(track(new THREE.ConeGeometry(0.16, 0.15, 14)), cel("#2563EB", { emissive: "#ffd599", emStrength: 0.35 }), civicOfficeGroup);
-  deskShade.position.set(-0.14, 1.2, -0.62);
+  deskLampBase.position.set(-0.78, 0.99, -0.78);
+  const deskShade = addOutlined(track(new THREE.ConeGeometry(0.15, 0.14, 14)), cel("#2563EB", { emissive: "#ffd599", emStrength: 0.35 }), civicOfficeGroup);
+  deskShade.position.set(-0.72, 1.2, -0.72);
   deskShade.rotation.z = -0.45;
 
   const consoleFrame = addOutlined(track(new RoundedBoxGeometry(0.86, 0.48, 0.045, 2, 0.02)), cel("#1d2d44"), civicOfficeGroup);
@@ -511,7 +535,7 @@ export function createAnimeStoryWorld(
   consoleFrame.rotation.set(-0.08, 0.9, 0);
 
   const consoleStand = addOutlined(track(new THREE.CylinderGeometry(0.03, 0.06, 0.24, 10)), cel("#334155"), civicOfficeGroup);
-  consoleStand.position.set(-0.08, 0.9, -0.68);
+  consoleStand.position.set(-0.14, 0.9, -0.74);
 
   const consoleScreenFace = new THREE.Mesh(
     track(new THREE.PlaneGeometry(0.81, 0.44)),
@@ -592,7 +616,7 @@ export function createAnimeStoryWorld(
 
   for (const [px, pz, height] of [
     [-3.15, -2.5, 3.6],
-    [3.15, -0.4, 3.8],
+    [3.15, 5.2, 3.8],
     [-3.15, -9.8, 4.0],
     [3.15, -13.2, 3.7],
     [-3.15, -18.5, 3.9],
@@ -633,7 +657,7 @@ export function createAnimeStoryWorld(
 
   for (const [tx, tz] of [
     [-3.18, 1.2],
-    [3.18, 1.8],
+    [3.18, 4.6],
     [-3.18, -6.4],
     [3.18, -8.5],
   ]) {
@@ -721,7 +745,7 @@ export function createAnimeStoryWorld(
     textures.phoneScreenTex
   );
   // Facing north-east (Math.PI - 0.42) straight toward the flooded school gate pothole
-  citizenRig.root.position.set(-1.28, 0.14, 2.55);
+  citizenRig.root.position.set(-1.18, 0.14, 2.25);
   citizenRig.root.rotation.y = Math.PI - 0.42;
   districtGroup.add(citizenRig.root);
 
@@ -847,12 +871,13 @@ export function createAnimeStoryWorld(
       traffic.update(elapsed, p);
       voiceRibbon.update(p, elapsed);
 
-      // Ch 04: 4 Tactile 3D AI Tags resolve sequentially 1-by-1 across scroll [0.31 .. 0.43]
+      // Ch 04: 4 Tactile 3D AI Tags resolve sequentially 1-by-1 and complete cleanly by p = 0.365
       const tagsMasterOut = 1 - smoothstep(0.44, 0.49, p);
       aiTagMeshes.forEach((item) => {
-        const stepIn = smoothstep(0.31 + item.idx * 0.025, 0.34 + item.idx * 0.025, p);
+        const stepIn = smoothstep(0.30 + item.idx * 0.015, 0.32 + item.idx * 0.015, p);
         const vis = stepIn * tagsMasterOut;
         item.mat.uniforms.uOpacity.value = vis;
+        item.faceMat.opacity = vis;
         item.mesh.visible = vis > 0.02;
         if (item.mesh.visible) {
           item.mesh.position.y = item.baseY + (1 - stepIn) * 0.12 + Math.sin(elapsed * 1.8 + item.idx) * 0.012;

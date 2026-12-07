@@ -200,14 +200,15 @@ export function createAnimeCharacterRig(
   collarTrim.position.set(0, 0.538, 0.0);
 
   if (isCitizen) {
-    const strapGeo = track(new THREE.TorusGeometry(0.162, 0.011, 8, 24));
+    const strapGeo = track(new THREE.TorusGeometry(0.148, 0.01, 8, 24));
     const strap = addPart(strapGeo, bagMat, spinePivot, false);
     strap.position.set(0, 0.28, 0);
+    strap.scale.set(1.06, 1.0, 0.72);
     strap.rotation.set(0.32, 0.26, 0.56);
 
-    const satchelGeo = track(new THREE.CapsuleGeometry(0.056, 0.1, 6, 12));
+    const satchelGeo = track(new THREE.CapsuleGeometry(0.054, 0.1, 6, 12));
     const satchel = addPart(satchelGeo, bagMat, spinePivot);
-    satchel.position.set(-0.175, 0.02, -0.025);
+    satchel.position.set(-0.17, 0.02, -0.02);
     satchel.rotation.z = 0.22;
   }
 
@@ -253,23 +254,23 @@ export function createAnimeCharacterRig(
   // Raised Beveled Smartphone with crisp live Telugu transcript UI texture
   let phoneScreenMat: THREE.MeshBasicMaterial | null = null;
   if (isCitizen) {
-    const phoneGeo = track(new RoundedBoxGeometry(0.112, 0.21, 0.014, 2, 0.004));
+    const phoneGeo = track(new RoundedBoxGeometry(0.145, 0.27, 0.016, 2, 0.006));
     const phoneBody = cel("#162336", 0.42, 0.3);
     const phoneMesh = addPart(phoneGeo, phoneBody, rightElbow, false);
-    phoneMesh.position.set(-0.04, -0.255, 0.056);
+    phoneMesh.position.set(-0.045, -0.26, 0.065);
     // Align local -Z normal toward character eyes and OTS camera with +Y upright
-    phoneMesh.rotation.set(Math.PI - 0.14, -0.16, 0);
+    phoneMesh.rotation.set(Math.PI - 0.14, -0.18, 0);
 
-    const screenGeo = track(new THREE.PlaneGeometry(0.098, 0.19));
+    const screenGeo = track(new THREE.PlaneGeometry(0.128, 0.246));
     phoneScreenMat = new THREE.MeshBasicMaterial({
       map: phoneScreenTexture ?? null,
       color: phoneScreenTexture ? "#ffffff" : "#7dd3fc",
       transparent: true,
-      opacity: 0.98,
+      opacity: 0.99,
     });
     mats.push(phoneScreenMat);
     const screen = new THREE.Mesh(screenGeo, phoneScreenMat);
-    screen.position.set(0, 0, -0.008);
+    screen.position.set(0, 0, -0.009);
     screen.rotation.y = Math.PI;
     phoneMesh.add(screen);
   }
@@ -287,15 +288,23 @@ export function createAnimeCharacterRig(
   const headMesh = addPart(headGeo, faceTexture ? skinMat : plainSkinMat, headPivot, false);
   headMesh.position.set(0, 0.138, 0);
 
-  const crownGeo = track(new THREE.SphereGeometry(0.126, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.45));
-  const crown = addPart(crownGeo, hairMat, headPivot, false);
-  crown.position.set(0, 0.155, -0.018);
-  crown.rotation.x = 0.34;
+  // Complete sculpted hair cap covering top & occipital back skull down to nape (no exposed peach back oval!)
+  const topCrownGeo = track(new THREE.SphereGeometry(0.129, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.56));
+  const crown = addPart(topCrownGeo, hairMat, headPivot, false);
+  crown.position.set(0, 0.142, -0.01);
+  crown.rotation.x = -0.18;
 
-  const rearSweepGeo = track(new THREE.ConeGeometry(0.122, 0.21, 14));
-  const rearSweep = addPart(rearSweepGeo, hairMat, headPivot, false);
-  rearSweep.position.set(0, 0.105, -0.095);
-  rearSweep.rotation.x = -2.65;
+  // Rear occipital hair shell hugging back & temple sides of head down to neck hairline
+  const backShellGeo = track(
+    new THREE.SphereGeometry(0.132, 22, 16, Math.PI * 0.72, Math.PI * 1.56, Math.PI * 0.14, Math.PI * 0.74)
+  );
+  const backShell = addPart(backShellGeo, hairMat, headPivot, false);
+  backShell.position.set(0, 0.136, -0.012);
+  backShell.scale.set(0.99, 1.04, 1.0);
+
+  const napeTaperGeo = track(new THREE.CylinderGeometry(0.078, 0.054, 0.085, 14, 1, false, Math.PI * 0.55, Math.PI * 0.9));
+  const napeTaper = addPart(napeTaperGeo, hairMat, headPivot, false);
+  napeTaper.position.set(0, 0.036, -0.042);
 
   const strandGeo = track(new THREE.ConeGeometry(0.025, 0.115, 8));
   strandGeo.translate(0, -0.055, 0);
@@ -314,9 +323,9 @@ export function createAnimeCharacterRig(
   }
 
   if (isAuthority) {
-    const bunGeo = track(new THREE.SphereGeometry(0.064, 16, 12));
+    const bunGeo = track(new THREE.SphereGeometry(0.066, 16, 12));
     const bun = addPart(bunGeo, hairMat, headPivot, false);
-    bun.position.set(0, 0.205, -0.14);
+    bun.position.set(0, 0.195, -0.145);
   }
 
   if (isCrew) {

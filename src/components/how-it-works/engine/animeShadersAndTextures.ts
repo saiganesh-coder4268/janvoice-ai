@@ -453,6 +453,7 @@ export interface AnimeWorldTextures {
   schoolSignMap: THREE.CanvasTexture;
   shopSignMap: THREE.CanvasTexture;
   officeSignMap: THREE.CanvasTexture;
+  aiTagTextures: THREE.CanvasTexture[];
   phoneScreenTex: THREE.CanvasTexture;
   wardMapTableTex: THREE.CanvasTexture;
   mpMonitorTex: THREE.CanvasTexture;
@@ -468,8 +469,8 @@ function paintSkySphere(
   starsAlpha: number,
   sunGlow?: { x: number; y: number; color: string }
 ): THREE.CanvasTexture {
-  const W = 1280;
-  const H = 640;
+  const W = 640;
+  const H = 320;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -652,8 +653,8 @@ function paintCoconutPalmFrond(): THREE.CanvasTexture {
 }
 
 function paintDetailedAsphaltRoad(): THREE.CanvasTexture {
-  const W = 512;
-  const H = 1024;
+  const W = 256;
+  const H = 512;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -663,8 +664,8 @@ function paintDetailedAsphaltRoad(): THREE.CanvasTexture {
   ctx.fillRect(0, 0, W, H);
 
   for (const [cx, cw] of [
-    [160, 120],
-    [352, 120],
+    [80, 60],
+    [176, 60],
   ]) {
     const tg = ctx.createLinearGradient(cx - cw * 0.5, 0, cx + cw * 0.5, 0);
     tg.addColorStop(0, "rgba(20,30,44,0)");
@@ -674,28 +675,28 @@ function paintDetailedAsphaltRoad(): THREE.CanvasTexture {
     ctx.fillRect(cx - cw * 0.5, 0, cw, H);
   }
 
-  for (let i = 0; i < 650; i++) {
+  for (let i = 0; i < 240; i++) {
     const x = hash2(i, 1) * W;
     const y = hash2(i, 2) * H;
-    const w = 8 + hash2(i, 3) * 28;
-    const h = 2 + hash2(i, 4) * 5;
+    const w = 4 + hash2(i, 3) * 14;
+    const h = 1 + hash2(i, 4) * 3;
     ctx.fillStyle = i % 2 === 0 ? "rgba(255, 244, 224, 0.045)" : "rgba(16, 26, 40, 0.08)";
     ctx.fillRect(x, y, w, h);
   }
 
   ctx.fillStyle = "rgba(16, 26, 42, 0.42)";
-  ctx.fillRect(0, 0, 22, H);
-  ctx.fillRect(W - 22, 0, 22, H);
+  ctx.fillRect(0, 0, 11, H);
+  ctx.fillRect(W - 11, 0, 11, H);
 
   ctx.fillStyle = "rgba(245, 194, 72, 0.88)";
-  for (let y = 36; y < H; y += 94) {
-    ctx.fillRect(250, y, 12, 48);
+  for (let y = 18; y < H; y += 47) {
+    ctx.fillRect(125, y, 6, 24);
   }
 
   // Crisp pedestrian crosswalk outside school gate
   ctx.fillStyle = "rgba(244, 242, 236, 0.85)";
-  for (let x = 44; x < W - 44; x += 58) {
-    ctx.fillRect(x, 686, 34, 88);
+  for (let x = 22; x < W - 22; x += 29) {
+    ctx.fillRect(x, 343, 17, 44);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -1110,6 +1111,42 @@ function paintExpressiveAnimeFace(isAuthority: boolean): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * High-DPI Chapter 04 3D Tag Plaque UI (crisp typography instead of flat blank tiles).
+ */
+function paintAITagPlaque(
+  label: string,
+  value: string,
+  accentHex: string
+): THREE.CanvasTexture {
+  const W = 512;
+  const H = 200;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d")!;
+
+  ctx.fillStyle = "#0b1e33";
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(0, 0, 14, H);
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, W - 8, H - 8);
+
+  ctx.fillStyle = accentHex;
+  ctx.font = "bold 24px monospace";
+  ctx.fillText(label, 36, 62);
+
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "bold 38px sans-serif";
+  ctx.fillText(value, 36, 134);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function createAnimeWorldTextures(): AnimeWorldTextures {
   const skyDuskMap = paintSkySphere(
     [
@@ -1164,6 +1201,12 @@ export function createAnimeWorldTextures(): AnimeWorldTextures {
   const schoolSignMap = paintTeluguSignboard("ప్రభుత్వ పాఠశాల", "GOVT SCHOOL ZONE", "#14304d", "#fbbf24");
   const shopSignMap = paintTeluguSignboard("శ్రీ బాలాజీ స్టోర్", "WARD 2 · MAIN ROAD", "#1a3b47", "#38bdf8");
   const officeSignMap = paintTeluguSignboard("పౌర సేవా కేంద్రం", "GVMC CIVIC DESK", "#162d47", "#7dd3fc");
+  const aiTagTextures = [
+    paintAITagPlaque("CATEGORY", "Roads & Infra", "#38BDF8"),
+    paintAITagPlaque("SEVERITY", "High · School", "#FF003C"),
+    paintAITagPlaque("WARD", "Ward 2 · Main Rd", "#34D399"),
+    paintAITagPlaque("PRIORITY", "88 / 100", "#FF9D00"),
+  ];
   const phoneScreenTex = paintPhoneScreenUI();
   const wardMapTableTex = paintWardMapBlueprint();
   const mpMonitorTex = paintMPDashboardScreen();
@@ -1185,6 +1228,7 @@ export function createAnimeWorldTextures(): AnimeWorldTextures {
     schoolSignMap,
     shopSignMap,
     officeSignMap,
+    aiTagTextures,
     phoneScreenTex,
     wardMapTableTex,
     mpMonitorTex,
@@ -1205,6 +1249,7 @@ export function createAnimeWorldTextures(): AnimeWorldTextures {
       schoolSignMap.dispose();
       shopSignMap.dispose();
       officeSignMap.dispose();
+      aiTagTextures.forEach((tx) => tx.dispose());
       phoneScreenTex.dispose();
       wardMapTableTex.dispose();
       mpMonitorTex.dispose();
