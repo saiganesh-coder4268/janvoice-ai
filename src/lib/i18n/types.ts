@@ -464,13 +464,27 @@ export interface TranslationDictionary {
   };
   howItWorksPage: {
     backToHome: string;
-    skipExperience: string;
-    scrollPrompt: string;
-    chapterPrefix: string;
-    illustrativeTag: string;
-    livePlatformTag: string;
-    humanSupportsNote: string;
-    workflowDisclaimer: string;
+    exploreMap: string;
+    citizenFeed: string;
+    reportIssue: string;
+    voiceLabel: string;
+    voiceTranscriptTe: string;
+    voiceTranscriptEn: string;
+    legendLabels: {
+      criticalHigh: string;
+      medium: string;
+      low: string;
+      resolved: string;
+    };
+    proofLabels: {
+      before: string;
+      after: string;
+      caseRoads: string;
+      caseSanitation: string;
+      dragHint: string;
+      wardLocationRoads: string;
+      wardLocationSanitation: string;
+    };
     channels: {
       text: string;
       voice: string;
@@ -482,29 +496,20 @@ export interface TranslationDictionary {
       locationLabel: string;
       severityLabel: string;
       scoreLabel: string;
-      keywordsLabel: string;
-      sampleQuote: string;
       sampleCategory: string;
       sampleSummary: string;
       sampleLocation: string;
       sampleSeverity: string;
-    };
-    priorityFactors: {
-      severity: string;
-      density: string;
-      proximity: string;
-      frequency: string;
     };
     chapters: {
       id: string;
       num: string;
       shortTitle: string;
       title: string;
+      teluguSubtitle: string;
       copy: string;
-      supporting: string;
     }[];
-    openingSecondary: string;
-    finaleMotto: string;
+    finaleQuote: string;
     finaleCtaReport: string;
     finaleCtaMap: string;
   };

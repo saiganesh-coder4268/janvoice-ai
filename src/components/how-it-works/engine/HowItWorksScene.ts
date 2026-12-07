@@ -8,6 +8,7 @@ import {
   createSharedAtmosphereUniforms,
 } from "./animeShadersAndTextures";
 import { AnimeStoryWorldRig, createAnimeStoryWorld } from "./animeWorldBuilder";
+import type { HowItWorksSceneOptions } from "../storyTypes";
 
 interface AtmosphereKeyframe {
   t: number;
@@ -60,9 +61,10 @@ export class HowItWorksScene {
   private tmpLook = new THREE.Vector3();
   private tmpSunDir = new THREE.Vector3();
 
-  constructor(container: HTMLElement, reducedMotion = false) {
+  constructor(container: HTMLElement, reducedMotion = false, options?: HowItWorksSceneOptions) {
     this.container = container;
     this.reducedMotion = reducedMotion;
+    const maxDpr = options?.maxDpr ?? 1.6;
 
     const width = Math.max(container.clientWidth, 1);
     const height = Math.max(container.clientHeight, 1);
@@ -72,7 +74,7 @@ export class HowItWorksScene {
       alpha: false,
       powerPreference: "high-performance",
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -206,6 +208,7 @@ export class HowItWorksScene {
 
     this.bindEvents();
     this.updateFrame(0, 0.016);
+    options?.onFirstFrame?.();
     this.animate();
   }
 
