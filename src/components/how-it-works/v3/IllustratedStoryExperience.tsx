@@ -56,6 +56,70 @@ function getIsMobile() {
 }
 
 /**
+ * The supplied scene plates are optional at runtime. Keeping this fallback in
+ * the story means an incomplete art hand-off never becomes a field of broken
+ * images: it remains an intentionally quiet atmospheric placeholder instead.
+ */
+function SceneLayers({
+  scene,
+  localProgress,
+  reducedMotion,
+  saveData,
+  mobile = false,
+}: {
+  scene: (typeof STORY_V3_SCENES)[number];
+  localProgress: number;
+  reducedMotion: boolean;
+  saveData: boolean;
+  mobile?: boolean;
+}) {
+  const [hasArtwork, setHasArtwork] = useState(true);
+  const drift = (localProgress - 0.5) * -1;
+  const layers = mobile || saveData ? ["sky", "far", "mid"] : ["sky", "far", "mid", "fore"];
+
+  return (
+    <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
+      <div
+        className="absolute inset-0"
+        style={{
+          background: `radial-gradient(circle at 76% 20%, rgba(96,165,250,.20), transparent 34%), linear-gradient(145deg, ${scene.atmosphereBg}, #081421)`,
+        }}
+      />
+      {hasArtwork && layers.map((layer) => {
+        const depth = scene.parallax[layer as keyof typeof scene.parallax];
+        const scale = layer === "fore" ? 1.08 : 1.06;
+        const translateX = layer === "mid" ? drift * -6 : layer === "fore" ? drift * 10 : 0;
+        return (
+          <div
+            key={layer}
+            className="absolute inset-[-5%] will-change-transform"
+            style={{
+              transform: reducedMotion ? "none" : `translate3d(${translateX}px, ${drift * depth}px, 0) scale(${scale + (layer === "mid" ? localProgress * 0.025 : 0)})`,
+            }}
+          >
+            <Image
+              src={`${scene.folder}/${layer}.webp`}
+              alt=""
+              fill
+              priority={scene.id === "chapter-1" || scene.id === "chapter-2"}
+              sizes="100vw"
+              className="object-cover"
+              onError={() => setHasArtwork(false)}
+            />
+          </div>
+        );
+      })}
+      {!hasArtwork && (
+        <span className="absolute bottom-5 right-5 max-w-[15rem] text-right text-[10px] font-medium tracking-[0.08em] text-white/50">
+          Illustrative scene plate unavailable
+        </span>
+      )}
+      <div className={`absolute inset-0 ${scene.scrimClass}`} />
+    </div>
+  );
+}
+
+/**
  * Illustrated Cinematic Story V3 (`/how-it-works` default experience).
  * Combines painterly 4-layer parallax illustrations with authentic JanVoice UI,
  * continuous SVG narrative thread, Lenis + GSAP choreography on desktop,
@@ -287,6 +351,19 @@ export function IllustratedStoryExperience() {
           </div>
         )}
 
+        {/* A single live scene sits above the legacy layered stack. It supplies
+            the atmospheric placeholder until the commissioned WebP plates are
+            present, then naturally becomes the animated depth composition. */}
+        <div className="pointer-events-none fixed inset-0 z-[1] overflow-hidden">
+          <SceneLayers
+            scene={activeScene}
+            localProgress={chapterLocalProgress[activeChapterIdx] ?? 0}
+            reducedMotion={reducedMotion}
+            saveData={saveData}
+            mobile={isMobile}
+          />
+        </div>
+
         {/* Lightweight atmospheric drizzle / dusk dust / morning motes */}
         <EnvironmentalEffectsCanvas
           activeChapter={activeChapterIdx}
@@ -368,15 +445,6 @@ export function IllustratedStoryExperience() {
                       transition={{ duration: 0.6, ease: "easeOut" }}
                       className="max-w-[540px] space-y-4"
                     >
-                      <div className="flex items-center gap-2.5">
-                        <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 font-mono text-[11px] font-medium tracking-[0.2em] text-amber-200 backdrop-blur-xs">
-                          {ch.num} / 06
-                        </span>
-                        <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-slate-300">
-                          {ch.shortTitle}
-                        </span>
-                      </div>
-
                       <h1
                         id={`${ch.id}-title`}
                         className="font-botanical text-[clamp(2.35rem,5vw,4.75rem)] font-semibold leading-[1.06] tracking-[-0.025em] text-white"
@@ -436,11 +504,6 @@ export function IllustratedStoryExperience() {
                       className="flex min-h-[82vh] flex-col items-start justify-start gap-6 pt-8 md:flex-row md:items-start md:justify-between md:pt-12"
                     >
                       <div className="max-w-[490px] space-y-2.5">
-                        <div className="flex items-center gap-2.5">
-                          <span className="inline-flex items-center rounded-full border border-emerald-700/25 bg-emerald-500/12 px-2.5 py-0.5 font-mono text-[11px] font-semibold tracking-[0.2em] text-emerald-800">
-                            {ch.num} / 06 · {ch.shortTitle}
-                          </span>
-                        </div>
                         <h2
                           id={`${ch.id}-title`}
                           className="font-botanical text-[clamp(2rem,4vw,3.35rem)] font-semibold leading-[1.08] tracking-[-0.02em] text-slate-950"
@@ -504,11 +567,9 @@ export function IllustratedStoryExperience() {
                         </div>
                       </div>
 
-                      <div className="px-2 pb-2 text-center">
-                        <span className="inline-block rounded-full border border-slate-200/80 bg-white/92 px-4 py-1.5 font-mono text-[11px] text-slate-700 shadow-xs">
-                          {t.howItWorksV3.humanSupportsNote}
-                        </span>
-                      </div>
+                      <p className="px-2 pb-2 text-center text-xs text-slate-600">
+                        {t.howItWorksV3.humanSupportsNote}
+                      </p>
                     </div>
                   </div>
                 )}

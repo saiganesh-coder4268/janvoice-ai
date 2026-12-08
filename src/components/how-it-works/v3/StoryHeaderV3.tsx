@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowLeft, MapPin } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { LanguageSwitcher } from "@/components/i18n/LanguageSwitcher";
 
@@ -86,10 +86,10 @@ export function StoryHeaderV3({
             </Link>
           </div>
 
-          {/* Center: Compact current chapter indicator (small screens) or 6-chapter step index */}
+          {/* Center: deliberately quiet six-beat navigation rail */}
           <nav
             aria-label="Story chapters"
-            className="hidden md:flex items-center gap-1.5"
+            className="hidden md:flex items-center gap-2"
           >
             {chapters.map((ch, idx) => {
               const isActive = idx === activeChapterIdx;
@@ -100,39 +100,26 @@ export function StoryHeaderV3({
                   onClick={() => onSelectChapter(idx)}
                   aria-label={`${ch.num} ${ch.shortTitle}`}
                   aria-current={isActive ? "step" : undefined}
-                  className={`group flex min-h-[36px] items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${
+                  className={`flex h-8 w-8 items-center justify-center rounded-full transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${
                     isActive
                       ? isLightSurface
-                        ? "bg-slate-900 text-white shadow-xs"
-                        : "bg-white/95 text-slate-950 shadow-xs"
+                        ? "bg-slate-900"
+                        : "bg-white"
                       : isLightSurface
-                      ? "text-slate-600 hover:bg-slate-900/8 hover:text-slate-950"
-                      : "text-slate-300 hover:bg-white/10 hover:text-white"
+                      ? "hover:bg-slate-900/8"
+                      : "hover:bg-white/10"
                   }`}
                 >
-                  <span className="font-mono text-[10px] opacity-75">{ch.num}</span>
-                  {isActive && (
-                    <span className="max-w-[115px] truncate">{ch.shortTitle}</span>
-                  )}
+                  <span className={`h-1.5 w-1.5 rounded-full ${isActive ? "bg-blue-500" : isLightSurface ? "bg-slate-500" : "bg-slate-300"}`} />
+                  <span className="sr-only">{ch.num} {ch.shortTitle}</span>
                 </button>
               );
             })}
           </nav>
 
-          {/* Right: Language switcher + direct map utility */}
+          {/* Right: language switcher */}
           <div className="flex shrink-0 items-center gap-2">
             <LanguageSwitcher compact />
-            <Link
-              href="/map"
-              className={`hidden sm:inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${
-                isLightSurface
-                  ? "border-slate-300 bg-white/85 text-slate-800 hover:bg-white"
-                  : "border-white/20 bg-white/8 text-slate-100 hover:bg-white/16"
-              }`}
-            >
-              <MapPin className="h-3.5 w-3.5 text-blue-500" />
-              <span>{t.howItWorksV3.skipToEnd}</span>
-            </Link>
           </div>
         </div>
       </header>
@@ -155,15 +142,16 @@ export function StoryHeaderV3({
               onClick={() => onSelectChapter(idx)}
               aria-label={`Jump to chapter ${ch.num}`}
               aria-current={isActive ? "step" : undefined}
-              className={`flex h-7 min-w-[28px] items-center justify-center rounded-full px-1.5 font-mono text-[10px] transition-all ${
+              className={`flex h-7 w-7 items-center justify-center rounded-full transition-all ${
                 isActive
-                  ? "bg-blue-600 font-semibold text-white"
+                  ? "bg-blue-600"
                   : isLightSurface
-                  ? "text-slate-600"
-                  : "text-slate-300"
+                  ? "hover:bg-slate-900/8"
+                  : "hover:bg-white/10"
               }`}
             >
-              {ch.num}
+              <span className={`h-1.5 w-1.5 rounded-full ${isActive ? "bg-white" : isLightSurface ? "bg-slate-500" : "bg-slate-300"}`} />
+              <span className="sr-only">{ch.num} {ch.shortTitle}</span>
             </button>
           );
         })}
