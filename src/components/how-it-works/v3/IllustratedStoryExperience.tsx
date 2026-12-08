@@ -13,6 +13,7 @@ import { STORY_V3_CHAPTER_COUNT, STORY_V3_SCENES } from "./storyV3Data";
 import { StoryHeaderV3 } from "./StoryHeaderV3";
 import { StoryRibbonSvg } from "./StoryRibbonSvg";
 import { EnvironmentalEffectsCanvas } from "./EnvironmentalEffectsCanvas";
+import { CivicSignalCanvas } from "./CivicSignalCanvas";
 import {
   AuthorityQueueProductPanel,
   ResolutionNotificationToast,
@@ -73,7 +74,10 @@ function SceneLayers({
   saveData: boolean;
   mobile?: boolean;
 }) {
-  const [hasArtwork, setHasArtwork] = useState(true);
+  // The commissioned illustration plates are not in this checkout. Start in
+  // the intentional code-native film state instead of attempting broken image
+  // loads or presenting a static fallback as a cinematic scene.
+  const [hasArtwork, setHasArtwork] = useState(false);
   const drift = (localProgress - 0.5) * -1;
   const layers = mobile || saveData ? ["sky", "far", "mid"] : ["sky", "far", "mid", "fore"];
 
@@ -131,7 +135,8 @@ export function IllustratedStoryExperience() {
   const saveData = useSyncExternalStore(subscribeSaveData, getSaveData, () => false);
   const isMobile = useSyncExternalStore(subscribeMobile, getIsMobile, () => false);
 
-  const disableEffects = reducedMotion || saveData || isMobile;
+  const disableEffects = reducedMotion || saveData;
+  const disableSmoothScroll = disableEffects || isMobile;
 
   const trackRef = useRef<HTMLElement>(null);
   const sectionRefs = useRef<(HTMLElement | null)[]>([]);
@@ -157,7 +162,7 @@ export function IllustratedStoryExperience() {
     let lenis: Lenis | null = null;
     let tickFn: ((time: number) => void) | null = null;
 
-    if (!disableEffects) {
+    if (!disableSmoothScroll) {
       lenis = new Lenis({
         lerp: 0.085,
         smoothWheel: true,
@@ -210,19 +215,19 @@ export function IllustratedStoryExperience() {
         lenisRef.current = null;
       }
     };
-  }, [disableEffects]);
+  }, [disableSmoothScroll]);
 
   const handleSelectChapter = useCallback(
     (idx: number) => {
       const target = sectionRefs.current[idx];
       if (!target) return;
-      if (lenisRef.current && !disableEffects) {
+      if (lenisRef.current && !disableSmoothScroll) {
         lenisRef.current.scrollTo(target, { offset: 0, duration: 1.05 });
       } else {
         target.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
       }
     },
-    [disableEffects, reducedMotion]
+    [disableSmoothScroll, reducedMotion]
   );
 
   const activeScene = STORY_V3_SCENES[activeChapterIdx] ?? STORY_V3_SCENES[0];
@@ -364,6 +369,12 @@ export function IllustratedStoryExperience() {
           />
         </div>
 
+        <CivicSignalCanvas
+          activeChapter={activeChapterIdx}
+          progress={scrollProgress}
+          disabled={disableEffects}
+        />
+
         {/* Lightweight atmospheric drizzle / dusk dust / morning motes */}
         <EnvironmentalEffectsCanvas
           activeChapter={activeChapterIdx}
@@ -398,7 +409,7 @@ export function IllustratedStoryExperience() {
                 }`}
               >
                 {/* MOBILE ILLUSTRATED BACKDROP (< 768px: static, native scroll, background + mid only) */}
-                {isMobile && (
+                {false && isMobile && (
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
