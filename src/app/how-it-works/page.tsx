@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { HowItWorksExperience } from "@/components/how-it-works/HowItWorksExperience";
+import { HowItWorksRouter } from "@/components/how-it-works/HowItWorksRouter";
 
 export const metadata: Metadata = {
-  title: "How It Works — JanVoice AI Civic Lifecycle Story",
+  title: "How It Works — JanVoice Civic Intelligence",
   description:
-    "Follow the continuous 3D civic journey on JanVoice: noticing a local issue, submitting voice or photo proof, structured AI triage, representative prioritization, and transparent public resolution.",
+    "Follow how an everyday neighborhood voice report in JanVoice moves cleanly from a street corner to civic action and verified resolution.",
 };
 
 export default function HowItWorksPage() {
-  return <HowItWorksExperience />;
+  return <HowItWorksRouter />;
 }
