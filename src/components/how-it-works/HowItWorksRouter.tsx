@@ -3,7 +3,7 @@
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { IllustratedStoryExperience } from "./v3/IllustratedStoryExperience";
-import { HowItWorksExperience } from "./HowItWorksExperience";
+import { CinematicStoryView } from "./cinema/CinematicStoryView";
 
 function StoryModeSwitchInner() {
   const searchParams = useSearchParams();
@@ -12,16 +12,16 @@ function StoryModeSwitchInner() {
   if (mode === "illustrated") {
     return <IllustratedStoryExperience />;
   }
-  return <HowItWorksExperience />;
+  return <CinematicStoryView />;
 }
 
 /**
- * The stylized 3D story is the primary JanVoice experience. The illustrated
- * exploration remains available for comparison at `?story=illustrated`.
+ * Primary route entry for `/how-it-works`:
+ * Real-time continuous 6-scene WebGL cinema story (`?story=illustrated` keeps the V3 illustrated fallback).
  */
 export function HowItWorksRouter() {
   return (
-    <Suspense fallback={<HowItWorksExperience />}>
+    <Suspense fallback={<CinematicStoryView />}>
       <StoryModeSwitchInner />
     </Suspense>
   );

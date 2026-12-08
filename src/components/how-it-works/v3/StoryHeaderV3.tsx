@@ -127,10 +127,10 @@ export function StoryHeaderV3({
       {/* Mobile compact bottom chapter bar (< 768px) */}
       <nav
         aria-label="Chapter progress"
-        className={`fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border px-2.5 py-1.5 backdrop-blur-md md:hidden ${
+        className={`fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border px-2.5 py-1.5 md:hidden ${
           isLightSurface
-            ? "border-slate-300/80 bg-white/85 text-slate-900 shadow-md"
-            : "border-white/15 bg-[#0b1222]/80 text-slate-100 shadow-lg"
+            ? "border-slate-300/80 bg-white/95 text-slate-900 shadow-md"
+            : "border-white/15 bg-[#0b1222]/92 text-slate-100 shadow-lg"
         }`}
       >
         {chapters.map((ch, idx) => {
