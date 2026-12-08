@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import { Check, Mic, MicOff, Send } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nContext";
@@ -17,6 +17,19 @@ export function VoiceReportProductWidget() {
   const { t, locale, setLocale } = useI18n();
   const [recording, setRecording] = useState(true);
   const [submitted, setSubmitted] = useState(false);
+  const [pulse, setPulse] = useState(0);
+  const transcript = t.howItWorksV3.voiceUi.recordedSampleTe;
+  const typedTranscript = submitted
+    ? transcript
+    : transcript.slice(0, Math.max(1, Math.min(transcript.length, pulse)));
+
+  useEffect(() => {
+    if (!recording || submitted) return;
+    const timer = window.setInterval(() => {
+      setPulse((value) => (value >= transcript.length ? 0 : value + 1));
+    }, 48);
+    return () => window.clearInterval(timer);
+  }, [recording, submitted, transcript.length]);
 
   return (
     <div className="w-full max-w-[410px] rounded-2xl border border-white/14 bg-[#0f172a]/92 p-4 text-slate-100 shadow-2xl backdrop-blur-md sm:p-5">
@@ -57,8 +70,8 @@ export function VoiceReportProductWidget() {
 
       {/* Live spoken Telugu utterance + translated line */}
       <div className="mt-3.5 space-y-2 rounded-xl border border-white/10 bg-[#162036]/85 p-3">
-        <p className="font-sans text-sm leading-relaxed text-slate-100">
-          “{t.howItWorksV3.voiceUi.recordedSampleTe}”
+        <p aria-live="polite" className="min-h-[3.2rem] font-sans text-sm leading-relaxed text-slate-100">
+          “{typedTranscript}<span className={recording && !submitted ? "ml-0.5 inline-block h-4 w-px animate-pulse bg-blue-300 align-middle" : ""} />”
         </p>
         {locale !== "te" && (
           <p className="border-t border-white/10 pt-2 text-xs leading-relaxed text-slate-300">
@@ -76,7 +89,7 @@ export function VoiceReportProductWidget() {
               recording ? "bg-[#60a5fa]" : "bg-slate-600"
             }`}
             style={{
-              height: recording ? `${Math.max(20, (h % 80) + 18)}%` : "22%",
+              height: recording ? `${Math.max(20, ((h + Math.sin(pulse * 0.38 + i) * 22) % 80) + 18)}%` : "22%",
               opacity: recording ? 0.85 : 0.45,
             }}
           />
@@ -206,6 +219,12 @@ export function StructuredRecordProductCard({ localProgress }: { localProgress: 
 
 export function AuthorityQueueProductPanel() {
   const { t } = useI18n();
+  const [merged, setMerged] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setMerged(true), 900);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const rows = [
     {
@@ -216,7 +235,7 @@ export function AuthorityQueueProductPanel() {
       severityLabel: t.severityLabels.high,
       severityClass: "border-orange-500/35 bg-orange-500/15 text-orange-300",
       status: t.statusLabels.under_review,
-      groupedNote: `4 ${t.howItWorksV3.deskUi.groupedReportsSuffix}`,
+      groupedNote: merged ? `4 ${t.howItWorksV3.deskUi.groupedReportsSuffix}` : t.statusLabels.reported,
       highlighted: true,
     },
     {
@@ -256,9 +275,9 @@ export function AuthorityQueueProductPanel() {
         {rows.map((row) => (
           <div
             key={row.title}
-            className={`rounded-xl border p-3 transition-colors ${
+            className={`rounded-xl border p-3 transition-all duration-700 ${
               row.highlighted
-                ? "border-blue-400/45 bg-blue-950/35"
+                ? `border-blue-400/45 bg-blue-950/35 ${merged ? "translate-y-0" : "translate-y-3"}`
                 : "border-white/8 bg-white/[0.03]"
             }`}
           >
@@ -365,6 +384,12 @@ export function StatusProgressionProductBar({ localProgress }: { localProgress: 
 
 export function ResolutionNotificationToast({ compact }: { compact?: boolean }) {
   const { t } = useI18n();
+  const [showAfter, setShowAfter] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setShowAfter((visible) => !visible), 2000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   return (
     <div
@@ -396,22 +421,22 @@ export function ResolutionNotificationToast({ compact }: { compact?: boolean }) 
         </div>
 
         {/* Subtle inline field photo confirmation thumbnail (inside notification card, NOT a standalone comparison stage) */}
-        <div className="hidden shrink-0 items-center gap-1.5 sm:flex">
-          <div className="relative h-11 w-14 overflow-hidden rounded-lg border border-slate-200">
+        <div className="relative hidden h-11 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200 sm:block">
+          <div className={`absolute inset-0 transition-opacity duration-700 ${showAfter ? "opacity-0" : "opacity-100"}`}>
             <Image
               src="/before-pothole.jpg"
               alt={t.howItWorksV3.notificationUi.beforeLabel}
               fill
-              sizes="56px"
+              sizes="80px"
               className="object-cover"
             />
           </div>
-          <div className="relative h-11 w-14 overflow-hidden rounded-lg border border-emerald-400/60">
+          <div className={`absolute inset-0 transition-opacity duration-700 ${showAfter ? "opacity-100" : "opacity-0"}`}>
             <Image
               src="/after-pothole.jpg"
               alt={t.howItWorksV3.notificationUi.afterLabel}
               fill
-              sizes="56px"
+              sizes="80px"
               className="object-cover"
             />
           </div>
