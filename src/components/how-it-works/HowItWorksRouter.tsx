@@ -9,19 +9,19 @@ function StoryModeSwitchInner() {
   const searchParams = useSearchParams();
   const mode = searchParams.get("story");
 
-  if (mode === "3d") {
-    return <HowItWorksExperience />;
+  if (mode === "illustrated") {
+    return <IllustratedStoryExperience />;
   }
-  return <IllustratedStoryExperience />;
+  return <HowItWorksExperience />;
 }
 
 /**
- * Preserves the legacy 3D How It Works experience behind `?story=3d`
- * while defaulting `/how-it-works` to Illustrated Story V3.
+ * The stylized 3D story is the primary JanVoice experience. The illustrated
+ * exploration remains available for comparison at `?story=illustrated`.
  */
 export function HowItWorksRouter() {
   return (
-    <Suspense fallback={<IllustratedStoryExperience />}>
+    <Suspense fallback={<HowItWorksExperience />}>
       <StoryModeSwitchInner />
     </Suspense>
   );
