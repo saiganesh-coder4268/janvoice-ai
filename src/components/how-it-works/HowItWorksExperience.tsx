@@ -9,6 +9,7 @@ import { ArrowRight, MapPin } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
 import { StoryNavigation } from "./StoryNavigation";
+import { StoryNarration } from "./StoryNarration";
 import {
   AuthorityDeskInline,
   buildWardBarsData,
@@ -351,6 +352,13 @@ export function HowItWorksExperience() {
           activeChapterIdx={activeChapterIdx}
           scrollProgress={scrollProgress}
           onSelectChapter={scrollToChapter}
+        />
+        <StoryNarration
+          chapterIndex={activeChapterIdx}
+          title={activeChapter.title}
+          copy={activeChapter.copy}
+          locale={locale}
+          reducedMotion={reducedMotion}
         />
 
         {/* Chapter 05: Live 3D-Projected Ward Bar Labels over City Grid */}
