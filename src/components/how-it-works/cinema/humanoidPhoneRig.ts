@@ -100,6 +100,8 @@ export interface HumanoidPhoneRig {
     options?: {
       pocketPos?: THREE.Vector3;
       holdChestPos?: THREE.Vector3;
+      rightPoleLocal?: THREE.Vector3;
+      headYawRad?: number;
       tapEnabled?: boolean;
       overrideHoldLookW?: number;
       overridePhoneVisible?: boolean;
@@ -229,13 +231,13 @@ export function attachHumanoidPhoneRig(
   const localPole = new THREE.Vector3();
   const worldPole = new THREE.Vector3();
   const pocketPos = new THREE.Vector3(-0.22, 0.88, 0.05);
-  const liftMidPos = new THREE.Vector3(-0.18, 1.08, 0.25);
-  const holdChestPos = new THREE.Vector3(-0.07, 1.24, 0.34);
+  const liftMidPos = new THREE.Vector3(-0.2, 1.08, 0.25);
+  const holdChestPos = new THREE.Vector3(-0.17, 1.24, 0.35);
   const lowerEndPos = new THREE.Vector3(-0.21, 0.87, 0.1);
 
   const leftIdlePos = new THREE.Vector3(0.22, 0.92, 0.08);
   const leftPoleLocal = new THREE.Vector3(0.36, 1.02, -0.18);
-  const rightPoleLocal = new THREE.Vector3(-0.36, 1.02, -0.2);
+  const rightPoleLocal = new THREE.Vector3(-0.34, 1.06, 0.06);
 
   const handAimTargetLocal = new THREE.Vector3(-0.24, 1.56, 0.18); // Toward Kate's gaze + Right-OTS camera bisector
   const handWorldPos = new THREE.Vector3();
@@ -300,7 +302,7 @@ export function attachHumanoidPhoneRig(
 
       if (reachW > 0.01 && rightArm && rightForeArm && rightHand) {
         worldTarget.copy(localTarget).applyMatrix4(actor.root.matrixWorld);
-        localPole.copy(rightPoleLocal);
+        localPole.copy(options.rightPoleLocal || rightPoleLocal);
         worldPole.copy(localPole).applyMatrix4(actor.root.matrixWorld);
 
         applyTwoBoneIk(rightArm, rightForeArm, rightHand, worldTarget, worldPole, reachW);
@@ -354,14 +356,15 @@ export function attachHumanoidPhoneRig(
         applyTwoBoneIk(leftArm, leftForeArm, leftHand, worldTarget, worldPole, tapW * 0.8);
       }
 
-      // Subtle downward head & neck gaze onto phone display while reading
+      // Subtle downward + slight inward head & neck gaze onto phone display while reading
       if (holdLookW > 0.01) {
         if (neckBone) {
           eulerDelta.setFromAxisAngle(headAxis, 0.14 * holdLookW);
           neckBone.quaternion.multiply(eulerDelta);
         }
         if (headBone) {
-          eulerDelta.setFromAxisAngle(headAxis, 0.22 * holdLookW);
+          const headY = options.headYawRad ?? -0.22;
+          eulerDelta.setFromEuler(new THREE.Euler(0.22 * holdLookW, headY * holdLookW, 0));
           headBone.quaternion.multiply(eulerDelta);
         }
       }
