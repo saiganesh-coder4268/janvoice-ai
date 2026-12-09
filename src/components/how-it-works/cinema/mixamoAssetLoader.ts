@@ -49,7 +49,7 @@ let sharedGltfLoader: GLTFLoader | null = null;
 let sharedHdrLoader: HDRLoader | null = null;
 let sharedTexLoader: THREE.TextureLoader | null = null;
 
-function getGltfLoader(): GLTFLoader {
+export function getGltfLoader(): GLTFLoader {
   if (!sharedDraco) {
     sharedDraco = new DRACOLoader();
     sharedDraco.setDecoderPath("/story/draco/");

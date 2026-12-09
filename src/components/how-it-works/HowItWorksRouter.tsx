@@ -17,7 +17,7 @@ function StoryModeSwitchInner() {
 
 /**
  * Primary route entry for `/how-it-works`:
- * Real-time continuous 6-scene WebGL cinema story (`?story=illustrated` keeps the V3 illustrated fallback).
+ * Zero-hitch continuous 6-scene WebGL cinema story (`?story=illustrated` keeps V3 fallback).
  */
 export function HowItWorksRouter() {
   return (
