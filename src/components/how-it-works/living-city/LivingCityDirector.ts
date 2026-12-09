@@ -4,7 +4,7 @@ import * as THREE from "three";
 import type { TranslationDictionary } from "@/lib/i18n/types";
 import { loadHdriEnvironment, loadMixamoActor, loadNormalizedEnvAsset, MixamoActorRig } from "../cinema/mixamoAssetLoader";
 import { createStoryCanvasScreens, StoryCanvasScreensRig } from "../cinema/storyCanvasScreens";
-import { attachHumanoidPhoneRig, HumanoidPhoneRig } from "../cinema/humanoidPhoneRig";
+import { attachLivingCityPhoneRig, LivingCityPhoneRig } from "./livingCityPhoneRig";
 import { createOfficeEnvironment, OfficeEnvironmentRig } from "../cinema/officeEnvironmentBuilder";
 import { registerKtx2Support, tuneHumanRealismMaterials } from "./livingCityAssets";
 import { buildLivingCityDistrict, LivingCityDistrictRig } from "./livingCityDistrictBuilder";
@@ -106,7 +106,8 @@ export class LivingCityDirector {
   private officeRig: OfficeEnvironmentRig;
   private citizen: MixamoActorRig | null = null;
   private pedestrian: MixamoActorRig | null = null;
-  private phoneRig: HumanoidPhoneRig | null = null;
+  private phoneRig: LivingCityPhoneRig | null = null;
+  private lastShadowUpdateP = -1;
 
   private duskEnv: { envTexture: THREE.Texture; rawEquirect: THREE.DataTexture; dispose: () => void } | null = null;
   private dawnEnv: { envTexture: THREE.Texture; rawEquirect: THREE.DataTexture; dispose: () => void } | null = null;
@@ -139,8 +140,6 @@ export class LivingCityDirector {
 
   private tmpPos = new THREE.Vector3();
   private tmpLook = new THREE.Vector3();
-  private tmpHoldPos = new THREE.Vector3(-0.18, 1.24, 0.36);
-  private tmpRightPole = new THREE.Vector3(-0.34, 1.06, 0.08);
 
   private shots: ShotKeyframe[] = [
     // Scene 01 — Aerial Coastal District Descent & Citizen Notices (`0.00 -> 0.16`)
@@ -148,10 +147,10 @@ export class LivingCityDirector {
     { t: 0.08, label: "1B Track Sidewalk Walk", fov: 37, pos: new THREE.Vector3(-1.5, 1.72, 6.8), look: new THREE.Vector3(-4.1, 1.15, 2.2) },
     { t: 0.14, label: "1C Notice Broken Road", fov: 35, pos: new THREE.Vector3(-1.45, 1.56, 4.6), look: new THREE.Vector3(-3.4, 0.72, 1.15) },
 
-    // Scene 02 — Physical Smartphone Grip & Voice UI (`0.16 -> 0.36`)
-    { t: 0.2, label: "2A Reach & Grip", fov: 33, pos: new THREE.Vector3(-2.85, 1.52, 2.75), look: new THREE.Vector3(-4.05, 1.16, 1.72) },
-    { t: 0.28, label: "2B Held Voice UI OTS", fov: 28, pos: new THREE.Vector3(-3.22, 1.62, 2.52), look: new THREE.Vector3(-4.02, 1.4, 1.66) },
-    { t: 0.35, label: "2C Lower & Transmit", fov: 36, pos: new THREE.Vector3(-2.75, 1.78, 3.2), look: new THREE.Vector3(-3.55, 1.38, -2.5) },
+    // Scene 02 — Front-3/4 Over-Sidewalk Phone Screen & Expressive Face/Hands (`0.16 -> 0.36`, dotCam 0.97)
+    { t: 0.2, label: "2A Reach & Natural Cradle", fov: 35, pos: new THREE.Vector3(-4.65, 1.62, 1.05), look: new THREE.Vector3(-4.2, 1.32, 1.68) },
+    { t: 0.28, label: "2B Held Voice UI OTS", fov: 27, pos: new THREE.Vector3(-4.82, 1.58, 1.18), look: new THREE.Vector3(-4.1, 1.33, 1.72) },
+    { t: 0.35, label: "2C Lower & Transmit", fov: 36, pos: new THREE.Vector3(-3.35, 1.78, 3.05), look: new THREE.Vector3(-3.55, 1.38, -2.5) },
 
     // Scene 03 — Structured Intelligence & Cross-Street Corner (`0.36 -> 0.50`)
     { t: 0.42, label: "3A AI Extraction Kiosk", fov: 33, pos: new THREE.Vector3(2.25, 1.92, -9.2), look: new THREE.Vector3(4.65, 1.72, -13.2) },
@@ -159,17 +158,17 @@ export class LivingCityDirector {
 
     // Scene 04 — Civic Oversight Office (`0.50 -> 0.68`)
     { t: 0.54, label: "4A Oversight Office", fov: 40, pos: new THREE.Vector3(24.55, 5.62, -31.15), look: new THREE.Vector3(21.85, 5.02, -34.45) },
-    { t: 0.62, label: "4B Monitor Priority Queue", fov: 31, pos: new THREE.Vector3(23.88, 5.34, -32.38), look: new THREE.Vector3(22.02, 5.12, -34.02) },
+    { t: 0.62, label: "4B Monitor Priority Queue", fov: 32, pos: new THREE.Vector3(24.08, 5.38, -32.16), look: new THREE.Vector3(22.02, 5.1, -34.02) },
     { t: 0.67, label: "4C Window Exit", fov: 37, pos: new THREE.Vector3(16.5, 5.5, -28.0), look: new THREE.Vector3(3.2, 3.1, -18.0) },
 
-    // Scene 05 — Pre-Dawn Accountability & Verified Repair (`0.68 -> 0.83`)
+    // Scene 05 — Pre-Dawn Accountability & Field Verification (`0.68 -> 0.83`)
     { t: 0.73, label: "5A Pre-Dawn Transition", fov: 39, pos: new THREE.Vector3(6.5, 4.6, -15.5), look: new THREE.Vector3(-2.6, 1.25, -1.5) },
-    { t: 0.8, label: "5B Accountability & Repair", fov: 35, pos: new THREE.Vector3(-0.75, 1.85, 2.9), look: new THREE.Vector3(-3.6, 1.18, -2.0) },
+    { t: 0.8, label: "5B Accountability & Field Audit", fov: 35, pos: new THREE.Vector3(1.05, 1.78, 4.15), look: new THREE.Vector3(-3.25, 1.05, -0.35) },
 
     // Scene 06 — Resolved Notification & Golden Morning Coast (`0.83 -> 1.00`)
-    { t: 0.88, label: "6A Resolved Held Phone", fov: 29, pos: new THREE.Vector3(-3.3, 1.66, 2.55), look: new THREE.Vector3(-4.04, 1.4, 1.66) },
+    { t: 0.88, label: "6A Resolved Held Phone OTS", fov: 27, pos: new THREE.Vector3(-4.82, 1.58, 1.18), look: new THREE.Vector3(-4.1, 1.33, 1.72) },
     { t: 0.94, label: "6B Morning Walk Release", fov: 37, pos: new THREE.Vector3(-2.1, 2.05, 5.8), look: new THREE.Vector3(-1.8, 1.5, -12.0) },
-    { t: 1.0, label: "6C Golden Coastal 1d28a1d Finale", fov: 44, pos: new THREE.Vector3(-1.2, 4.2, 8.5), look: new THREE.Vector3(-0.2, 2.2, -55.0) },
+    { t: 1.0, label: "6C Golden Coastal 1d28a1d Finale", fov: 44, pos: new THREE.Vector3(-1.05, 4.35, 8.8), look: new THREE.Vector3(-0.2, 2.2, -55.0) },
   ];
 
   private onReady?: () => void;
@@ -222,6 +221,8 @@ export class LivingCityDirector {
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.setPixelRatio(this.getActiveDpr());
     this.renderer.setSize(width, height);
     this.renderer.domElement.style.display = "block";
@@ -321,8 +322,11 @@ export class LivingCityDirector {
       kateRig.loadClip("stop", "/story/assets/clips/female_stop.json", { stripRootMotion: true }),
       kateRig.loadClip("idle", "/story/assets/clips/idle.json"),
       kateRig.loadClip("looking_down", "/story/assets/clips/looking_down.json"),
+      kateRig.loadClip("texting", "/story/assets/clips/texting_standing.json", { stripRootMotion: true }),
       kateRig.loadClip("happy_idle", "/story/assets/clips/happy_idle.json"),
       remyRig.loadClip("walk", "/story/assets/clips/walking.json", { stripRootMotion: true }),
+      remyRig.loadClip("idle", "/story/assets/clips/idle.json"),
+      remyRig.loadClip("looking_down", "/story/assets/clips/looking_down.json"),
     ]);
     if (this.disposed) return;
     this.onProgressLoad?.(88);
@@ -340,15 +344,17 @@ export class LivingCityDirector {
     this.scene.add(remyRig.root);
     this.pedestrian = remyRig;
 
-    this.phoneRig = attachHumanoidPhoneRig(kateRig, this.screens.phoneTexture);
+    this.phoneRig = attachLivingCityPhoneRig(kateRig, this.screens.phoneTexture);
 
-    // Pre-compile ALL shaders across Dusk Aerial (`0.0`), Interior Office (`0.54`), and Dawn Coast (`0.995`) upfront (`0 post-ready hitches`)
+    // Pre-compile ALL shaders across Dusk, Held Phone, Interior Office, Field Repair, and Dawn Coast (`0 post-ready hitches`)
     this.phoneRig.phoneGroup.visible = true;
     this.district.setShaderWarmup(true);
     this.officeRig.root.visible = true;
     for (const [warmEnv, warmP] of [
       [this.duskEnv.envTexture, 0.0],
+      [this.duskEnv.envTexture, 0.28],
       [this.dawnEnv.envTexture, 0.54],
+      [this.dawnEnv.envTexture, 0.8],
       [this.dawnEnv.envTexture, 0.995],
     ] as const) {
       this.scene.environment = warmEnv;
@@ -371,9 +377,10 @@ export class LivingCityDirector {
 
   private getActiveDpr() {
     const raw = window.devicePixelRatio || 1;
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
     if (this.qualityTier === "low") return Math.min(raw, 1.0);
-    if (this.qualityTier === "medium") return Math.min(raw, 1.25);
-    return Math.min(raw, 1.75);
+    if (this.qualityTier === "medium") return Math.min(raw, isMobile ? 1.0 : 1.25);
+    return Math.min(raw, isMobile ? 1.25 : 1.5);
   }
 
   private handleContextLost = (ev: Event) => {
@@ -421,6 +428,13 @@ export class LivingCityDirector {
       }
 
       const shotLabel = this.applySceneFrame(this.smoothProgress, this.simElapsed);
+      if (
+        this.renderer.shadowMap.enabled &&
+        (this.frameCounter % 3 === 0 || Math.abs(this.smoothProgress - this.lastShadowUpdateP) > 0.002)
+      ) {
+        this.renderer.shadowMap.needsUpdate = true;
+        this.lastShadowUpdateP = this.smoothProgress;
+      }
       this.renderer.render(this.scene, this.camera);
 
       let nextCh = 0;
@@ -466,10 +480,10 @@ export class LivingCityDirector {
   }
 
   private checkQualityGovernor() {
-    if (this.emaMs > 28 && this.qualityTier === "high") {
+    if (this.emaMs > 22 && this.qualityTier === "high") {
       this.qualityTier = "medium";
       this.renderer.setPixelRatio(this.getActiveDpr());
-    } else if (this.emaMs > 36 && this.qualityTier === "medium") {
+    } else if (this.emaMs > 30 && this.qualityTier === "medium") {
       this.qualityTier = "low";
       this.renderer.shadowMap.enabled = false;
       this.renderer.setPixelRatio(this.getActiveDpr());
@@ -524,38 +538,48 @@ export class LivingCityDirector {
       }
     }
 
-    // Hero Citizen (`Kate`): sidewalk walk -> stop -> notice puddle -> physical 5-finger IK phone grip
+    // Hero Citizen (`Kate`): sidewalk walk -> stop -> notice puddle -> real Mixamo texting mocap grip
     if (this.citizen) {
       const walkU = Math.min(1, clampedP / 0.1);
       const stopU = smoothstep(0.1, 0.14, clampedP);
-      const posZ = 5.6 - walkU * 3.35 - stopU * 0.45;
+      const morningWalkU = smoothstep(0.92, 0.99, clampedP);
+      const posZ = 5.6 - walkU * 3.35 - stopU * 0.45 - morningWalkU * 2.1;
 
       this.citizen.root.position.set(-4.35, 0.16, posZ);
       this.district.citizenContactShadow.position.set(-4.35, 0.166, posZ);
 
-      const s1Yaw = THREE.MathUtils.lerp(Math.PI, Math.PI - 0.68, smoothstep(0.11, 0.15, clampedP));
-      const morningYaw = THREE.MathUtils.lerp(s1Yaw, Math.PI - 0.22, smoothstep(0.91, 0.98, clampedP));
+      const s1Yaw = THREE.MathUtils.lerp(Math.PI, Math.PI - 0.56, smoothstep(0.11, 0.16, clampedP));
+      const morningYaw = THREE.MathUtils.lerp(s1Yaw, Math.PI, smoothstep(0.91, 0.96, clampedP));
       this.citizen.root.rotation.y = clampedP < 0.91 ? s1Yaw : morningYaw;
 
-      const wWalk = clampedP < 0.1 ? 1 : 1 - smoothstep(0.085, 0.115, clampedP);
+      const phoneHoldCh2 = smoothstep(0.17, 0.23, clampedP) * (1 - smoothstep(0.32, 0.365, clampedP));
+      const phoneHoldCh6 = smoothstep(0.83, 0.865, clampedP) * (1 - smoothstep(0.91, 0.945, clampedP));
+      const phoneHoldW = Math.max(phoneHoldCh2, phoneHoldCh6);
+
+      const wMorningWalk = smoothstep(0.92, 0.94, clampedP) * (1 - smoothstep(0.975, 0.992, clampedP));
+      const wWalk = Math.max(clampedP < 0.1 ? 1 : 1 - smoothstep(0.085, 0.115, clampedP), wMorningWalk);
       const wStop = smoothstep(0.085, 0.105, clampedP) * (1 - smoothstep(0.135, 0.16, clampedP));
       const wLook = smoothstep(0.125, 0.15, clampedP) * (1 - smoothstep(0.17, 0.21, clampedP));
-      const wHappy = smoothstep(0.92, 0.97, clampedP);
-      const wIdle = Math.max(0.06, 1 - Math.min(1, wWalk + wStop + wLook + wHappy));
-      const sumW = Math.max(0.001, wWalk + wStop + wLook + wHappy + wIdle);
+      const wTexting = phoneHoldW;
+      const wHappy = smoothstep(0.975, 0.995, clampedP);
+      const wIdle = Math.max(0.04, 1 - Math.min(1, wWalk + wStop + wLook + wTexting + wHappy));
+      const sumW = Math.max(0.001, wWalk + wStop + wLook + wTexting + wHappy + wIdle);
 
+      const textProgress = clampedP < 0.5 ? clamp01((clampedP - 0.17) / 0.18) : clamp01((clampedP - 0.83) / 0.1);
       this.citizen.blendWeights(
         {
           walk: wWalk / sumW,
           stop: wStop / sumW,
           looking_down: wLook / sumW,
+          texting: wTexting / sumW,
           happy_idle: wHappy / sumW,
           idle: wIdle / sumW,
         },
         {
-          walk: ((walkU * 3.35) / 1.425) * 1.17,
+          walk: ((walkU * 3.35 + morningWalkU * 2.1) / 1.425) * 1.17,
           stop: stopU * 1.15,
           looking_down: 0.45 + smoothstep(0.12, 0.16, clampedP) * 1.8,
+          texting: 0.4 + textProgress * 3.6 + (elapsed * 0.28) % 1.4,
           happy_idle: (elapsed * 0.8) % 2.9,
           idle: elapsed * 0.65,
         }
@@ -563,40 +587,41 @@ export class LivingCityDirector {
 
       if (this.phoneRig) {
         if (clampedP <= 0.37) {
-          const ch2T = clamp01((clampedP - 0.16) / 0.2) * 0.6 + 0.4;
-          const wave = smoothstep(0.22, 0.28, clampedP) * (1 - smoothstep(0.32, 0.36, clampedP));
+          const wave = smoothstep(0.21, 0.27, clampedP) * (1 - smoothstep(0.32, 0.36, clampedP));
           this.screens.updatePhoneMode("voice", elapsed, wave);
-          this.phoneRig.updatePhoneSequence(clampedP < 0.16 ? 0 : ch2T, wave, elapsed, {
-            holdChestPos: this.tmpHoldPos,
-            rightPoleLocal: this.tmpRightPole,
-            headYawRad: 0.34,
-          });
+          this.phoneRig.update(phoneHoldCh2, wave);
         } else if (clampedP >= 0.82) {
-          const ch6T = clamp01((clampedP - 0.82) / 0.105) * 0.6 + 0.4;
-          const toastW = smoothstep(0.84, 0.875, clampedP) * (1 - smoothstep(0.92, 0.96, clampedP));
+          const toastW = smoothstep(0.84, 0.875, clampedP) * (1 - smoothstep(0.915, 0.955, clampedP));
           this.screens.updatePhoneMode("resolved", elapsed, toastW);
-          this.phoneRig.updatePhoneSequence(ch6T, toastW, elapsed, {
-            tapEnabled: false,
-            holdChestPos: this.tmpHoldPos,
-            rightPoleLocal: this.tmpRightPole,
-            headYawRad: 0.34,
-          });
+          this.phoneRig.update(phoneHoldCh6, toastW);
         } else {
-          this.phoneRig.updatePhoneSequence(0, 0, elapsed, { overridePhoneVisible: false, overrideHoldLookW: 0 });
+          this.phoneRig.update(0, 0);
         }
       }
     }
 
+    // Pedestrian (`Remy`): calm opposite-sidewalk stroll -> Scene 05 field verification beside cleared drain
     if (this.pedestrian) {
-      const strideDur = 1.4;
-      const cycleDist = 1.501;
-      const travel = (elapsed + clampedP * 28.0) * (cycleDist / strideDur);
-      this.pedestrian.root.position.set(4.55, 0.16, -2.0 - (travel % 28));
-      this.pedestrian.root.rotation.y = Math.PI;
-      this.pedestrian.blendWeights(
-        { walk: 1 },
-        { walk: ((travel / cycleDist) * strideDur) % strideDur }
-      );
+      const inFieldAudit = clampedP >= 0.62 && clampedP <= 0.86;
+      if (inFieldAudit) {
+        this.pedestrian.root.position.set(-3.45, 0.16, 1.15);
+        this.pedestrian.root.rotation.y = 2.05;
+        const lookPhase = 0.5 + 0.5 * Math.sin(elapsed * 0.85);
+        this.pedestrian.blendWeights(
+          { walk: 0, idle: 0.45 + 0.25 * (1 - lookPhase), looking_down: 0.3 + 0.35 * lookPhase },
+          { walk: 0, idle: elapsed * 0.65, looking_down: 1.1 + 0.45 * Math.sin(elapsed * 0.7) }
+        );
+      } else {
+        const strideDur = 1.4;
+        const cycleDist = 1.501;
+        const travel = (elapsed + clampedP * 28.0) * (cycleDist / strideDur);
+        this.pedestrian.root.position.set(4.55, 0.16, -2.0 - (travel % 28));
+        this.pedestrian.root.rotation.y = Math.PI;
+        this.pedestrian.blendWeights(
+          { walk: 1, idle: 0, looking_down: 0 },
+          { walk: ((travel / cycleDist) * strideDur) % strideDur, idle: 0, looking_down: 0 }
+        );
+      }
     }
 
     const { fov, label } = sampleCamera(this.shots, clampedP, this.tmpPos, this.tmpLook);

@@ -462,53 +462,54 @@ export function buildLivingCityDistrict(
   signalTube.visible = false;
   root.add(signalTube);
 
-  // Grounded Architectural Steel Kiosks (`Ch3 Structured AI Extraction` + `Ch5 Resolution Accountability`)
-  const steelMat = track(new THREE.MeshStandardMaterial({ color: "#1d2430", roughness: 0.38, metalness: 0.72 }));
+  // Sleek Architectural Civic Extraction Totem (`Scene 03`: slender chamfered glass-and-steel hub beside corner plaza)
+  const steelMat = track(new THREE.MeshStandardMaterial({ color: "#1d2430", roughness: 0.35, metalness: 0.78 }));
 
   const ch3Kiosk = new THREE.Group();
-  ch3Kiosk.position.set(4.65, 0.16, -13.2);
+  ch3Kiosk.position.set(4.75, 0.16, -13.2);
   ch3Kiosk.rotation.y = -0.58;
-  const k3Plinth = new THREE.Mesh(track(new THREE.BoxGeometry(2.3, 0.12, 0.42)), steelMat);
-  k3Plinth.position.y = 0.06;
-  const k3PostL = new THREE.Mesh(track(new THREE.BoxGeometry(0.09, 2.25, 0.11)), steelMat);
-  k3PostL.position.set(-1.05, 1.15, 0);
-  const k3PostR = new THREE.Mesh(track(new THREE.BoxGeometry(0.09, 2.25, 0.11)), steelMat);
-  k3PostR.position.set(1.05, 1.15, 0);
-  const k3Bezel = new THREE.Mesh(track(new THREE.BoxGeometry(2.26, 1.42, 0.08)), steelMat);
-  k3Bezel.position.set(0, 1.62, 0);
+  const k3Plinth = new THREE.Mesh(track(new THREE.BoxGeometry(0.95, 0.08, 0.38)), steelMat);
+  k3Plinth.position.y = 0.04;
+  const k3Stem = new THREE.Mesh(track(new THREE.BoxGeometry(0.24, 1.38, 0.1)), steelMat);
+  k3Stem.position.set(0, 0.72, -0.02);
+  const k3Bezel = new THREE.Mesh(track(new THREE.BoxGeometry(1.62, 1.04, 0.055)), steelMat);
+  k3Bezel.position.set(0, 1.56, 0);
   const k3Screen = new THREE.Mesh(
-    track(new THREE.PlaneGeometry(2.1, 1.28)),
+    track(new THREE.PlaneGeometry(1.52, 0.94)),
     track(new THREE.MeshBasicMaterial({ map: screens?.understandingTexture || null }))
   );
-  k3Screen.position.set(0, 1.62, 0.045);
-  const k3Shadow = new THREE.Mesh(track(new THREE.PlaneGeometry(2.6, 0.85)), contactMat);
+  k3Screen.position.set(0, 1.56, 0.032);
+  const k3Shadow = new THREE.Mesh(track(new THREE.PlaneGeometry(1.5, 0.65)), contactMat);
   k3Shadow.rotation.x = -Math.PI / 2;
   k3Shadow.position.y = 0.005;
-  ch3Kiosk.add(k3Plinth, k3PostL, k3PostR, k3Bezel, k3Screen, k3Shadow);
+  ch3Kiosk.add(k3Plinth, k3Stem, k3Bezel, k3Screen, k3Shadow);
   root.add(ch3Kiosk);
 
+  // Compact Scene 05 Curbside Accountability Marker + Dawn Safety Barricades (`fades on cleanly in Scene 05`)
   const ch5Board = new THREE.Group();
-  ch5Board.position.set(-4.1, 0.16, -3.8);
-  ch5Board.rotation.y = 0.28;
-  const b5Plinth = new THREE.Mesh(track(new THREE.BoxGeometry(1.95, 0.1, 0.36)), steelMat);
-  b5Plinth.position.y = 0.05;
-  const b5PostL = new THREE.Mesh(track(new THREE.BoxGeometry(0.08, 1.85, 0.09)), steelMat);
-  b5PostL.position.set(-0.9, 0.95, 0);
-  const b5PostR = new THREE.Mesh(track(new THREE.BoxGeometry(0.08, 1.85, 0.09)), steelMat);
-  b5PostR.position.set(0.9, 0.95, 0);
-  const b5Bezel = new THREE.Mesh(track(new THREE.BoxGeometry(1.92, 1.1, 0.07)), steelMat);
-  b5Bezel.position.set(0, 1.36, 0);
+  ch5Board.position.set(-4.35, 0.16, -2.9);
+  ch5Board.rotation.y = 0.32;
+  const b5Plinth = new THREE.Mesh(track(new THREE.BoxGeometry(0.85, 0.07, 0.34)), steelMat);
+  b5Plinth.position.y = 0.035;
+  const b5Stem = new THREE.Mesh(track(new THREE.BoxGeometry(0.2, 1.08, 0.08)), steelMat);
+  b5Stem.position.set(0, 0.56, -0.015);
+  const b5Bezel = new THREE.Mesh(track(new THREE.BoxGeometry(1.48, 0.86, 0.05)), steelMat);
+  b5Bezel.position.set(0, 1.32, 0);
   const b5Screen = new THREE.Mesh(
-    track(new THREE.PlaneGeometry(1.78, 1.0)),
+    track(new THREE.PlaneGeometry(1.38, 0.78)),
     track(new THREE.MeshBasicMaterial({ map: screens?.resolutionTexture || null }))
   );
-  b5Screen.position.set(0, 1.36, 0.04);
-  const b5Shadow = new THREE.Mesh(track(new THREE.PlaneGeometry(2.2, 0.75)), contactMat);
+  b5Screen.position.set(0, 1.32, 0.03);
+  const b5Shadow = new THREE.Mesh(track(new THREE.PlaneGeometry(1.4, 0.58)), contactMat);
   b5Shadow.rotation.x = -Math.PI / 2;
   b5Shadow.position.y = 0.005;
-  ch5Board.add(b5Plinth, b5PostL, b5PostR, b5Bezel, b5Screen, b5Shadow);
+  ch5Board.add(b5Plinth, b5Stem, b5Bezel, b5Screen, b5Shadow);
   ch5Board.visible = false;
   root.add(ch5Board);
+
+  const ch5BarriersGroup = new THREE.Group();
+  ch5BarriersGroup.visible = false;
+  root.add(ch5BarriersGroup);
 
   // 3. ARCHITECTURAL BACKING MASSES + RECESSED WARM INTERIOR WINDOWS + BRICK/TERRACOTTA ROOFS
   const brickCoreMat = track(
@@ -545,27 +546,30 @@ export function buildLivingCityDistrict(
     })
   );
 
-  // Solid masonry volumes set 0.55m cleanly behind facade planes (`NE narrow so 2F Office Wing sits flush & open!`)
-  const buildingCores: Array<[number, number, number, number, number]> = [
-    [-16.8, 0.16, 0.2, 18.8, 33.4],    // SW district block (`inner X = -7.4, N edge z = -16.5`)
-    [16.8, 0.16, 0.2, 18.8, 33.4],     // SE district block (`inner X = +7.4, N edge z = -16.5`)
-    [-16.8, 0.16, -40.2, 18.8, 21.6],  // NW block (`S edge z = -29.4, N edge z = -51.0`)
-    [12.8, 0.16, -40.2, 10.8, 21.6],   // NE block (`x = 7.4..18.2, leaves x = 18.8..27.6 open for Oversight Wing!`)
+  // Solid masonry volumes set 0.55m cleanly behind facade planes (`NE opens at z=-29..-39 so 2F Office sees live intersection!`)
+  const buildingCores: Array<[number, number, number, number, number, number]> = [
+    [-16.8, 0.16, 0.2, 18.8, 33.4, 15.8],   // SW district block
+    [16.8, 0.16, 0.2, 18.8, 33.4, 15.8],    // SE district block
+    [-16.8, 0.16, -40.2, 18.8, 21.6, 15.8], // NW block
+    [12.8, 0.16, -45.5, 10.8, 11.0, 15.8],  // NE rear tall apartment block (`z = -40..-51`)
+    [12.8, 0.16, -34.5, 10.8, 10.2, 3.8],   // NE low 1F commercial plinth (`leaves 2F Office panoramic west view open!`)
   ];
-  buildingCores.forEach(([bx, by, bz, bw, bd]) => {
-    const bh = 15.8;
+  buildingCores.forEach(([bx, by, bz, bw, bd, bh]) => {
     const body = new THREE.Mesh(track(new THREE.BoxGeometry(bw, bh, bd)), brickCoreMat);
     body.position.set(bx, by + bh * 0.5, bz);
-    body.castShadow = true;
+    body.castShadow = bh > 6;
     body.receiveShadow = true;
 
     const roofCap = new THREE.Mesh(track(new THREE.BoxGeometry(bw + 0.4, 0.35, bd + 0.4)), concreteRoofMat);
     roofCap.position.set(bx, by + bh + 0.18, bz);
     roofCap.receiveShadow = true;
+    root.add(body, roofCap);
 
-    const penthouse = new THREE.Mesh(track(new THREE.BoxGeometry(bw * 0.32, 2.3, bd * 0.24)), brickCoreMat);
-    penthouse.position.set(bx, by + bh + 1.15, bz);
-    root.add(body, roofCap, penthouse);
+    if (bh > 8) {
+      const penthouse = new THREE.Mesh(track(new THREE.BoxGeometry(bw * 0.32, 2.3, bd * 0.24)), brickCoreMat);
+      penthouse.position.set(bx, by + bh + 1.15, bz);
+      root.add(penthouse);
+    }
   });
 
   // Recessed interior room planes (`strictly bounded inside brick cores behind 3D window sashes`)
@@ -637,14 +641,11 @@ export function buildLivingCityDistrict(
   hillB.position.set(68, 8.2, -225);
   root.add(hillA, hillB);
 
-  // Overhead Practical Streetlights & Dusk-Dawn Lights
-  const heroLampLight = new THREE.SpotLight("#ffbe76", 28, 22, Math.PI * 0.44, 0.65, 1.3);
+  // Overhead Practical Streetlights & Dusk-Dawn Lights (`single shadow map architecture -> 60 FPS`)
+  const heroLampLight = new THREE.SpotLight("#ffbe76", 26, 22, Math.PI * 0.44, 0.65, 1.3);
   heroLampLight.position.set(-3.1, 4.9, 2.5);
   heroLampLight.target.position.set(-2.25, 0.0, 0.88);
-  heroLampLight.castShadow = true;
-  heroLampLight.shadow.mapSize.set(1024, 1024);
-  heroLampLight.shadow.bias = -0.0008;
-  heroLampLight.shadow.normalBias = 0.025;
+  heroLampLight.castShadow = false;
   root.add(heroLampLight, heroLampLight.target);
 
   const cornerLampLight = new THREE.PointLight("#ffc784", 16, 24, 1.45);
@@ -757,6 +758,8 @@ export function buildLivingCityDistrict(
         -31.0, -34.0, -37.0, -40.0, -43.0, -46.0, -49.0,
       ];
       zSlots.forEach((bz, idx) => {
+        // Keep NE z = -31..-37 open above ground terrace so 2F Oversight Office looks straight over intersection!
+        if (side > 0 && bz <= -30.5 && bz >= -38.5) return;
         const pattern = (idx + (side > 0 ? 1 : 0)) % 2;
         const spec: PlacementSpec = { x: fx, y: 1.0, z: bz, rotY };
         if (pattern === 0) commList.push(spec);
@@ -776,9 +779,11 @@ export function buildLivingCityDistrict(
     // Flush 90-degree corner wings framing the E-W intersection (`NE stops at 16.5 clear of Office Annex`)
     for (const cx of [-20.5, -17.5, -14.5, -11.5, -8.5, 8.5, 11.5, 14.5, 17.5]) {
       aptList.push({ x: cx, y: 1.0, z: -17.1, rotY: Math.PI });
-      commList.push({ x: cx, y: 1.0, z: -28.9, rotY: 0 });
       corniceList.push({ x: cx, y: 16.0, z: -17.1, rotY: Math.PI });
-      corniceList.push({ x: cx, y: 16.0, z: -28.9, rotY: 0 });
+      if (cx < 0) {
+        commList.push({ x: cx, y: 1.0, z: -28.9, rotY: 0 });
+        corniceList.push({ x: cx, y: 16.0, z: -28.9, rotY: 0 });
+      }
     }
 
     const poleList: PlacementSpec[] = [
@@ -865,17 +870,17 @@ export function buildLivingCityDistrict(
     const [
       commB, aptB, corniceB, airconB, secLightB,
       poleB, lamp1B, lamp2B, benchB, jacB, smallTreeB, shrubB, manholeB, planterB, pboxB, pachiraB,
-      boulderB, hydrant, trashCan, trashBag, coffeeCart, tukAsset, sedanAsset, parkedCar,
+      boulderB, barrierB, hydrant, trashCan, trashBag, coffeeCart, tukAsset, sedanAsset, parkedCar,
     ] = await Promise.all([
       createInstancedCityBatch("/story/assets/city/bld_commercial_01.glb", 15.0, commList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/bld_apartment_01.glb", 15.0, aptList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/bld_cornice_cap.glb", 1.35, corniceList, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/city/exterior_aircon_unit.glb", 0.72, airconList, maxAnisotropy, track, { castShadow: true }),
+      createInstancedCityBatch("/story/assets/city/exterior_aircon_unit.glb", 0.72, airconList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/security_light.glb", 0.45, secLightList, maxAnisotropy, track, { emissiveBoost: "#ffd296", emissiveIntensity: 1.2 }),
-      createInstancedCityBatch("/story/assets/city/modular_electricity_poles.glb", 6.2, poleList, maxAnisotropy, track, { castShadow: true }),
+      createInstancedCityBatch("/story/assets/city/modular_electricity_poles.glb", 6.2, poleList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/env/street_lamp_01.glb", 4.9, lamp1List, maxAnisotropy, track, { castShadow: true }),
       createInstancedCityBatch("/story/assets/city/street_lamp_02.glb", 3.6, lamp2List, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/city/modular_street_seating.glb", 0.85, benchList, maxAnisotropy, track, { castShadow: true }),
+      createInstancedCityBatch("/story/assets/city/modular_street_seating.glb", 0.85, benchList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/jacaranda_tree.glb", 7.8, jacarandaList, maxAnisotropy, track, { castShadow: true }),
       createInstancedCityBatch("/story/assets/env/tree_small_02.glb", 5.2, treeSmallList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/env/shrub_01.glb", 0.72, shrubList, maxAnisotropy, track),
@@ -884,6 +889,10 @@ export function buildLivingCityDistrict(
       createInstancedCityBatch("/story/assets/city/power_box_01.glb", 0.78, powerBoxList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/pachira_aquatica_01.glb", 0.72, planterList.map((p) => ({ ...p, y: 0.44 })), maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/boulder_01.glb", 1.8, boulderList, maxAnisotropy, track),
+      createInstancedCityBatch("/story/assets/env/concrete_barrier.glb", 0.76, [
+        { x: -1.65, y: 0, z: -0.35, rotY: 0.15 },
+        { x: -1.65, y: 0, z: 2.05, rotY: -0.15 },
+      ], maxAnisotropy, track),
       loadNormalizedEnvAsset("/story/assets/env/fire_hydrant.glb", { targetHeightMeters: 0.72, includePattern: /_aged$/i, maxAnisotropy }),
       loadNormalizedEnvAsset("/story/assets/env/metal_trash_can.glb", { targetHeightMeters: 0.84, includePattern: /^metal_trash_can(_handle|$)/i, excludePattern: /rust|lid/i, maxAnisotropy }),
       loadNormalizedEnvAsset("/story/assets/city/trashbag.glb", { targetHeightMeters: 0.56, maxAnisotropy }),
@@ -900,6 +909,7 @@ export function buildLivingCityDistrict(
       jacB.group, smallTreeB.group, shrubB.group, manholeB.group,
       planterB.group, pboxB.group, pachiraB.group, boulderB.group
     );
+    ch5BarriersGroup.add(barrierB.group);
 
     // Hero sidewalk furniture & vendor plaza (`hydrant + single clean bin + corner coffee cart`)
     hydrant.group.position.set(-3.75, 0.16, -1.8);
@@ -974,6 +984,7 @@ export function buildLivingCityDistrict(
       signalTube.visible = active;
       ch3Kiosk.visible = active;
       ch5Board.visible = active;
+      ch5BarriersGroup.visible = active;
     },
     prebuildAllAsync,
     updateAtmosphereAndTraffic: (globalP, morningT, elapsed) => {
@@ -1002,8 +1013,9 @@ export function buildLivingCityDistrict(
       signalMat.opacity = beamVis * 0.9;
       signalTube.visible = beamVis > 0.02;
 
-      ch3Kiosk.visible = true;
-      ch5Board.visible = globalP >= 0.66;
+      ch3Kiosk.visible = globalP >= 0.34 && globalP <= 0.67;
+      ch5Board.visible = globalP >= 0.67 && globalP <= 0.88;
+      ch5BarriersGroup.visible = globalP >= 0.67 && globalP <= 0.87;
       if (screens) {
         screens.updateUnderstandingProgress(smooth(0.34, 0.48, globalP));
         if (ch5Board.visible) {
@@ -1015,7 +1027,7 @@ export function buildLivingCityDistrict(
         // Auto-rickshaw sweeps crossing in Ch1-Ch2 and cruises clear down cross/north road before Ch3 kiosk
         const rawT = globalP * 38.0 + elapsed * 1.45;
         const tz = 15.0 - (rawT % 20.0);
-        const keepClear = smooth(0.32, 0.38, globalP);
+        const keepClear = smooth(0.15, 0.22, globalP);
         const finalZ = tz * (1 - keepClear) + -42.0 * keepClear;
         const swerveX = 1.25 + Math.exp(-Math.pow((finalZ - puddlePos.z) / 2.2, 2)) * 0.42 * dusk;
         tukTuk.position.set(swerveX, 0, finalZ);

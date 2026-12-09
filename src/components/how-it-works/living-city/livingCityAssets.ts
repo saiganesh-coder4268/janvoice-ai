@@ -160,9 +160,9 @@ export function tuneHumanRealismMaterials(actor: MixamoActorRig) {
         std.metalness = 0.0;
         std.envMapIntensity = 0.85;
       } else if (/skin|head|face|body|hand|arm|leg/.test(n)) {
-        std.roughness = 0.56;
+        std.roughness = 0.78;
         std.metalness = 0.0;
-        std.envMapIntensity = 0.44;
+        std.envMapIntensity = 0.26;
         if (std.color) {
           std.color.multiply(new THREE.Color("#f7ebe3"));
         }

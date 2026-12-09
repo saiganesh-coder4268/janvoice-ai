@@ -3,8 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
+import Lenis from "lenis";
 import { ArrowDown, ArrowRight, ArrowUpRight, MapPin, Pause, Play } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { StoryHeaderV3 } from "../v3/StoryHeaderV3";
@@ -38,6 +37,7 @@ export function LivingCityView() {
   const hairlineRef = useRef<HTMLDivElement>(null);
   const scrollCueRef = useRef<HTMLDivElement>(null);
   const directorRef = useRef<DirectorType | null>(null);
+  const lenisRef = useRef<Lenis | null>(null);
   const copyRef = useRef(t.howItWorksV3);
 
   const [ready, setReady] = useState(false);
@@ -112,39 +112,63 @@ export function LivingCityView() {
     const track = trackRef.current;
     if (!track) return;
 
-    gsap.registerPlugin(ScrollTrigger);
-    const ctx = gsap.context(() => {
-      ScrollTrigger.create({
-        trigger: track,
-        start: "top top",
-        end: "bottom bottom",
-        scrub: true,
-        onUpdate: (self) => {
-          const p = Math.max(0, Math.min(1, self.progress));
-          setIsPlaying((cur) => (cur ? false : cur));
-          if (hairlineRef.current) {
-            hairlineRef.current.style.transform = `scaleX(${p})`;
-          }
-          if (scrollCueRef.current) {
-            scrollCueRef.current.style.opacity = p < 0.04 ? "1" : "0";
-          }
-          directorRef.current?.setTargetProgress(p);
-        },
-      });
-    }, track);
+    const applyScrollProgress = () => {
+      const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const p = Math.max(0, Math.min(1, window.scrollY / maxS));
+      setIsPlaying((cur) => (cur ? false : cur));
+      if (hairlineRef.current) {
+        hairlineRef.current.style.transform = `scaleX(${p})`;
+      }
+      if (scrollCueRef.current) {
+        scrollCueRef.current.style.opacity = p < 0.04 ? "1" : "0";
+      }
+      directorRef.current?.setTargetProgress(p);
+    };
 
-    return () => ctx.revert();
-  }, []);
+    let rafId = 0;
+    let lenis: Lenis | null = null;
+    if (!reducedMotion) {
+      lenis = new Lenis({
+        lerp: 0.11,
+        smoothWheel: true,
+        wheelMultiplier: 0.92,
+        touchMultiplier: 1.25,
+      });
+      lenisRef.current = lenis;
+      lenis.on("scroll", applyScrollProgress);
+      const raf = (time: number) => {
+        lenis?.raf(time);
+        rafId = requestAnimationFrame(raf);
+      };
+      rafId = requestAnimationFrame(raf);
+    }
+
+    window.addEventListener("scroll", applyScrollProgress, { passive: true });
+    applyScrollProgress();
+
+    return () => {
+      window.removeEventListener("scroll", applyScrollProgress);
+      if (rafId) cancelAnimationFrame(rafId);
+      if (lenis) {
+        lenis.destroy();
+        lenisRef.current = null;
+      }
+    };
+  }, [reducedMotion]);
 
   const jumpToChapter = useCallback(
     (idx: number) => {
       const clampedIdx = Math.max(0, Math.min(5, idx));
       const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      const targetP = CHAPTER_TARGETS[clampedIdx];
-      window.scrollTo({
-        top: Math.round(targetP * maxS),
-        behavior: reducedMotion ? "auto" : "smooth",
-      });
+      const targetTop = Math.round(CHAPTER_TARGETS[clampedIdx] * maxS);
+      if (lenisRef.current && !reducedMotion) {
+        lenisRef.current.scrollTo(targetTop, { duration: 1.1 });
+      } else {
+        window.scrollTo({
+          top: targetTop,
+          behavior: reducedMotion ? "auto" : "smooth",
+        });
+      }
     },
     [reducedMotion]
   );
