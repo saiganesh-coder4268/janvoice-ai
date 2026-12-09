@@ -152,6 +152,7 @@ export function tuneHumanRealismMaterials(actor: MixamoActorRig) {
       if (!std) return;
       const n = (std.name || mesh.name || "").toLowerCase();
       if (/hair|lash|brow/.test(n)) {
+        mesh.castShadow = false;
         std.roughness = 0.72;
         std.metalness = 0.0;
         std.envMapIntensity = 0.35;

@@ -46,7 +46,7 @@ export interface StoryCanvasScreensRig {
   resolutionTexture: THREE.CanvasTexture;
   shopInteriorTexture: THREE.CanvasTexture;
   setCopy: (copy: StoryV3Copy) => void;
-  updatePhoneMode: (mode: "voice" | "resolved", elapsed: number, waveStrength: number) => void;
+  updatePhoneMode: (mode: "voice" | "resolved", elapsed: number, waveStrength: number, tapProgress?: number) => void;
   updateUnderstandingProgress: (localT: number) => void;
   updateMonitorScroll: (localT: number) => void;
   updateResolutionProgress: (localT: number) => void;
@@ -150,8 +150,10 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
     a.src = "/after-pothole.jpg";
   }
 
-  const paintPhone = (mode: "voice" | "resolved", waveSeed: number, waveStrength: number) => {
-    const key = `${mode}-${Math.round(waveSeed * 6)}-${Math.round(waveStrength * 10)}-${copy.voiceUi.submitReport}`;
+  const paintPhone = (mode: "voice" | "resolved", waveSeed: number, waveStrength: number, tapProgress = 0) => {
+    const submitted = tapProgress >= 0.68;
+    const pressing = tapProgress > 0.25 && tapProgress < 0.68;
+    const key = `${mode}-${Math.round(waveSeed * 4)}-${Math.round(waveStrength * 6)}-${submitted ? 2 : pressing ? 1 : 0}-${copy.voiceUi.submitReport}`;
     if (key === lastPhoneKey) return;
     lastPhoneKey = key;
 
@@ -226,15 +228,31 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
       c.font = "600 22px system-ui, sans-serif";
       c.fillText(copy.voiceUi.attachLocation, 96, 799);
 
-      // Submit Action Button
-      c.fillStyle = "#2563EB";
-      roundRect(c, 36, 862, 440, 86, 43);
-      c.fill();
-      c.fillStyle = "#ffffff";
-      c.font = "700 27px system-ui, sans-serif";
-      c.textAlign = "center";
-      c.fillText(copy.voiceUi.submitReport, 256, 914);
-      c.textAlign = "left";
+      // Submit Action Button (visual tap + submitted confirmation state synced with citizen thumb tap)
+      if (submitted) {
+        c.fillStyle = "#16a34a";
+        roundRect(c, 36, 862, 440, 86, 43);
+        c.fill();
+        c.fillStyle = "#ffffff";
+        c.font = "700 26px system-ui, sans-serif";
+        c.textAlign = "center";
+        c.fillText(`✓  ${copy.voiceUi.submittedToast}`, 256, 914);
+        c.textAlign = "left";
+      } else {
+        if (pressing) {
+          c.fillStyle = "rgba(96,165,250,0.34)";
+          roundRect(c, 28, 854, 456, 102, 50);
+          c.fill();
+        }
+        c.fillStyle = pressing ? "#1d4ed8" : "#2563EB";
+        roundRect(c, 36, pressing ? 865 : 862, 440, pressing ? 80 : 86, 43);
+        c.fill();
+        c.fillStyle = "#ffffff";
+        c.font = "700 27px system-ui, sans-serif";
+        c.textAlign = "center";
+        c.fillText(copy.voiceUi.submitReport, 256, pressing ? 915 : 914);
+        c.textAlign = "left";
+      }
     } else {
       // Morning Scene 06 Resolved Notification UI
       const bg = c.createLinearGradient(0, 0, 0, 1024);
@@ -512,7 +530,8 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
       paintMonitor(1);
       paintResolution(1);
     },
-    updatePhoneMode: (mode, elapsed, waveStrength) => paintPhone(mode, elapsed, waveStrength),
+    updatePhoneMode: (mode, elapsed, waveStrength, tapProgress = 0) =>
+      paintPhone(mode, elapsed, waveStrength, tapProgress),
     updateUnderstandingProgress: (localT) => paintUnderstanding(localT),
     updateMonitorScroll: (localT) => paintMonitor(localT),
     updateResolutionProgress: (localT) => paintResolution(localT),

@@ -1014,8 +1014,8 @@ export function buildLivingCityDistrict(
       signalTube.visible = beamVis > 0.02;
 
       ch3Kiosk.visible = globalP >= 0.34 && globalP <= 0.67;
-      ch5Board.visible = globalP >= 0.67 && globalP <= 0.88;
-      ch5BarriersGroup.visible = globalP >= 0.67 && globalP <= 0.87;
+      ch5Board.visible = globalP >= 0.67 && globalP <= 0.855;
+      ch5BarriersGroup.visible = globalP >= 0.67 && globalP <= 0.855;
       if (screens) {
         screens.updateUnderstandingProgress(smooth(0.34, 0.48, globalP));
         if (ch5Board.visible) {
