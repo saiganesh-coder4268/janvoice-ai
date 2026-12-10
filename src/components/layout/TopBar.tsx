@@ -80,17 +80,17 @@ export default function TopBar({ tabs = [] }: TopBarProps) {
         }`}
       >
         <div
-          className={`max-w-[1440px] mx-auto flex items-center justify-between gap-3 px-4 sm:px-7 lg:px-10 ${
+          className={`max-w-[1440px] mx-auto flex items-center justify-between lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center gap-2.5 lg:gap-4 px-4 sm:px-6 lg:px-8 ${
             subTabs.length > 0 ? "h-[68px]" : ""
           }`}
         >
-          {/* Preserved Home Logo Link */}
+          {/* Left Zone: Brand Capsule (44px unified height on floating bars) */}
           <Link
             href="/"
-            className={`pointer-events-auto flex items-center shrink-0 transition-transform duration-200 hover:-translate-y-px ${
+            className={`pointer-events-auto justify-self-start flex items-center shrink-0 transition-transform duration-200 hover:-translate-y-px ${
               subTabs.length > 0
-                ? "rounded-[10px] px-1 py-1"
-                : "rounded-[13px] px-3 py-1.5 janvoice-dock-surface"
+                ? "h-11 rounded-[12px] px-1.5"
+                : "h-11 rounded-[14px] px-3 janvoice-dock-surface"
             }`}
           >
             <Image
@@ -98,12 +98,12 @@ export default function TopBar({ tabs = [] }: TopBarProps) {
               alt={t.common.appName}
               width={160}
               height={46}
-              className="h-6 sm:h-[30px] w-auto object-contain object-left"
+              className="h-6 sm:h-[26px] w-auto object-contain object-left"
             />
           </Link>
 
-          {/* Consistent Primary Destination Dock (Always exposes all routes cleanly at lg+) */}
-          <div className="pointer-events-auto hidden lg:flex flex-1 items-center justify-center min-w-0 [&_a]:lg:px-2 [&_a]:lg:text-[11.5px] [&_a]:lg:gap-1.5 [&_a]:xl:px-3 [&_a]:xl:text-[13px] [&_a]:xl:gap-2">
+          {/* Center Zone: Truly Viewport-Centered Dynamic Destination Island */}
+          <div className="pointer-events-auto hidden lg:flex justify-self-center items-center justify-center">
             <DestinationDock
               items={primaryItems}
               layoutPrefix="topbar-primary-nav"
@@ -111,8 +111,8 @@ export default function TopBar({ tabs = [] }: TopBarProps) {
             />
           </div>
 
-          {/* Right Utility Controls + Responsive Drawer Trigger */}
-          <div className="pointer-events-auto">
+          {/* Right Zone: Balanced Utility Island */}
+          <div className="pointer-events-auto justify-self-end flex items-center shrink-0">
             <DynamicUtilityIsland
               layoutPrefix="topbar-utility"
               showMobileMenuTrigger

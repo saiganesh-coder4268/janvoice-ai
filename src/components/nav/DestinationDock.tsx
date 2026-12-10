@@ -59,9 +59,9 @@ export function DestinationDock({
       <nav
         aria-label={ariaLabel}
         onMouseLeave={() => setHoveredId(null)}
-        className={`relative inline-flex items-center p-1 rounded-[13px] janvoice-dock-surface overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] ${className}`}
+        className={`relative inline-flex h-11 items-center px-1.5 rounded-[14px] janvoice-dock-surface shrink-0 ${className}`}
       >
-        <div className="relative flex items-center gap-0.5 select-none">
+        <div className="relative flex items-center gap-0.5 xl:gap-1 select-none">
           {items.map((item) => {
             const Icon = item.icon;
             const active = Boolean(item.isActive);
@@ -87,7 +87,7 @@ export function DestinationDock({
                 }}
                 onBlur={() => setHoveredId(null)}
                 aria-current={active ? "page" : undefined}
-                className={`group relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-[9.5px] px-2 lg:px-2.5 xl:px-3 py-1.5 text-xs xl:text-[13px] transition-all duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/60 ${
+                className={`group relative z-10 inline-flex h-8 items-center justify-center whitespace-nowrap rounded-[10px] px-1.5 lg:px-2 xl:px-3 text-[11px] xl:text-[13px] transition-all duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/60 ${
                   active
                     ? "janvoice-dock-text-active font-semibold"
                     : hovered
@@ -101,7 +101,7 @@ export function DestinationDock({
                     layoutId={`${layoutPrefix}-hover`}
                     transition={DOCK_SPRING}
                     aria-hidden="true"
-                    className="absolute inset-0 -z-10 overflow-hidden rounded-[9.5px] janvoice-dock-hover-pill"
+                    className="absolute inset-0 -z-10 overflow-hidden rounded-[10px] janvoice-dock-hover-pill"
                   >
                     <span
                       className="pointer-events-none absolute inset-0"
@@ -118,16 +118,12 @@ export function DestinationDock({
                     layoutId={`${layoutPrefix}-active`}
                     transition={DOCK_SPRING}
                     aria-hidden="true"
-                    className="absolute inset-0 -z-10 overflow-hidden rounded-[9.5px] janvoice-dock-active-pill"
+                    className="absolute inset-0 -z-10 overflow-hidden rounded-[10px] janvoice-dock-active-pill"
                   />
                 )}
 
                 {/* Icon + Text Alignment */}
-                <span
-                  className={`relative z-10 inline-flex items-center transition-all duration-200 ${
-                    active || hovered ? "gap-2 px-0.5" : "gap-1.5"
-                  }`}
-                >
+                <span className="relative z-10 inline-flex items-center gap-1 xl:gap-1.5">
                   {Icon && (
                     <Icon
                       className={`h-3.5 w-3.5 shrink-0 transition-transform duration-300 ${

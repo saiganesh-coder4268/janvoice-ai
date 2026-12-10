@@ -138,11 +138,11 @@ export function DynamicUtilityIsland({
   return (
     <LayoutGroup id={layoutPrefix}>
       <div ref={containerRef} className="relative flex items-center shrink-0">
-        {/* Unified Floating Utility Island */}
+        {/* Unified Floating Utility Island (exact 44px height & matching radius across header) */}
         <motion.div
           layout
           transition={ISLAND_SPRING}
-          className={`relative flex items-center gap-0.5 p-1 rounded-[13px] janvoice-dock-surface transition-colors ${
+          className={`relative flex h-11 items-center gap-1 px-1.5 rounded-[14px] janvoice-dock-surface transition-colors ${
             mode !== "idle" ? "ring-1 ring-blue-600/25" : ""
           }`}
         >
@@ -317,12 +317,13 @@ export function DynamicUtilityIsland({
                   toggleProfilePanel();
                 }}
                 title={t.profile.editProfile}
-                className="inline-flex items-center gap-2 rounded-[9px] pl-2 pr-1 py-1 bg-background/60 hover:bg-muted/90 border border-transparent hover:border-border/70 transition-all cursor-pointer"
+                aria-label={`${user.name} — ${t.profile.editProfile}`}
+                className="inline-flex h-8 items-center gap-2 rounded-[10px] pl-1 xl:pl-2.5 pr-1 bg-background/60 hover:bg-muted/90 border border-transparent hover:border-border/70 transition-all cursor-pointer"
               >
-                <span className="hidden sm:block text-xs font-medium text-foreground max-w-[100px] truncate">
+                <span className="hidden xl:block text-xs font-medium text-foreground max-w-[104px] truncate">
                   {user.name}
                 </span>
-                <span className="flex items-center justify-center h-6 w-6 overflow-hidden bg-secondary text-brand-accent rounded-[6px] border border-border/60 shrink-0">
+                <span className="flex items-center justify-center h-6 w-6 overflow-hidden bg-secondary text-brand-accent rounded-[7px] border border-border/60 shrink-0">
                   <GameAvatar avatarId={selectedAvatarId} size="topbar" />
                 </span>
               </button>
@@ -330,7 +331,7 @@ export function DynamicUtilityIsland({
               <div className="hidden sm:flex items-center gap-1.5">
                 {authError && (
                   <span
-                    className="hidden lg:inline text-[11px] text-red-600 max-w-[140px] truncate px-1"
+                    className="hidden xl:inline text-[11px] text-red-600 max-w-[130px] truncate px-1"
                     title={authError}
                   >
                     {authError}
@@ -342,7 +343,7 @@ export function DynamicUtilityIsland({
                     clearError();
                     signInWithGoogle();
                   }}
-                  className="text-xs font-semibold bg-foreground text-background hover:opacity-90 active:scale-[0.98] px-3 py-1.5 rounded-[9px] transition-all cursor-pointer whitespace-nowrap"
+                  className="h-8 text-xs font-semibold bg-foreground text-background hover:opacity-90 active:scale-[0.98] px-3 rounded-[10px] transition-all cursor-pointer whitespace-nowrap"
                 >
                   {t.common.signIn}
                 </button>

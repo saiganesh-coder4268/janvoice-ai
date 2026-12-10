@@ -98,12 +98,12 @@ export function LeaderboardLedger({
               <Link
                 key={person.uid}
                 href={`/profile?contributor=${encodeURIComponent(person.uid)}`}
-                className={`group flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-muted/50 ${
+                className={`group flex items-center justify-between gap-2.5 sm:gap-4 px-4 sm:px-5 py-3.5 transition-colors hover:bg-muted/50 min-w-0 ${
                   person.isCurrentUser ? "bg-blue-600/[0.04]" : ""
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <span className="w-7 shrink-0 text-xs font-mono font-semibold text-muted-foreground tabular-nums">
+                  <span className="w-7 shrink-0 font-serif text-sm font-semibold text-muted-foreground tabular-nums">
                     #{String(person.rank).padStart(2, "0")}
                   </span>
 
@@ -115,7 +115,7 @@ export function LeaderboardLedger({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="truncate text-sm font-semibold text-foreground group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                      <span className="truncate font-serif text-[15px] font-semibold text-foreground group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
                         {person.displayName}
                       </span>
                       {person.isCurrentUser && (
@@ -138,36 +138,38 @@ export function LeaderboardLedger({
                   </div>
                 </div>
 
-                {/* Desktop detail pills */}
-                <div className="hidden sm:flex items-center gap-4 shrink-0 text-xs text-muted-foreground tabular-nums">
-                  <span>
+                {/* Desktop & Tablet concise contribution record */}
+                <div className="hidden sm:flex items-center gap-2 shrink-0 text-[11px] font-mono text-muted-foreground tabular-nums">
+                  <span className="rounded-md border border-border/70 bg-muted/35 px-2 py-0.5">
                     {person.eligibleReportsCount}{" "}
                     {person.eligibleReportsCount === 1 ? "report" : "reports"}
                   </span>
-                  <span>{person.resolvedReportsCount} resolved</span>
+                  <span className="rounded-md border border-emerald-600/25 bg-emerald-600/8 px-2 py-0.5 text-emerald-700 dark:text-emerald-300">
+                    {person.resolvedReportsCount} resolved
+                  </span>
                 </div>
 
                 {/* Highest Medal + Score */}
                 <div className="flex items-center gap-2.5 shrink-0">
                   {highest && (
-                    <div title={highest.title}>
+                    <div title={`${highest.title} · ${highest.silhouetteName}`}>
                       <CivicMedal
                         badgeId={highest.id}
                         tier={highest.tier}
                         earned
-                        size="xs"
+                        size="sm"
                       />
                     </div>
                   )}
-                  <div className="text-right min-w-[54px]">
-                    <span className="block font-mono text-sm font-semibold text-foreground tabular-nums">
+                  <div className="text-right min-w-[50px]">
+                    <span className="block font-serif text-base font-semibold text-foreground tabular-nums leading-none">
                       {person.score}
                     </span>
-                    <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">
+                    <span className="block mt-0.5 text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
                       pts
                     </span>
                   </div>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-0.5 transition-transform" />
+                  <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-0.5 transition-transform shrink-0" />
                 </div>
               </Link>
             );

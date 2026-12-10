@@ -17,7 +17,7 @@ interface AchievementUnlockOverlayProps {
 const TIER_LABELS: Record<MedalTier, string> = {
   bronze: "Bronze Medal",
   silver: "Silver Medal",
-  gold: "Gold Medal",
+  gold: "Sovereign Gold Medal",
 };
 
 const TIER_PILL_CLASSES: Record<MedalTier, string> = {
@@ -72,34 +72,33 @@ export function AchievementUnlockOverlay({
         aria-modal="true"
         aria-labelledby="achievement-unlock-title"
       >
-        {/* Atmospheric scrim */}
+        {/* Dimmed serene obsidian stage backdrop */}
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: prefersReducedMotion ? 0 : 0.25 }}
+          transition={{ duration: prefersReducedMotion ? 0 : 0.28 }}
           onClick={() => finishAll(false)}
-          className="fixed inset-0 bg-slate-950/72 backdrop-blur-sm"
+          className="fixed inset-0 bg-slate-950/78 backdrop-blur-sm"
         />
 
-        {/* Presentation Stage Card */}
+        {/* Presentation Monolith */}
         <motion.div
           key={current.awardId}
           initial={
             prefersReducedMotion
               ? { opacity: 1 }
-              : { opacity: 0, scale: 0.94, y: 14 }
+              : { opacity: 0, scale: 0.94, y: 12 }
           }
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.96, y: 8 }}
           transition={
             prefersReducedMotion
               ? { duration: 0 }
-              : { type: "spring", stiffness: 320, damping: 28 }
+              : { type: "spring", stiffness: 300, damping: 28 }
           }
-          className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-border bg-card text-foreground shadow-[0_28px_72px_-16px_rgba(2,6,23,0.55)]"
+          className="relative z-10 w-full max-w-[460px] overflow-hidden rounded-2xl border border-border bg-card text-foreground shadow-[0_32px_76px_-18px_rgba(2,6,23,0.6)]"
         >
-          {/* Close icon */}
           <button
             type="button"
             onClick={() => finishAll(false)}
@@ -109,69 +108,77 @@ export function AchievementUnlockOverlay({
             <X className="h-4 w-4" />
           </button>
 
-          {/* Subtle archival plinth background behind the medal */}
-          <div className="relative flex flex-col items-center px-6 pt-8 pb-5 text-center border-b border-border/70 bg-gradient-to-b from-muted/50 via-background/40 to-card">
+          {/* Collectible Presentation Plinth */}
+          <div className="relative flex flex-col items-center px-6 pt-8 pb-6 text-center border-b border-border/75 bg-muted/25">
             <div className="mb-3 flex items-center gap-2">
-              <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-blue-600 dark:text-blue-400 font-semibold">
+              <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-blue-600 dark:text-blue-400 font-semibold">
                 {t.recognition.unlockEyebrow}
               </span>
               {achievements.length > 1 && (
-                <span className="rounded-full border border-border bg-background/80 px-2 py-0.5 text-[11px] font-mono text-muted-foreground">
+                <span className="rounded-full border border-border bg-background/85 px-2 py-0.5 text-[11px] font-mono text-muted-foreground">
                   {index + 1} {t.recognition.ofSeparator} {achievements.length}
                 </span>
               )}
             </div>
 
-            {/* Hero Medal Focus with disciplined reveal */}
-            <motion.div
-              initial={
-                prefersReducedMotion
-                  ? false
-                  : { scale: 0.72, rotate: -7, opacity: 0 }
-              }
-              animate={{ scale: 1, rotate: 0, opacity: 1 }}
-              transition={
-                prefersReducedMotion
-                  ? { duration: 0 }
-                  : { type: "spring", stiffness: 260, damping: 20, delay: 0.08 }
-              }
-              className="my-2 flex items-center justify-center drop-shadow-[0_14px_26px_rgba(15,23,42,0.22)]"
-            >
-              <CivicMedal
-                badgeId={current.badgeId}
-                tier={current.tier}
-                earned
-                size="hero"
-                animateSweep={!prefersReducedMotion}
+            {/* Restrained Calibration Ring + Controlled Metallic Specular Reveal */}
+            <div className="relative my-2 flex h-44 w-44 items-center justify-center">
+              <motion.div
+                aria-hidden="true"
+                initial={prefersReducedMotion ? false : { rotate: -14, opacity: 0 }}
+                animate={{ rotate: 0, opacity: 1 }}
+                transition={{ duration: prefersReducedMotion ? 0 : 0.7, ease: [0.22, 1, 0.36, 1] }}
+                className="pointer-events-none absolute inset-0 rounded-full border border-dashed border-border"
               />
-            </motion.div>
+              <motion.div
+                initial={
+                  prefersReducedMotion
+                    ? false
+                    : { scale: 0.74, rotate: -6, opacity: 0 }
+                }
+                animate={{ scale: 1, rotate: 0, opacity: 1 }}
+                transition={
+                  prefersReducedMotion
+                    ? { duration: 0 }
+                    : { type: "spring", stiffness: 250, damping: 21, delay: 0.08 }
+                }
+                className="relative z-10 flex items-center justify-center drop-shadow-[0_16px_28px_rgba(15,23,42,0.24)]"
+              >
+                <CivicMedal
+                  badgeId={current.badgeId}
+                  tier={current.tier}
+                  earned
+                  size="hero"
+                  animateSweep={!prefersReducedMotion}
+                />
+              </motion.div>
+            </div>
 
             <span
-              className={`mt-2 inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide ${TIER_PILL_CLASSES[current.tier]}`}
+              className={`mt-1 inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide ${TIER_PILL_CLASSES[current.tier]}`}
             >
               {TIER_LABELS[current.tier]} · {def.silhouetteName}
             </span>
 
             <h2
               id="achievement-unlock-title"
-              className="mt-3 font-serif text-2xl sm:text-[26px] font-semibold tracking-tight text-foreground"
+              className="mt-3 font-serif text-2xl sm:text-[28px] leading-tight font-semibold tracking-tight text-foreground"
             >
               {def.title}
             </h2>
-          </div>
-
-          {/* Story, criteria earned, and qualifying report */}
-          <div className="px-6 py-5 space-y-4">
-            <p className="text-sm leading-relaxed text-muted-foreground text-center">
+            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground max-w-[36ch]">
               {def.description}
             </p>
+          </div>
 
+          {/* Provenance & Actions */}
+          <div className="px-6 py-5 space-y-4">
             <div className="rounded-xl border border-border/80 bg-muted/35 p-3.5 text-left">
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                 <div className="min-w-0 space-y-1">
                   <p className="text-xs font-semibold text-foreground">
-                    Verified Civic Trigger
+                    Added to your Civic Collection
                   </p>
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     {current.reason}
@@ -197,7 +204,7 @@ export function AchievementUnlockOverlay({
                 }}
                 className="min-h-[44px] flex-1 rounded-xl border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted/80 transition-colors cursor-pointer"
               >
-                {isLast ? t.recognition.dismiss : "Next Achievement"}
+                {isLast ? t.recognition.dismiss : "Next Honor"}
               </button>
 
               <button

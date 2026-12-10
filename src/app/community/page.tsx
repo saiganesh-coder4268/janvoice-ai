@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Award, ChevronDown, Info, PlusCircle, RefreshCw, ShieldCheck } from "lucide-react";
 import TopBar from "@/components/layout/TopBar";
+import { CivicMedal } from "@/components/recognition/CivicMedal";
 import { PodiumTopThree } from "@/components/recognition/PodiumTopThree";
 import { LeaderboardLedger } from "@/components/recognition/LeaderboardLedger";
 import { CommunityActivityFeed } from "@/components/recognition/CommunityActivityFeed";
@@ -92,9 +93,9 @@ export default function CommunityPage() {
     <div className="min-h-screen bg-background text-foreground flex flex-col">
       <TopBar />
 
-      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-7 lg:px-10 py-7 sm:py-9 space-y-7">
-        {/* Section 1: Civic Recognition Editorial Header */}
-        <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 border-b border-border/70 pb-6">
+      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-7 lg:px-10 py-6 sm:py-8 space-y-6 overflow-x-clip">
+        {/* Section 1: Civic Recognition Editorial Masthead */}
+        <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-border/70 pb-5">
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-[11px] font-mono uppercase tracking-[0.08em] text-muted-foreground">
               <ShieldCheck className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
@@ -355,35 +356,42 @@ export default function CommunityPage() {
                   currentUserSummary={data.currentUserSummary}
                 />
 
-                {/* Balanced Civic Standards Reference Card inside Left Column */}
-                <div className="rounded-2xl border border-border/80 bg-card/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="space-y-0.5">
-                    <p className="text-xs font-semibold text-foreground">
-                      Recognition Honor Tiers
-                    </p>
-                    <p className="text-[11px] text-muted-foreground leading-relaxed">
-                      Earn Bronze, Silver, and Sovereign Gold civic medals through verified field evidence, corroboration, and resolved reports.
-                    </p>
+                {/* Balanced Honor Tiers Showcase Bar inside Left Column (Collectibles-first preview) */}
+                <Link
+                  href="/profile"
+                  className="group rounded-2xl border border-border/85 bg-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors hover:border-blue-600/40"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="flex items-center -space-x-2 shrink-0">
+                      <CivicMedal badgeId="first-contribution" tier="bronze" earned size="sm" />
+                      <CivicMedal badgeId="persistent-contributor" tier="silver" earned size="sm" />
+                      <CivicMedal badgeId="civic-champion" tier="gold" earned size="sm" />
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="font-serif text-sm font-semibold text-foreground group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                        Signature JanVoice Civic Medal Family
+                      </p>
+                      <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-2">
+                        Bronze, Silver, and Sovereign Gold honors earned from verified evidence, corroboration, and resolved reports.
+                      </p>
+                    </div>
                   </div>
-                  <Link
-                    href="/profile"
-                    className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-xl border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
-                  >
+                  <span className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-xl border border-border bg-muted/40 px-3.5 py-1.5 text-xs font-semibold text-foreground group-hover:bg-blue-600 group-hover:text-white group-hover:border-blue-600 transition-colors">
                     Inspect All 8 Medals
-                  </Link>
-                </div>
+                  </span>
+                </Link>
               </div>
 
-              <div className="lg:col-span-5 space-y-3">
+              <div className="lg:col-span-5 space-y-3 min-w-0">
                 <div className="flex items-center justify-between">
                   <h2 className="font-serif text-xl font-semibold tracking-tight text-foreground">
                     {t.recognition.activityHeading}
                   </h2>
                   <span className="text-[11px] font-mono text-muted-foreground">
-                    Grouped milestones
+                    Recent 4 milestones
                   </span>
                 </div>
-                <CommunityActivityFeed events={data.recentActivity} initialLimit={5} />
+                <CommunityActivityFeed events={data.recentActivity} initialLimit={4} />
               </div>
             </section>
           </>
