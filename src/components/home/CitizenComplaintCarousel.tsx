@@ -13,9 +13,8 @@ import Link from "next/link";
 import { motion, type PanInfo } from "framer-motion";
 import { Complaint, ComplaintCategory, ComplaintStatus } from "@/types";
 import { useI18n } from "@/lib/i18n/I18nContext";
-import { isDemoMode } from "@/lib/demo/demoData";
 import { getJanVoiceMarkerStyle } from "./LiveHeroMap";
-import { CivicCardGraphic } from "./CivicCardGraphic";
+import { curateHomepageComplaints } from "./complaintPresentation";
 import {
   CivicArrowRightGlyph,
   CivicChevronLeftGlyph,
@@ -81,44 +80,29 @@ function extractCreatedAtMs(raw: unknown): number | null {
   return null;
 }
 
-function formatEditorialDate(raw: unknown, fallbackLabel: string): string {
+function formatEditorialDate(raw: unknown): string | null {
   const ms = extractCreatedAtMs(raw);
-  if (!ms) return fallbackLabel;
+  if (!ms) return null;
   try {
     return new Intl.DateTimeFormat(undefined, {
       month: "short",
       day: "numeric",
-      year: "numeric",
     }).format(new Date(ms));
   } catch {
-    return fallbackLabel;
+    return null;
   }
 }
 
-function formatGeneralLocation(
-  address: string | undefined,
-  ward: string | undefined,
-  wardLabel: string
-): string {
-  const cleanArea = (address || "")
-    .split(",")[0]
-    ?.replace(/^\d+[\w/-]*\s+/, "")
-    .trim();
-  const wardText = ward && ward !== "other" ? `${wardLabel} ${ward}` : "";
-  if (wardText && cleanArea) return `${wardText} · ${cleanArea}`;
-  return wardText || cleanArea || "Public Community Area";
-}
-
-function getStatusPillTone(status: ComplaintStatus): string {
+function getStatusDotTone(status: ComplaintStatus): string {
   switch (status) {
     case "resolved":
-      return "bg-emerald-500/85 text-white border-emerald-300/40";
+      return "bg-emerald-400";
     case "assigned":
-      return "bg-indigo-500/85 text-white border-indigo-300/40";
+      return "bg-indigo-400";
     case "under_review":
-      return "bg-blue-600/85 text-white border-blue-300/40";
+      return "bg-blue-400";
     default:
-      return "bg-black/55 text-white/95 border-white/20";
+      return "bg-amber-400";
   }
 }
 
@@ -157,36 +141,23 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
     return () => cancelAnimationFrame(id);
   }, []);
 
+  const curatedAll = useMemo(
+    () => curateHomepageComplaints(complaints, "all", t.common.ward, brokenUrls),
+    [complaints, t.common.ward, brokenUrls]
+  );
+
   const categories = useMemo(() => {
-    const present = new Set(complaints.map((c) => c.category));
+    const present = new Set(curatedAll.map((item) => item.complaint.category));
     const ordered = ORDERED_PRIORITY_CATEGORIES.filter((cat) => present.has(cat));
     return ["all", ...ordered];
-  }, [complaints]);
+  }, [curatedAll]);
 
-  const filteredComplaints = useMemo(() => {
-    const base =
-      selectedCategory === "all"
-        ? complaints
-        : complaints.filter((c) => c.category === selectedCategory);
-    const sorted = [...base].sort((a, b) => {
-      const aHasPhoto = a.imageURLs?.[0] ? 1 : 0;
-      const bHasPhoto = b.imageURLs?.[0] ? 1 : 0;
-      if (aHasPhoto !== bHasPhoto) return bHasPhoto - aHasPhoto;
-      return (Number(b.priorityScore) || 0) - (Number(a.priorityScore) || 0);
-    });
-    // Interleave adjacent identical categories so carousel never shows consecutive duplicates
-    if (selectedCategory !== "all" || sorted.length <= 2) return sorted;
-    const result: Complaint[] = [];
-    const pool = [...sorted];
-    while (pool.length > 0) {
-      const prevCat = result[result.length - 1]?.category;
-      const nextIdx = pool.findIndex((item) => item.category !== prevCat);
-      result.push(pool.splice(nextIdx >= 0 ? nextIdx : 0, 1)[0]);
-    }
-    return result;
-  }, [complaints, selectedCategory]);
+  const filteredSlides = useMemo(() => {
+    if (selectedCategory === "all") return curatedAll;
+    return curateHomepageComplaints(complaints, selectedCategory, t.common.ward, brokenUrls);
+  }, [curatedAll, complaints, selectedCategory, t.common.ward, brokenUrls]);
 
-  const totalSlides = filteredComplaints.length;
+  const totalSlides = filteredSlides.length;
   const activeIdx =
     totalSlides > 0 ? ((rawIndex % totalSlides) + totalSlides) % totalSlides : 0;
 
@@ -200,7 +171,6 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
     setRawIndex((i) => (i - 1 + totalSlides) % totalSlides);
   }, [totalSlides]);
 
-  // Smooth automatic slide advancement (pauses gracefully on hover, focus, reduced motion, or toggle)
   useEffect(() => {
     if (
       prefersReducedMotion ||
@@ -210,7 +180,7 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
     ) {
       return;
     }
-    const timer = window.setInterval(stepNext, 3800);
+    const timer = window.setInterval(stepNext, 4200);
     return () => window.clearInterval(timer);
   }, [prefersReducedMotion, isAutoPaused, isHoveringOrFocused, totalSlides, stepNext]);
 
@@ -240,22 +210,21 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
     }
   };
 
-  // Responsive spacing replicating Pinterest 5-card overlapped pyramid cleanly on desktop/tablet & focused card on mobile
   const showOuterWings = viewportWidth >= 768 && totalSlides >= 5;
   const showInnerWings = viewportWidth >= 480 && totalSlides >= 2;
-  const xStepInner = viewportWidth >= 1280 ? 228 : viewportWidth >= 768 ? 176 : 112;
-  const xStepOuter = viewportWidth >= 1280 ? 396 : 316;
+  const xStepInner = viewportWidth >= 1280 ? 236 : viewportWidth >= 768 ? 182 : 114;
+  const xStepOuter = viewportWidth >= 1280 ? 410 : 324;
 
   return (
-    <div className="space-y-8 sm:space-y-10">
-      {/* Centered Pinterest-Inspired Editorial Header + Filter Cluster */}
+    <div className="space-y-9 sm:space-y-11">
+      {/* Editorial Section Heading & Controlled Category Filters */}
       <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 text-center space-y-5">
         <div className="space-y-3 max-w-2xl mx-auto">
-          <p className="font-mono text-[11px] uppercase tracking-[0.24em] text-muted-foreground">
+          <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-muted-foreground">
             {t.home.spotlight.eyebrow}
           </p>
 
-          <h2 className="text-3xl sm:text-5xl lg:text-[54px] font-semibold tracking-[-0.032em] leading-[1.06] text-foreground">
+          <h2 className="text-3xl sm:text-5xl lg:text-[52px] font-semibold tracking-[-0.032em] leading-[1.06] text-foreground">
             {t.home.spotlight.titleStart}{" "}
             <span className="font-editorial italic font-normal text-blue-600 dark:text-blue-400">
               {t.home.spotlight.titleEmphasis}
@@ -267,7 +236,7 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
           </p>
         </div>
 
-        {/* Crisp Centered Pill Filter Row (Matches Pinterest visual balance + View More action) */}
+        {/* Category Filter Tabs + Citizen Feed Link */}
         <div
           className="flex flex-wrap items-center justify-center gap-2 pt-1"
           role="tablist"
@@ -275,13 +244,9 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
         >
           {categories.map((cat) => {
             const active = selectedCategory === cat;
-            const count =
-              cat === "all"
-                ? complaints.length
-                : complaints.filter((c) => c.category === cat).length;
             const label =
               cat === "all"
-                ? `${t.home.spotlight.allSignals} (${count})`
+                ? `${t.home.spotlight.allSignals} (${curatedAll.length})`
                 : `${t.categoryLabels[cat as ComplaintCategory] || cat}`;
 
             return (
@@ -291,9 +256,9 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
                 role="tab"
                 aria-selected={active}
                 onClick={() => handleSelectCategory(cat)}
-                className={`px-4 py-1.5 rounded-full text-xs font-medium border transition-all cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
                   active
-                    ? "bg-foreground text-background border-foreground shadow-xs"
+                    ? "bg-foreground text-background border-foreground"
                     : "bg-card text-foreground/80 border-border hover:border-foreground/45 hover:text-foreground"
                 }`}
               >
@@ -304,17 +269,15 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
 
           <Link
             href="/citizen"
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold border border-foreground/25 bg-card hover:bg-muted text-foreground transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border border-blue-600/30 bg-blue-600/8 text-blue-700 dark:text-blue-400 hover:bg-blue-600/15 transition-colors"
           >
-            <span>
-              {t.home.spotlight.viewFeed} ({complaints.length})
-            </span>
+            <span>{t.home.spotlight.viewFeed}</span>
             <CivicArrowRightGlyph className="w-3.5 h-3.5" />
           </Link>
         </div>
       </div>
 
-      {/* Overlapping 5-Card Layered Fanned Coverflow Stage */}
+      {/* Photography-Led Coverflow Showcase */}
       <div
         className="relative max-w-[1440px] mx-auto px-4"
         onMouseEnter={() => setIsHoveringOrFocused(true)}
@@ -330,8 +293,9 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
         aria-roledescription="carousel"
         aria-label={t.home.spotlight.titleStart}
       >
-        <div className="relative w-full h-[450px] sm:h-[490px] lg:h-[515px] flex items-center justify-center overflow-hidden">
-          {filteredComplaints.map((complaint, idx) => {
+        <div className="relative w-full h-[430px] sm:h-[472px] lg:h-[498px] flex items-center justify-center overflow-hidden">
+          {filteredSlides.map((slide, idx) => {
+            const { complaint, id, cleanTitle, cleanLocality, media } = slide;
             const diff = getSignedCircularOffset(idx, activeIdx, totalSlides);
             const absDiff = Math.abs(diff);
 
@@ -342,11 +306,6 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
 
             if (!isVisibleLayer && absDiff > 2) return null;
 
-            const id = complaint.id || complaint.title;
-            const uploadedImg = complaint.imageURLs?.[0];
-            const hasRealPhoto = Boolean(uploadedImg && !brokenUrls[id]);
-            const isRemote = hasRealPhoto && uploadedImg!.startsWith("http");
-
             const marker = getJanVoiceMarkerStyle(
               complaint.priorityScore,
               complaint.status
@@ -356,20 +315,14 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
               complaint.category;
             const statusLabel =
               t.statusLabels[complaint.status] ||
-              complaint.status.replace("_", " ");
-            const locationText = formatGeneralLocation(
-              complaint.location?.address,
-              complaint.location?.ward,
-              t.common.ward
-            );
+              String(complaint.status || "").replace("_", " ");
             const formattedDate = isMounted
-              ? formatEditorialDate(
-                  complaint.createdAt,
-                  t.home.spotlight.justNow
-                )
-              : "";
+              ? formatEditorialDate(complaint.createdAt)
+              : null;
             const isResolved = complaint.status === "resolved";
-            const isSample = isDemoMode() || id.startsWith("demo-");
+            const evidenceBadge = media.isCitizenSubmitted
+              ? t.home.spotlight.citizenEvidenceBadge
+              : t.home.spotlight.illustrativeImageBadge;
 
             let xPx = 0;
             let scale = 1;
@@ -384,18 +337,18 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
               opacity = 1;
             } else if (absDiff === 1) {
               xPx = diff * xStepInner;
-              scale = 0.84;
+              scale = 0.85;
               zIndex = 20;
-              opacity = showInnerWings ? 0.96 : 0;
+              opacity = showInnerWings ? 0.94 : 0;
               pointerEvents = showInnerWings ? "auto" : "none";
             } else if (absDiff === 2 && showOuterWings && totalSlides >= 5) {
               xPx = diff * (xStepOuter / 2);
-              scale = 0.69;
+              scale = 0.72;
               zIndex = 10;
-              opacity = 0.9;
+              opacity = 0.82;
             } else {
               xPx = diff * xStepOuter;
-              scale = 0.56;
+              scale = 0.6;
               zIndex = 5;
               opacity = 0;
               pointerEvents = "none";
@@ -409,151 +362,147 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
                 initial={false}
                 animate={{
                   x: xPx,
-                  y: isCentered ? 0 : absDiff === 1 ? 8 : 14,
+                  y: isCentered ? 0 : absDiff === 1 ? 8 : 16,
                   scale,
                   opacity,
                 }}
                 transition={{
                   type: "spring",
-                  stiffness: 290,
-                  damping: 30,
-                  mass: 0.85,
+                  stiffness: 280,
+                  damping: 32,
+                  mass: 0.9,
                 }}
                 style={{ zIndex, pointerEvents }}
                 drag={isCentered && totalSlides > 1 ? "x" : false}
                 dragConstraints={{ left: 0, right: 0 }}
-                dragElastic={0.22}
+                dragElastic={0.18}
                 onDragEnd={isCentered ? handleDragEnd : undefined}
                 onClick={() => {
                   if (!isCentered) {
                     setRawIndex(idx);
                   }
                 }}
-                className={`absolute w-[290px] sm:w-[335px] lg:w-[368px] h-[410px] sm:h-[452px] lg:h-[476px] rounded-[24px] overflow-hidden border transition-shadow duration-500 ${
+                className={`absolute w-[290px] sm:w-[336px] lg:w-[372px] h-[396px] sm:h-[440px] lg:h-[464px] rounded-2xl overflow-hidden border transition-shadow duration-300 bg-slate-900 ${
                   isCentered
-                    ? "border-white/20 shadow-[0_30px_70px_-16px_rgba(15,23,42,0.45)] cursor-grab active:cursor-grabbing"
-                    : "border-white/15 shadow-[0_18px_42px_-14px_rgba(15,23,42,0.3)] cursor-pointer"
+                    ? "border-black/15 dark:border-white/20 shadow-[0_26px_60px_-18px_rgba(15,23,42,0.45)] cursor-grab active:cursor-grabbing"
+                    : "border-black/10 dark:border-white/10 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.28)] cursor-pointer"
                 }`}
               >
-                {/* Authentic Citizen Photo or Restrained Architectural Category Backing */}
-                {hasRealPhoto ? (
-                  <Image
-                    src={uploadedImg!}
-                    alt={complaint.title}
-                    fill
-                    unoptimized={isRemote}
-                    sizes="(max-width: 640px) 290px, 370px"
-                    onError={() => {
+                {/* Dominant Documentary Photograph */}
+                <Image
+                  src={media.src}
+                  alt={cleanTitle}
+                  fill
+                  loading="eager"
+                  unoptimized={media.isRemote}
+                  sizes="(max-width: 640px) 290px, 372px"
+                  onError={() => {
+                    if (media.isCitizenSubmitted) {
                       setBrokenUrls((prev) => ({ ...prev, [id]: true }));
-                    }}
-                    className="object-cover select-none pointer-events-none"
-                  />
-                ) : (
-                  <CivicCardGraphic
-                    category={complaint.category as ComplaintCategory}
-                    markerColor={marker.bg}
-                    ward={complaint.location?.ward}
-                  />
-                )}
+                    }
+                  }}
+                  className="object-cover select-none pointer-events-none"
+                />
 
-                {/* Dimming veil subtly separates background wing cards from featured center */}
+                {/* Subtle separation tint on background wings so active card leads visually */}
                 {!isCentered && (
                   <div
                     aria-hidden="true"
-                    className="absolute inset-0 bg-slate-950/30 transition-opacity duration-300 hover:bg-slate-950/15"
+                    className="absolute inset-0 bg-slate-950/28 transition-opacity duration-300 hover:bg-slate-950/12"
                   />
                 )}
 
-                {/* Deep Atmospheric Readability Gradient */}
+                {/* Controlled Lower Scrim & Delicate Top Contrast Edge */}
                 <div
                   aria-hidden="true"
                   className="absolute inset-0 pointer-events-none"
                   style={{
                     background:
-                      "linear-gradient(180deg, rgba(7,11,22,0.52) 0%, rgba(7,11,22,0.06) 36%, rgba(7,11,22,0.58) 64%, rgba(7,11,22,0.94) 100%)",
+                      "linear-gradient(180deg, rgba(8,12,20,0.42) 0%, rgba(8,12,20,0.0) 26%, rgba(8,12,20,0.18) 54%, rgba(8,12,20,0.88) 100%)",
                   }}
                 />
 
-                {/* Card Foreground Overlay Typography */}
-                <div className="relative z-10 h-full p-5 sm:p-6 flex flex-col justify-between text-white">
-                  {/* Top Meta Row */}
+                {/* Minimal Card Composition: Photograph + Category + Evidence Transparency + Title + Locality */}
+                <div className="relative z-10 h-full p-5 flex flex-col justify-between text-white">
+                  {/* Top Row: Category Label & Honest Source Transparency Label */}
                   <div className="flex items-start justify-between gap-2">
-                    <div className="inline-flex items-center gap-2 rounded-full bg-black/45 backdrop-blur-md border border-white/15 px-3 py-1">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-black/50 backdrop-blur-xs border border-white/15 px-2.5 py-1 text-[11px] font-medium text-white/95">
                       <span
-                        className="w-2 h-2 rounded-full shrink-0"
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
                         style={{ backgroundColor: marker.bg }}
                         aria-hidden="true"
                       />
-                      <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-white/95">
-                        {categoryLabel}
-                      </span>
-                    </div>
+                      <span>{categoryLabel}</span>
+                    </span>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {Number(complaint.priorityScore) > 0 && (
-                        <span className="font-mono text-[10px] font-semibold px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/15 tabular-nums">
-                          {complaint.priorityScore}
-                        </span>
-                      )}
-                      <span
-                        className={`inline-flex items-center gap-1 font-mono text-[10px] font-medium px-2.5 py-1 rounded-full border backdrop-blur-md ${getStatusPillTone(
-                          complaint.status
-                        )}`}
-                      >
-                        {isResolved && <CivicVerifiedSeal className="w-3 h-3" />}
-                        <span>{statusLabel}</span>
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Bottom Narrative & Inspection Trigger */}
-                  <div className="space-y-3.5">
-                    {isSample && (
-                      <span className="inline-block font-mono text-[9px] uppercase tracking-[0.18em] text-white/70">
-                        {t.home.spotlight.sampleLabel}
-                      </span>
-                    )}
-
-                    <h3
-                      className={`font-semibold tracking-[-0.02em] leading-[1.2] text-white drop-shadow-sm ${
-                        isCentered
-                          ? "text-xl sm:text-2xl line-clamp-3"
-                          : "text-base sm:text-lg line-clamp-2"
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-medium border backdrop-blur-xs ${
+                        media.isCitizenSubmitted
+                          ? "bg-blue-950/65 text-blue-100 border-blue-400/30"
+                          : "bg-black/45 text-white/78 border-white/15"
                       }`}
                     >
-                      {complaint.title}
-                    </h3>
+                      {evidenceBadge}
+                    </span>
+                  </div>
 
-                    {isCentered && (
-                      <p className="text-xs sm:text-[13px] text-white/80 leading-relaxed line-clamp-2">
-                        {complaint.description}
-                      </p>
-                    )}
-
-                    <div className="pt-3 border-t border-white/15 flex items-center justify-between gap-2">
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex items-center gap-1.5 text-[11px] font-medium text-white/90">
-                          <CivicPinGlyph className="w-3.5 h-3.5 shrink-0 text-blue-400" />
-                          <span className="truncate">{locationText}</span>
-                        </div>
-                        {formattedDate && (
-                          <div className="font-mono text-[10px] text-white/65 pl-5">
-                            {formattedDate}
-                          </div>
-                        )}
-                      </div>
-
-                      {isCentered && (
-                        <Link
-                          href={`/citizen?issue=${encodeURIComponent(id)}`}
-                          onClick={(e) => e.stopPropagation()}
-                          aria-label={`${t.home.spotlight.inspectReport}: ${complaint.title}`}
-                          className="shrink-0 w-9 h-9 rounded-full bg-white text-slate-950 hover:bg-blue-500 hover:text-white flex items-center justify-center shadow-md transition-colors"
-                        >
-                          <CivicArrowRightGlyph className="w-4 h-4" />
-                        </Link>
+                  {/* Bottom Narrative: Status + Concise Title + Genuine Locality */}
+                  <div className="space-y-2.5">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-white/85">
+                      {isResolved ? (
+                        <CivicVerifiedSeal className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      ) : (
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${getStatusDotTone(
+                            complaint.status
+                          )}`}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>{statusLabel}</span>
+                      {formattedDate && (
+                        <>
+                          <span aria-hidden="true" className="text-white/40">
+                            ·
+                          </span>
+                          <span className="text-white/65">{formattedDate}</span>
+                        </>
                       )}
                     </div>
+
+                    <h3
+                      className={`font-semibold tracking-[-0.02em] leading-[1.22] text-white ${
+                        isCentered
+                          ? "text-lg sm:text-[21px] line-clamp-2"
+                          : "text-base line-clamp-2"
+                      }`}
+                    >
+                      {cleanTitle}
+                    </h3>
+
+                    {(cleanLocality || isCentered) && (
+                      <div className="pt-2 border-t border-white/12 flex items-center justify-between gap-2 min-h-[30px]">
+                        {cleanLocality ? (
+                          <div className="min-w-0 flex items-center gap-1.5 text-xs text-white/82">
+                            <CivicPinGlyph className="w-3.5 h-3.5 shrink-0 text-blue-400" />
+                            <span className="truncate">{cleanLocality}</span>
+                          </div>
+                        ) : (
+                          <span />
+                        )}
+
+                        {isCentered && (
+                          <Link
+                            href={`/citizen?issue=${encodeURIComponent(id)}`}
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label={`${t.home.spotlight.inspectReport}: ${cleanTitle}`}
+                            className="shrink-0 w-8 h-8 rounded-full bg-white/95 text-slate-950 hover:bg-blue-600 hover:text-white flex items-center justify-center transition-colors"
+                          >
+                            <CivicArrowRightGlyph className="w-3.5 h-3.5" />
+                          </Link>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </motion.div>
@@ -561,13 +510,13 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
           })}
         </div>
 
-        {/* Centered Circular Controls (Directly matching Pinterest arrow placement beneath center frame) */}
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+        {/* Restrained Carousel Navigation Controls */}
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
           <button
             type="button"
             onClick={stepPrev}
             aria-label={t.home.spotlight.prevTrack}
-            className="w-10 h-10 rounded-full border border-border bg-card hover:bg-muted text-foreground flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full border border-border bg-card hover:bg-muted text-foreground flex items-center justify-center transition-colors cursor-pointer"
           >
             <CivicChevronLeftGlyph className="w-4 h-4" />
           </button>
@@ -581,7 +530,7 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
             type="button"
             onClick={stepNext}
             aria-label={t.home.spotlight.nextTrack}
-            className="w-10 h-10 rounded-full border border-border bg-card hover:bg-muted text-foreground flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full border border-border bg-card hover:bg-muted text-foreground flex items-center justify-center transition-colors cursor-pointer"
           >
             <CivicChevronRightGlyph className="w-4 h-4" />
           </button>
@@ -599,9 +548,9 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
               className="ml-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-card hover:bg-muted text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
             >
               {isAutoPaused ? (
-                <CivicPlayGlyph className="w-3.5 h-3.5 text-blue-600" />
+                <CivicPlayGlyph className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
               ) : (
-                <CivicPauseGlyph className="w-3.5 h-3.5 text-blue-600" />
+                <CivicPauseGlyph className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
               )}
               <span>
                 {isAutoPaused

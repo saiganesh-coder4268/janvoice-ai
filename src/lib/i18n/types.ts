@@ -150,6 +150,8 @@ export interface TranslationDictionary {
       trackResolvedLabel: string;
       carouselHint: string;
       slideOfLabel: string;
+      citizenEvidenceBadge: string;
+      illustrativeImageBadge: string;
     };
     howItWorks: {
       eyebrow: string;
@@ -216,6 +218,19 @@ export interface TranslationDictionary {
         openGalleryCta: string;
         activeProofTitle: string;
         beforeAfterSliderLabel: string;
+        illustrativeFormTag: string;
+        whatIsIssueLabel: string;
+        locationTagLabel: string;
+        attachedPhotoLabel: string;
+        rawInputHeading: string;
+        structuredOutputHeading: string;
+        triageCategoryLabel: string;
+        triageLocationLabel: string;
+        triageSummaryLabel: string;
+        triageUrgencyLabel: string;
+        triageNote: string;
+        queueHeading: string;
+        howItWorksCta: string;
       };
     };
     proof: {
@@ -224,6 +239,7 @@ export interface TranslationDictionary {
       titleEmphasis: string;
       subtitle: string;
       openGallery: string;
+      illustrativeBadge: string;
       beforeLabel: string;
       afterLabel: string;
       verifiedSuffix: string;

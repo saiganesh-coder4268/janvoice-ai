@@ -10,6 +10,7 @@ import { HomeNav } from "./HomeNav";
 import { LiveHeroMap } from "./LiveHeroMap";
 import { CitizenComplaintCarousel } from "./CitizenComplaintCarousel";
 import { VoiceToVisibleAction } from "./VoiceToVisibleAction";
+import { BeforeAfterEvidence } from "./BeforeAfterEvidence";
 import { CivicRenewalSignature } from "./signature/CivicRenewalSignature";
 import {
   CivicArrowRightGlyph,
@@ -168,7 +169,23 @@ export function HomeLanding() {
           </motion.section>
 
           {/* ================================================================
-              BAND 4 — EDITORIAL CIVIC CLOSING BAND (BEFORE FOOTER)
+              BAND 4 — ILLUSTRATIVE BEFORE & AFTER STREET DOCUMENTATION
+             ================================================================ */}
+          <motion.section
+            id="evidence"
+            initial={{ opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.08 }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            className="relative scroll-mt-24 py-20 lg:py-24 bg-background border-b border-border"
+          >
+            <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12">
+              <BeforeAfterEvidence />
+            </div>
+          </motion.section>
+
+          {/* ================================================================
+              BAND 5 — EDITORIAL CIVIC CLOSING BAND (BEFORE FOOTER)
              ================================================================ */}
           <CivicRenewalSignature />
         </main>
