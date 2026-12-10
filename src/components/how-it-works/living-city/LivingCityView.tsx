@@ -214,21 +214,30 @@ export function LivingCityView() {
         }
       `}</style>
 
-      <div ref={stageRef} aria-hidden="true" className="pointer-events-none fixed inset-0 z-0" />
+      <div
+        ref={stageRef}
+        aria-hidden="true"
+        className={`pointer-events-none fixed inset-0 z-0 transition-opacity duration-300 ${
+          ready ? "opacity-100" : "opacity-0"
+        }`}
+      />
 
       <div className="pointer-events-none fixed top-0 left-0 right-0 z-[55] h-[2px] bg-white/10">
         <div ref={hairlineRef} className="h-full origin-left bg-[#2563EB]" style={{ transform: "scaleX(0)" }} />
       </div>
 
       {!ready && !contextLost && (
-        <div className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-[#142133] text-white">
-          <div className="w-64 space-y-3 text-center">
-            <div className="font-mono text-[11px] uppercase tracking-[0.22em] text-sky-300">
-              Loading The Living City
-            </div>
-            <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
-              <div className="h-full bg-[#2563EB] transition-all duration-200" style={{ width: `${loadPct}%` }} />
-            </div>
+        <div
+          aria-live="polite"
+          className="pointer-events-none fixed right-4 bottom-6 z-40 rounded-full border border-white/12 bg-[#0b1222]/85 px-3.5 py-2 text-sky-200 shadow-lg backdrop-blur-sm md:right-10"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em]">
+              Initializing scene
+            </span>
+            <span className="h-1 w-14 overflow-hidden rounded-full bg-white/15">
+              <span className="block h-full bg-[#2563EB] transition-all duration-200" style={{ width: `${loadPct}%` }} />
+            </span>
           </div>
         </div>
       )}

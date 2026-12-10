@@ -29,6 +29,7 @@ export interface LoadedMixamoClip {
   action: THREE.AnimationAction;
   duration: number;
   hipDeltaZCm: number;
+  loop: boolean;
 }
 
 export interface MixamoActorRig {
@@ -39,7 +40,7 @@ export interface MixamoActorRig {
   headBone: THREE.Bone | null;
   heightMeters: number;
   clips: Map<string, LoadedMixamoClip>;
-  loadClip: (key: string, jsonUrl: string, opts?: { stripRootMotion?: boolean }) => Promise<LoadedMixamoClip>;
+  loadClip: (key: string, jsonUrl: string, opts?: { stripRootMotion?: boolean; loop?: boolean }) => Promise<LoadedMixamoClip>;
   blendWeights: (weights: Record<string, number>, times?: Record<string, number>) => void;
   dispose: () => void;
 }
@@ -61,6 +62,10 @@ export function getGltfLoader(): GLTFLoader {
   return sharedGltfLoader;
 }
 
+const hdrRawCache = new Map<string, Promise<THREE.DataTexture>>();
+const pbrTextureCache = new Map<string, Promise<THREE.Texture>>();
+const rawClipJsonCache = new Map<string, Promise<CompactClipPayload>>();
+
 export async function loadHdriEnvironment(
   renderer: THREE.WebGLRenderer,
   url: string
@@ -68,8 +73,15 @@ export async function loadHdriEnvironment(
   if (!sharedHdrLoader) {
     sharedHdrLoader = new HDRLoader();
   }
-  const tex = await sharedHdrLoader.loadAsync(url);
-  tex.mapping = THREE.EquirectangularReflectionMapping;
+  let texPromise = hdrRawCache.get(url);
+  if (!texPromise) {
+    texPromise = sharedHdrLoader.loadAsync(url).then((tex) => {
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      return tex;
+    });
+    hdrRawCache.set(url, texPromise);
+  }
+  const tex = await texPromise;
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
@@ -80,8 +92,8 @@ export async function loadHdriEnvironment(
     envTexture: rt.texture,
     rawEquirect: tex,
     dispose: () => {
+      // Only dispose per-renderer WebGL PMREM render target; raw CPU HDR DataTexture remains cached for fast re-entry
       rt.dispose();
-      tex.dispose();
     },
   };
 }
@@ -93,17 +105,24 @@ export async function loadPbrTexture(
   if (!sharedTexLoader) {
     sharedTexLoader = new THREE.TextureLoader();
   }
-  const tex = await sharedTexLoader.loadAsync(url);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = opts.isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  if (opts.repeatX && opts.repeatY) {
-    tex.repeat.set(opts.repeatX, opts.repeatY);
+  const key = `${url}|${opts.isColor ? 1 : 0}|${opts.repeatX ?? 1}|${opts.repeatY ?? 1}|${opts.maxAnisotropy ?? 0}`;
+  let cached = pbrTextureCache.get(key);
+  if (!cached) {
+    cached = sharedTexLoader.loadAsync(url).then((tex) => {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.colorSpace = opts.isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      if (opts.repeatX && opts.repeatY) {
+        tex.repeat.set(opts.repeatX, opts.repeatY);
+      }
+      if (opts.maxAnisotropy) {
+        tex.anisotropy = opts.maxAnisotropy;
+      }
+      return tex;
+    });
+    pbrTextureCache.set(key, cached);
   }
-  if (opts.maxAnisotropy) {
-    tex.anisotropy = opts.maxAnisotropy;
-  }
-  return tex;
+  return await cached;
 }
 
 const rawGltfCache = new Map<string, Promise<THREE.Group>>();
@@ -313,12 +332,17 @@ export async function loadMixamoActor(
   const loadClip = async (
     key: string,
     jsonUrl: string,
-    opts: { stripRootMotion?: boolean } = {}
+    opts: { stripRootMotion?: boolean; loop?: boolean } = {}
   ): Promise<LoadedMixamoClip> => {
     const existing = clips.get(key);
     if (existing) return existing;
 
-    const payload = (await fetch(jsonUrl).then((r) => r.json())) as CompactClipPayload;
+    let payloadPromise = rawClipJsonCache.get(jsonUrl);
+    if (!payloadPromise) {
+      payloadPromise = fetch(jsonUrl).then((r) => r.json() as Promise<CompactClipPayload>);
+      rawClipJsonCache.set(jsonUrl, payloadPromise);
+    }
+    const payload = await payloadPromise;
     const keyframes: THREE.KeyframeTrack[] = [];
     const tmpQ = new THREE.Quaternion();
     const tmpV = new THREE.Vector3();
@@ -371,6 +395,7 @@ export async function loadMixamoActor(
       action,
       duration: payload.duration,
       hipDeltaZCm: payload.hipDeltaZCm,
+      loop: opts.loop ?? true,
     };
     clips.set(key, record);
     return record;
@@ -386,7 +411,8 @@ export async function loadMixamoActor(
       if (w > 0.001 && times[k] !== undefined) {
         const dur = Math.max(0.01, rec.duration);
         const t = times[k];
-        rec.action.time = ((t % dur) + dur) % dur;
+        // Clamp non-looping clips cleanly below duration so final frame never wraps back to t=0
+        rec.action.time = rec.loop ? ((t % dur) + dur) % dur : Math.max(0, Math.min(dur - 0.004, t));
       }
     }
     mixer.update(0);

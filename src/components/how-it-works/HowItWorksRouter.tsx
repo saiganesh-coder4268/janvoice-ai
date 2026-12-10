@@ -1,11 +1,27 @@
 "use client";
 
 import { Suspense } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { IllustratedStoryExperience } from "./v3/IllustratedStoryExperience";
-import { CinematicStoryView } from "./cinema/CinematicStoryView";
-import { LivingCityPrototypeView } from "./living-city/LivingCityPrototypeView";
-import { LivingCityView } from "./living-city/LivingCityView";
+
+const LivingCityView = dynamic(
+  () => import("./living-city/LivingCityView").then((m) => m.LivingCityView)
+);
+
+const CinematicStoryView = dynamic(
+  () => import("./cinema/CinematicStoryView").then((m) => m.CinematicStoryView),
+  { ssr: false }
+);
+
+const IllustratedStoryExperience = dynamic(
+  () => import("./v3/IllustratedStoryExperience").then((m) => m.IllustratedStoryExperience),
+  { ssr: false }
+);
+
+const LivingCityPrototypeView = dynamic(
+  () => import("./living-city/LivingCityPrototypeView").then((m) => m.LivingCityPrototypeView),
+  { ssr: false }
+);
 
 function StoryModeSwitchInner() {
   const searchParams = useSearchParams();
@@ -31,7 +47,7 @@ function StoryModeSwitchInner() {
  */
 export function HowItWorksRouter() {
   return (
-    <Suspense fallback={<LivingCityView />}>
+    <Suspense fallback={<div className="min-h-screen bg-[#142133]" />}>
       <StoryModeSwitchInner />
     </Suspense>
   );

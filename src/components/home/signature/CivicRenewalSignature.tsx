@@ -1,15 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { ArchitecturalBackdrop } from "./ArchitecturalBackdrop";
-import { CivicRenewalScene } from "./CivicRenewalScene";
 import { ArtDirectedQuote } from "./ArtDirectedQuote";
 import { RenewalFallbackView } from "./RenewalFallbackView";
-
-gsap.registerPlugin(ScrollTrigger);
+import type { CivicRenewalScene as CivicRenewalSceneType } from "./CivicRenewalScene";
 
 function subscribeReducedMotion(cb: () => void) {
   if (typeof window === "undefined" || !window.matchMedia) return () => {};
@@ -40,7 +36,7 @@ export function CivicRenewalSignature() {
   const { t } = useI18n();
   const sectionRef = useRef<HTMLElement>(null);
   const canvasHostRef = useRef<HTMLDivElement>(null);
-  const sceneRef = useRef<CivicRenewalScene | null>(null);
+  const sceneRef = useRef<CivicRenewalSceneType | null>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
 
   const prefersReducedMotion = useSyncExternalStore(
@@ -52,54 +48,95 @@ export function CivicRenewalSignature() {
   const [scrollProgress, setScrollProgress] = useState(0);
 
   useEffect(() => {
-    if (prefersReducedMotion || !sectionRef.current || !canvasHostRef.current) {
+    const section = sectionRef.current;
+    const host = canvasHostRef.current;
+    if (prefersReducedMotion || !section || !host) {
       return;
     }
+
+    let disposed = false;
+    let st: { kill: () => void } | null = null;
+    let engine: CivicRenewalSceneType | null = null;
+    let themeObserver: MutationObserver | null = null;
+    let visIo: IntersectionObserver | null = null;
+    let loaded = false;
 
     const getIsDark = () =>
       typeof document !== "undefined" &&
       document.documentElement.getAttribute("data-theme") === "dark";
 
-    const host = canvasHostRef.current;
-    const engine = new CivicRenewalScene(host, getIsDark(), (p) => {
-      if (progressBarRef.current) {
-        progressBarRef.current.style.transform = `scaleX(${p.toFixed(4)})`;
-      }
-      setScrollProgress(p);
-    });
-    sceneRef.current = engine;
+    const bootBand4 = async () => {
+      if (loaded || disposed) return;
+      loaded = true;
+      const [{ CivicRenewalScene }, gsapMod, stMod] = await Promise.all([
+        import("./CivicRenewalScene"),
+        import("gsap"),
+        import("gsap/ScrollTrigger"),
+      ]);
+      if (disposed || !sectionRef.current || !canvasHostRef.current) return;
 
-    const themeObserver = new MutationObserver(() => {
-      engine.setDarkTheme(getIsDark());
-    });
-    themeObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme"],
-    });
+      const gsap = gsapMod.default;
+      const ScrollTrigger = stMod.ScrollTrigger;
+      gsap.registerPlugin(ScrollTrigger);
 
-    const io = new IntersectionObserver(
+      const newEngine = new CivicRenewalScene(canvasHostRef.current, getIsDark(), (p) => {
+        if (progressBarRef.current) {
+          progressBarRef.current.style.transform = `scaleX(${p.toFixed(4)})`;
+        }
+        setScrollProgress(p);
+      });
+      engine = newEngine;
+      sceneRef.current = newEngine;
+
+      themeObserver = new MutationObserver(() => {
+        newEngine.setDarkTheme(getIsDark());
+      });
+      themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-theme"],
+      });
+
+      visIo = new IntersectionObserver(
+        (entries) => {
+          newEngine.setVisible(entries[0]?.isIntersecting ?? true);
+        },
+        { rootMargin: "160px 0px" }
+      );
+      visIo.observe(section);
+
+      st = ScrollTrigger.create({
+        trigger: section,
+        start: "top top",
+        end: "bottom bottom",
+        scrub: true,
+        onUpdate: (self) => {
+          newEngine.setTargetProgress(self.progress);
+        },
+      });
+    };
+
+    // Defer Three.js + WebGL context creation on `/` until visitor approaches bottom Band 4
+    const proximityIo = new IntersectionObserver(
       (entries) => {
-        engine.setVisible(entries[0]?.isIntersecting ?? true);
+        if (entries[0]?.isIntersecting) {
+          proximityIo.disconnect();
+          void bootBand4();
+        }
       },
-      { rootMargin: "160px 0px" }
+      { rootMargin: "420px 0px" }
     );
-    io.observe(sectionRef.current);
-
-    const st = ScrollTrigger.create({
-      trigger: sectionRef.current,
-      start: "top top",
-      end: "bottom bottom",
-      scrub: true,
-      onUpdate: (self) => {
-        engine.setTargetProgress(self.progress);
-      },
-    });
+    proximityIo.observe(section);
 
     return () => {
-      st.kill();
-      io.disconnect();
-      themeObserver.disconnect();
-      engine.dispose();
+      disposed = true;
+      proximityIo.disconnect();
+      st?.kill();
+      visIo?.disconnect();
+      themeObserver?.disconnect();
+      if (engine) {
+        const e = engine;
+        setTimeout(() => e.dispose(), 16);
+      }
       sceneRef.current = null;
     };
   }, [prefersReducedMotion]);

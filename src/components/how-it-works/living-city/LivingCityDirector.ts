@@ -51,7 +51,9 @@ function sampleCamera(
   const k2 = stops[i + 1];
   const k3 = stops[Math.min(last, i + 2)];
 
+  const span01 = Math.max(0.0001, k1.t - k0.t);
   const span = Math.max(0.0001, k2.t - k1.t);
+  const span23 = Math.max(0.0001, k3.t - k2.t);
   const rawU = clamp01((p - k1.t) / span);
   const u2 = rawU * rawU;
   const u3 = u2 * rawU;
@@ -61,11 +63,21 @@ function sampleCamera(
   const h01 = -2 * u3 + 3 * u2;
   const h11 = u3 - u2;
 
+  // Monotone Fritsch-Carlson Hermite component prevents non-uniform keyframe overshoot through walls/cabinets
+  const evalScalar = (a: number, b: number, c: number, d: number) => {
+    const s01 = (b - a) / span01;
+    const s12 = (c - b) / span;
+    const s23 = (d - c) / span23;
+    const m1 = k0 === k1 ? s12 * span : s01 * s12 <= 0 ? 0 : span * ((2 * s01 * s12) / (s01 + s12));
+    const m2 = k2 === k3 ? s12 * span : s12 * s23 <= 0 ? 0 : span * ((2 * s12 * s23) / (s12 + s23));
+    return h00 * b + h10 * m1 + h01 * c + h11 * m2;
+  };
+
   const evalVec = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, out: THREE.Vector3) => {
     out.set(
-      h00 * b.x + h10 * 0.5 * (c.x - a.x) + h01 * c.x + h11 * 0.5 * (d.x - b.x),
-      h00 * b.y + h10 * 0.5 * (c.y - a.y) + h01 * c.y + h11 * 0.5 * (d.y - b.y),
-      h00 * b.z + h10 * 0.5 * (c.z - a.z) + h01 * c.z + h11 * 0.5 * (d.z - b.z)
+      evalScalar(a.x, b.x, c.x, d.x),
+      evalScalar(a.y, b.y, c.y, d.y),
+      evalScalar(a.z, b.z, c.z, d.z)
     );
   };
 
@@ -149,7 +161,7 @@ export class LivingCityDirector {
 
     // Scene 02 — Pothole-Facing Over-Right-Shoulder Grip & Submit Tap (`0.16 -> 0.36`, verified P2 Pothole OTS)
     { t: 0.2, label: "2A Turn & Raise Phone", fov: 39, pos: new THREE.Vector3(-4.52, 1.88, 2.66), look: new THREE.Vector3(-3.22, 0.9, -0.15) },
-    { t: 0.28, label: "2B Reporting Pothole OTS", fov: 41, pos: new THREE.Vector3(-4.56, 1.9, 2.76), look: new THREE.Vector3(-3.16, 0.82, -0.22) },
+    { t: 0.28, label: "2B Reporting Pothole OTS", fov: 40, pos: new THREE.Vector3(-4.42, 1.82, 2.74), look: new THREE.Vector3(-3.14, 0.88, -0.18) },
     { t: 0.35, label: "2C Submit & Transmit", fov: 38, pos: new THREE.Vector3(-3.85, 1.82, 2.85), look: new THREE.Vector3(-2.85, 1.18, -2.5) },
 
     // Scene 03 — Structured Intelligence & Cross-Street Corner (`0.36 -> 0.50`)
@@ -166,7 +178,7 @@ export class LivingCityDirector {
     { t: 0.8, label: "5B Accountability & Field Audit", fov: 35, pos: new THREE.Vector3(1.05, 1.78, 4.15), look: new THREE.Vector3(-3.25, 1.05, -0.35) },
 
     // Scene 06 — Resolved Notification & Golden Morning Coast (`0.83 -> 1.00`)
-    { t: 0.88, label: "6A Resolved Street OTS", fov: 41, pos: new THREE.Vector3(-4.56, 1.9, 2.76), look: new THREE.Vector3(-3.16, 0.82, -0.22) },
+    { t: 0.88, label: "6A Resolved Street OTS", fov: 40, pos: new THREE.Vector3(-4.42, 1.82, 2.74), look: new THREE.Vector3(-3.14, 0.88, -0.18) },
     { t: 0.94, label: "6B Morning Walk Release", fov: 37, pos: new THREE.Vector3(-2.1, 2.05, 5.8), look: new THREE.Vector3(-1.8, 1.5, -12.0) },
     { t: 1.0, label: "6C Golden Coastal 1d28a1d Finale", fov: 44, pos: new THREE.Vector3(-1.05, 4.35, 8.8), look: new THREE.Vector3(-0.2, 2.2, -55.0) },
   ];
@@ -243,18 +255,20 @@ export class LivingCityDirector {
     this.sunLight = new THREE.DirectionalLight(this.duskKeyColor, 1.9);
     this.sunLight.position.set(16, 22, 18);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
+    const shadowRes = isMobile ? 768 : 1024;
+    this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 72;
-    this.sunLight.shadow.camera.left = -20;
-    this.sunLight.shadow.camera.right = 20;
-    this.sunLight.shadow.camera.top = 20;
-    this.sunLight.shadow.camera.bottom = -20;
+    this.sunLight.shadow.camera.left = -15;
+    this.sunLight.shadow.camera.right = 15;
+    this.sunLight.shadow.camera.top = 15;
+    this.sunLight.shadow.camera.bottom = -15;
     this.sunLight.shadow.bias = -0.0008;
     this.sunLight.shadow.normalBias = 0.025;
     this.scene.add(this.hemiLight, this.sunLight);
 
-    const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = Math.min(isMobile ? 2 : 4, this.renderer.capabilities.getMaxAnisotropy());
     this.screens = createStoryCanvasScreens(initialCopy);
     this.officeRig = createOfficeEnvironment(maxAniso, this.screens);
     this.district = buildLivingCityDistrict(this.screens, this.officeRig.monitorAnchorWorldPos);
@@ -281,97 +295,125 @@ export class LivingCityDirector {
     }
   }
 
+  private stage2Done = false;
+
   public async startAsync() {
     if (this.disposed) return;
-    this.onProgressLoad?.(15);
-    const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    this.onProgressLoad?.(20);
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
+    const maxAniso = Math.min(isMobile ? 2 : 4, this.renderer.capabilities.getMaxAnisotropy());
 
-    const [duskHdri, dawnHdri, joshRig, remyRig, laptopAsset, clipboardAsset] = await Promise.all([
+    // STAGE 1 — Fast interactive opening (`Scene 01/02 core world + dusk HDRI + hero Josh`): zero blocking wait for Scene 04/05/06 assets
+    const [duskHdri, joshRig] = await Promise.all([
       loadHdriEnvironment(this.renderer, "/story/assets/hdri/kiara_9_dusk_1k.hdr"),
-      loadHdriEnvironment(this.renderer, "/story/assets/hdri/blouberg_sunrise_1_1k.hdr"),
       loadMixamoActor("/story/assets/characters/citizen_josh.glb", 1.8),
-      loadMixamoActor("/story/assets/characters/pedestrian_remy.glb", 1.76),
-      loadNormalizedEnvAsset("/story/assets/city/classic_laptop.glb", { targetHeightMeters: 0.34, maxAnisotropy: maxAniso }),
-      loadNormalizedEnvAsset("/story/assets/city/clipboard.glb", { targetHeightMeters: 0.035, maxAnisotropy: maxAniso }),
-      this.district.prebuildAllAsync(maxAniso),
-      this.officeRig.loadOfficeAsync(),
+      this.district.prebuildStage1Async(maxAniso),
     ]);
     if (this.disposed) {
       duskHdri.dispose();
-      dawnHdri.dispose();
       joshRig.dispose();
-      remyRig.dispose();
       return;
     }
-    this.onProgressLoad?.(70);
+    this.onProgressLoad?.(65);
 
     this.duskEnv = duskHdri;
-    this.dawnEnv = dawnHdri;
     this.scene.environment = duskHdri.envTexture;
     this.scene.environmentIntensity = 0.88;
 
-    // Ground Poly Haven laptop & clipboard cleanly onto Oversight Desk (`x = 22.4, y = 4.74, z = -34.0`)
-    laptopAsset.group.position.set(22.15, 4.74, -34.72);
-    laptopAsset.group.rotation.y = 0.55;
-    clipboardAsset.group.position.set(22.65, 4.74, -33.42);
-    clipboardAsset.group.rotation.y = -0.35;
-    this.officeRig.root.add(laptopAsset.group, clipboardAsset.group);
-
     await Promise.all([
-      joshRig.loadClip("walk", "/story/assets/clips/male_walk.json", { stripRootMotion: true }),
-      joshRig.loadClip("idle", "/story/assets/clips/idle.json"),
-      joshRig.loadClip("looking_down", "/story/assets/clips/looking_down.json"),
-      joshRig.loadClip("texting", "/story/assets/clips/male_texting.json", { stripRootMotion: true }),
-      joshRig.loadClip("happy_idle", "/story/assets/clips/happy_idle.json"),
-      remyRig.loadClip("walk", "/story/assets/clips/walking.json", { stripRootMotion: true }),
-      remyRig.loadClip("idle", "/story/assets/clips/idle.json"),
-      remyRig.loadClip("looking_down", "/story/assets/clips/looking_down.json"),
+      joshRig.loadClip("walk", "/story/assets/clips/male_walk.json", { stripRootMotion: true, loop: true }),
+      joshRig.loadClip("walk_stop", "/story/assets/clips/walk_stop.json", { stripRootMotion: true, loop: false }),
+      joshRig.loadClip("looking_down", "/story/assets/clips/looking_down.json", { loop: false }),
+      joshRig.loadClip("texting", "/story/assets/clips/texting_focused.json", { stripRootMotion: true, loop: false }),
     ]);
-    if (this.disposed) return;
-    this.onProgressLoad?.(88);
+    if (this.disposed) {
+      joshRig.dispose();
+      return;
+    }
 
     tuneHumanRealismMaterials(joshRig);
-    tuneHumanRealismMaterials(remyRig);
 
-    joshRig.root.position.set(-4.35, 0.16, 5.6);
+    joshRig.root.position.set(-4.35, 0.16, 4.9);
     joshRig.root.rotation.y = Math.PI;
     this.scene.add(joshRig.root);
     this.citizen = joshRig;
 
-    remyRig.root.position.set(4.55, 0.16, -6.5);
-    remyRig.root.rotation.y = Math.PI;
-    this.scene.add(remyRig.root);
-    this.pedestrian = remyRig;
-
     this.phoneRig = attachLivingCityPhoneRig(joshRig, this.screens.phoneTexture);
-
-    // Pre-compile ALL shaders across Dusk, Held Phone, Interior Office, Field Repair, and Dawn Coast (`0 post-ready hitches`)
     this.phoneRig.phoneGroup.visible = true;
-    this.district.setShaderWarmup(true);
-    this.officeRig.root.visible = true;
-    for (const [warmEnv, warmP] of [
-      [this.duskEnv.envTexture, 0.0],
-      [this.duskEnv.envTexture, 0.28],
-      [this.dawnEnv.envTexture, 0.54],
-      [this.dawnEnv.envTexture, 0.8],
-      [this.dawnEnv.envTexture, 0.995],
-    ] as const) {
-      this.scene.environment = warmEnv;
-      this.applySceneFrame(warmP, 0);
-      await this.renderer.compileAsync(this.scene, this.camera);
-      this.renderer.render(this.scene, this.camera);
-    }
 
-    this.scene.environment = this.duskEnv.envTexture;
+    this.applySceneFrame(this.smoothProgress, 0);
+    await this.renderer.compileAsync(this.scene, this.camera);
     this.phoneRig.phoneGroup.visible = false;
-    this.district.setShaderWarmup(false);
-    this.applySceneFrame(0, 0);
     this.renderer.render(this.scene, this.camera);
     this.onProgressLoad?.(100);
 
     this.lastNowMs = performance.now();
     this.onReady?.();
     this.startLoop();
+
+    // STAGE 2 — Progressive background streaming (`Office, Remy, Secondary Props, Dawn HDRI`) after Frame 1 paints cleanly
+    setTimeout(() => {
+      void this.runStage2Async(maxAniso);
+    }, 45);
+  }
+
+  private async runStage2Async(maxAniso: number) {
+    if (this.disposed || this.stage2Done) return;
+    try {
+      const [dawnHdri, remyRig, laptopAsset, clipboardAsset] = await Promise.all([
+        loadHdriEnvironment(this.renderer, "/story/assets/hdri/blouberg_sunrise_1_1k.hdr"),
+        loadMixamoActor("/story/assets/characters/pedestrian_remy.glb", 1.76),
+        loadNormalizedEnvAsset("/story/assets/city/classic_laptop.glb", { targetHeightMeters: 0.26, maxAnisotropy: maxAniso }),
+        loadNormalizedEnvAsset("/story/assets/city/clipboard.glb", { targetHeightMeters: 0.025, maxAnisotropy: maxAniso }),
+        this.district.prebuildStage2Async(maxAniso),
+        this.officeRig.loadOfficeAsync(),
+      ]);
+      if (this.disposed) {
+        dawnHdri.dispose();
+        remyRig.dispose();
+        return;
+      }
+
+      this.dawnEnv = dawnHdri;
+      laptopAsset.group.position.set(22.24, 4.76, -34.56);
+      laptopAsset.group.rotation.y = 0.98;
+      clipboardAsset.group.position.set(22.58, 4.76, -33.24);
+      clipboardAsset.group.rotation.y = -0.32;
+      this.officeRig.root.add(laptopAsset.group, clipboardAsset.group);
+
+      await Promise.all([
+        remyRig.loadClip("walk", "/story/assets/clips/walking.json", { stripRootMotion: true, loop: true }),
+        remyRig.loadClip("walk_stop", "/story/assets/clips/walk_stop.json", { stripRootMotion: true, loop: false }),
+        remyRig.loadClip("looking_down", "/story/assets/clips/looking_down.json", { loop: false }),
+      ]);
+      if (this.disposed) {
+        remyRig.dispose();
+        return;
+      }
+
+      tuneHumanRealismMaterials(remyRig);
+      remyRig.root.position.set(4.55, 0.16, -2.0);
+      remyRig.root.rotation.y = Math.PI;
+      this.scene.add(remyRig.root);
+      this.pedestrian = remyRig;
+      this.stage2Done = true;
+
+      // Light warm compile of newly revealed office/street shaders without overwriting current scroll progress
+      const prevEnv = this.scene.environment;
+      const prevOfficeVis = this.officeRig.root.visible;
+      this.officeRig.root.visible = true;
+      this.district.setShaderWarmup(true);
+      await this.renderer.compileAsync(this.scene, this.camera);
+      this.district.setShaderWarmup(false);
+      this.officeRig.root.visible = prevOfficeVis;
+      this.scene.environment = prevEnv;
+      this.applySceneFrame(this.smoothProgress, this.simElapsed);
+      if (typeof window !== "undefined") {
+        (window as unknown as { __STORY_STAGE2_DONE__?: boolean }).__STORY_STAGE2_DONE__ = true;
+      }
+    } catch (err) {
+      console.warn("[LivingCityDirector] Stage 2 background load warning:", err);
+    }
   }
 
   private getActiveDpr() {
@@ -429,7 +471,7 @@ export class LivingCityDirector {
       const shotLabel = this.applySceneFrame(this.smoothProgress, this.simElapsed);
       if (
         this.renderer.shadowMap.enabled &&
-        (this.frameCounter % 3 === 0 || Math.abs(this.smoothProgress - this.lastShadowUpdateP) > 0.002)
+        (this.frameCounter % 4 === 0 || Math.abs(this.smoothProgress - this.lastShadowUpdateP) > 0.015)
       ) {
         this.renderer.shadowMap.needsUpdate = true;
         this.lastShadowUpdateP = this.smoothProgress;
@@ -537,60 +579,110 @@ export class LivingCityDirector {
       }
     }
 
-    // Hero Citizen (`Josh`, 5'11" / 1.80m): walk -> stop & pivot directly toward pothole -> raise phone & tap Submit
+    // Hero Citizen (`Josh`, 5'11" / 1.80m): 100% scroll-deterministic walk -> physical deceleration -> pothole gaze -> pocket phone raise & tap -> calm return walk
     if (this.citizen) {
-      const citizenInFrame = clampedP <= 0.44 || clampedP >= 0.82;
-      const walkU = Math.min(1, clampedP / 0.1);
-      const stopU = smoothstep(0.1, 0.14, clampedP);
-      const morningWalkU = smoothstep(0.92, 0.99, clampedP);
-      const activeZ = 5.6 - walkU * 3.55 - stopU * 0.5 - morningWalkU * 2.1;
+      const citizenInFrame = clampedP <= 0.44 || clampedP >= 0.81;
+
+      // Scene 01 walk (`2` synced cycles = 2.574m) + physical `walk_stop` deceleration (`0.749m`) landing cleanly at `z = 1.577m`
+      const walkU = clamp01(clampedP / 0.095);
+      const stopU = clamp01((clampedP - 0.095) / 0.045);
+      const stopGlide = smoothstep(0, 0.72, stopU);
+
+      // Scene 06 morning release (`0.935 -> 0.995`): `1` synced stride (`1.287m`) + gentle `walk_stop` (`0.749m`)
+      const mWalkU = clamp01((clampedP - 0.935) / 0.036);
+      const mStopU = clamp01((clampedP - 0.971) / 0.024);
+      const mStopGlide = smoothstep(0, 0.72, mStopU);
+
+      const activeZ =
+        4.9 -
+        walkU * 2.574 -
+        stopGlide * 0.749 -
+        mWalkU * 1.287 -
+        mStopGlide * 0.749;
       const posZ = citizenInFrame ? activeZ : -65.0;
 
       this.citizen.root.position.set(-4.35, 0.16, posZ);
       this.district.citizenContactShadow.position.set(-4.35, 0.166, posZ);
 
-      const s1Yaw = THREE.MathUtils.lerp(Math.PI, 1.918, smoothstep(0.095, 0.16, clampedP));
-      const morningYaw = THREE.MathUtils.lerp(1.918, Math.PI, smoothstep(0.91, 0.96, clampedP));
-      this.citizen.root.rotation.y = clampedP < 0.91 ? s1Yaw : morningYaw;
+      const s1Yaw = THREE.MathUtils.lerp(Math.PI, 1.918, smoothstep(0.105, 0.155, clampedP));
+      const morningYaw = THREE.MathUtils.lerp(1.918, Math.PI, smoothstep(0.925, 0.955, clampedP));
+      this.citizen.root.rotation.y = clampedP < 0.925 ? s1Yaw : morningYaw;
 
-      const phoneHoldCh2 = smoothstep(0.165, 0.22, clampedP) * (1 - smoothstep(0.325, 0.365, clampedP));
-      const phoneHoldCh6 = smoothstep(0.83, 0.865, clampedP) * (1 - smoothstep(0.91, 0.945, clampedP));
+      const phoneHoldCh2 =
+        smoothstep(0.165, 0.225, clampedP) * (1 - smoothstep(0.315, 0.365, clampedP));
+      const phoneHoldCh6 =
+        smoothstep(0.83, 0.865, clampedP) * (1 - smoothstep(0.905, 0.938, clampedP));
       const phoneHoldW = Math.max(phoneHoldCh2, phoneHoldCh6);
 
-      const wMorningWalk = smoothstep(0.92, 0.94, clampedP) * (1 - smoothstep(0.975, 0.992, clampedP));
-      const wWalk = Math.max(clampedP < 0.095 ? 1 : 1 - smoothstep(0.085, 0.125, clampedP), wMorningWalk);
-      const wLook = smoothstep(0.115, 0.145, clampedP) * (1 - smoothstep(0.165, 0.205, clampedP));
-      const wTexting = phoneHoldW;
-      const wHappy = smoothstep(0.975, 0.995, clampedP);
-      const wIdle = Math.max(0.04, 1 - Math.min(1, wWalk + wLook + wTexting + wHappy));
-      const sumW = Math.max(0.001, wWalk + wLook + wTexting + wHappy + wIdle);
+      // Stride weights: exact handoff between `walk` (stride end) -> `walk_stop` (deceleration & calm grounded stance)
+      const wS1Walk = clampedP < 0.095 ? 1 - smoothstep(0.088, 0.097, clampedP) : 0;
+      const wMWalk =
+        clampedP >= 0.932 && clampedP < 0.974
+          ? smoothstep(0.932, 0.94, clampedP) * (1 - smoothstep(0.966, 0.974, clampedP))
+          : 0;
+      const wWalk = Math.max(wS1Walk, wMWalk);
 
-      const textProgress = clampedP < 0.5 ? clamp01((clampedP - 0.17) / 0.18) : clamp01((clampedP - 0.83) / 0.1);
+      const wLook =
+        smoothstep(0.125, 0.145, clampedP) * (1 - smoothstep(0.17, 0.195, clampedP)) * 0.42;
+      const wTexting = phoneHoldW;
+      const wStand = Math.max(0.001, 1 - Math.min(1, wWalk + wLook + wTexting));
+      const sumW = Math.max(0.001, wWalk + wLook + wTexting + wStand);
+
+      // Scrubbed clip timestamps (zero non-deterministic modulo jumps)
+      const walkTime =
+        clampedP < 0.5
+          ? walkU * 2.0 * 1.233
+          : 2.466 + mWalkU * 1.233;
+      const walkStopTime =
+        clampedP >= 0.968
+          ? smoothstep(0.968, 0.996, clampedP) * 1.667
+          : clampedP >= 0.092
+            ? Math.min(1.667, clamp01((clampedP - 0.092) / 0.048) * 1.667)
+            : 1.667;
+
+      // Texting clip raises right arm from pocket (`t=0`) to viewing height (`t=1.35..2.65`) and reverses cleanly
+      let textingTime = 0;
+      if (clampedP < 0.5) {
+        if (clampedP <= 0.23) {
+          textingTime = smoothstep(0.165, 0.23, clampedP) * 1.35;
+        } else if (clampedP <= 0.315) {
+          textingTime = 1.35 + ((clampedP - 0.23) / 0.085) * 1.3;
+        } else {
+          textingTime = (1 - smoothstep(0.315, 0.365, clampedP)) * 2.65;
+        }
+      } else {
+        if (clampedP <= 0.865) {
+          textingTime = smoothstep(0.83, 0.865, clampedP) * 1.35;
+        } else if (clampedP <= 0.905) {
+          textingTime = 1.35 + ((clampedP - 0.865) / 0.04) * 0.95;
+        } else {
+          textingTime = (1 - smoothstep(0.905, 0.938, clampedP)) * 2.3;
+        }
+      }
+
       this.citizen.blendWeights(
         {
           walk: wWalk / sumW,
           looking_down: wLook / sumW,
           texting: wTexting / sumW,
-          happy_idle: wHappy / sumW,
-          idle: wIdle / sumW,
+          walk_stop: wStand / sumW,
         },
         {
-          walk: ((walkU * 3.55 + stopU * 0.5 + morningWalkU * 2.1) / 1.29) * 1.233,
-          looking_down: 0.45 + smoothstep(0.12, 0.16, clampedP) * 1.8,
-          texting: 5.2 + textProgress * 4.5 + (elapsed * 0.35) % 2.4,
-          happy_idle: (elapsed * 0.8) % 2.9,
-          idle: elapsed * 0.65,
+          walk: walkTime,
+          looking_down: 0.55 + smoothstep(0.13, 0.165, clampedP) * 0.55,
+          texting: textingTime,
+          walk_stop: walkStopTime,
         }
       );
 
       if (this.phoneRig) {
         if (clampedP <= 0.37) {
-          const wave = smoothstep(0.2, 0.255, clampedP) * (1 - smoothstep(0.275, 0.32, clampedP));
+          const wave = smoothstep(0.205, 0.255, clampedP) * (1 - smoothstep(0.275, 0.32, clampedP));
           const tapProgress = smoothstep(0.245, 0.315, clampedP);
           this.screens.updatePhoneMode("voice", elapsed, wave, tapProgress);
           this.phoneRig.update(phoneHoldCh2, wave, tapProgress);
         } else if (clampedP >= 0.82) {
-          const toastW = smoothstep(0.84, 0.875, clampedP) * (1 - smoothstep(0.915, 0.955, clampedP));
+          const toastW = smoothstep(0.84, 0.875, clampedP) * (1 - smoothstep(0.905, 0.94, clampedP));
           this.screens.updatePhoneMode("resolved", elapsed, toastW, 0);
           this.phoneRig.update(phoneHoldCh6, toastW, 0);
         } else {
@@ -599,26 +691,36 @@ export class LivingCityDirector {
       }
     }
 
-    // Pedestrian (`Remy`): calm opposite-sidewalk stroll -> Scene 05 field verification beside cleared drain
+    // Pedestrian / Field Auditor (`Remy`): 100% deterministic street stroll -> hidden office swap -> calm drain audit -> natural exit walk
     if (this.pedestrian) {
-      const inFieldAudit = clampedP >= 0.62 && clampedP <= 0.86;
-      if (inFieldAudit) {
-        this.pedestrian.root.position.set(-3.45, 0.16, 1.15);
-        this.pedestrian.root.rotation.y = 2.05;
-        const lookPhase = 0.5 + 0.5 * Math.sin(elapsed * 0.85);
-        this.pedestrian.blendWeights(
-          { walk: 0, idle: 0.45 + 0.25 * (1 - lookPhase), looking_down: 0.3 + 0.35 * lookPhase },
-          { walk: 0, idle: elapsed * 0.65, looking_down: 1.1 + 0.45 * Math.sin(elapsed * 0.7) }
-        );
-      } else {
-        const strideDur = 1.4;
-        const cycleDist = 1.501;
-        const travel = (elapsed + clampedP * 28.0) * (cycleDist / strideDur);
-        this.pedestrian.root.position.set(4.55, 0.16, -2.0 - (travel % 28));
+      const strideDur = 1.4;
+      const cycleDist = 1.501;
+      if (clampedP < 0.56) {
+        // East sidewalk stroll driven cleanly by scroll (zero sudden elapsed teleportation)
+        const travel = clampedP * 22.0;
+        this.pedestrian.root.position.set(4.55, 0.16, -2.0 - travel);
         this.pedestrian.root.rotation.y = Math.PI;
         this.pedestrian.blendWeights(
-          { walk: 1, idle: 0, looking_down: 0 },
-          { walk: ((travel / cycleDist) * strideDur) % strideDur, idle: 0, looking_down: 0 }
+          { walk: 1, walk_stop: 0, looking_down: 0 },
+          { walk: ((travel / cycleDist) * strideDur) % strideDur }
+        );
+      } else if (clampedP <= 0.815) {
+        // Calm, restrained post-repair inspection beside cleared road & drain (`grounded walk_stop end stance`)
+        this.pedestrian.root.position.set(-3.45, 0.16, 1.15);
+        this.pedestrian.root.rotation.y = 2.05;
+        this.pedestrian.blendWeights(
+          { walk: 0, walk_stop: 0.78, looking_down: 0.22 },
+          { walk_stop: 1.667, looking_down: 0.7 + clamp01((clampedP - 0.68) / 0.13) * 0.45 }
+        );
+      } else {
+        // Smooth exit walk north along street (`0.815 -> 0.88`) so forward & backward scroll never pop
+        const exitTurn = smoothstep(0.815, 0.835, clampedP);
+        const exitDist = smoothstep(0.822, 0.878, clampedP) * 7.5;
+        this.pedestrian.root.position.set(-3.45 - smoothstep(0.822, 0.85, clampedP) * 0.9, 0.16, 1.15 - exitDist);
+        this.pedestrian.root.rotation.y = THREE.MathUtils.lerp(2.05, Math.PI, exitTurn);
+        this.pedestrian.blendWeights(
+          { walk: exitDist > 0.05 ? 1 : 0, walk_stop: exitDist > 0.05 ? 0 : 1, looking_down: 0 },
+          { walk: ((exitDist / cycleDist) * strideDur) % strideDur, walk_stop: 1.667 }
         );
       }
     }
@@ -640,20 +742,29 @@ export class LivingCityDirector {
 
   public dispose() {
     this.disposed = true;
-    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
     window.removeEventListener("resize", this.handleResize);
     this.renderer.domElement.removeEventListener("webglcontextlost", this.handleContextLost);
-    this.phoneRig?.dispose();
-    this.citizen?.dispose();
-    this.pedestrian?.dispose();
-    this.district.dispose();
-    this.officeRig.dispose();
-    this.screens.dispose();
-    this.duskEnv?.dispose();
-    this.dawnEnv?.dispose();
-    this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
     }
+    if (typeof window !== "undefined") {
+      (window as unknown as { __STORY_STAGE2_DONE__?: boolean }).__STORY_STAGE2_DONE__ = false;
+    }
+    // Defer heavy GPU buffer & PMREM release by one tick so SPA navigation back to '/' never hitches
+    setTimeout(() => {
+      this.phoneRig?.dispose();
+      this.citizen?.dispose();
+      this.pedestrian?.dispose();
+      this.district.dispose();
+      this.officeRig.dispose();
+      this.screens.dispose();
+      this.duskEnv?.dispose();
+      this.dawnEnv?.dispose();
+      this.renderer.dispose();
+    }, 16);
   }
 }

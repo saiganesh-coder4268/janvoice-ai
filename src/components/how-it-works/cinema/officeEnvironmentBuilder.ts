@@ -160,10 +160,12 @@ export function createOfficeEnvironment(
   screenMesh.position.set(0, 0.38, 0.019);
   monitorGroup.add(standBase, standNeck, bezel, screenMesh);
 
-  const keyboard = new THREE.Mesh(track(new THREE.BoxGeometry(0.38, 0.018, 0.14)), mullionMat);
-  keyboard.position.set(22.46, 4.77, -34.0);
+  const keyboard = new THREE.Mesh(track(new THREE.BoxGeometry(0.46, 0.018, 0.16)), mullionMat);
+  keyboard.position.set(22.69, 4.769, -33.94);
   keyboard.rotation.y = Math.PI / 2;
-  root.add(keyboard);
+  const mouse = new THREE.Mesh(track(new THREE.BoxGeometry(0.06, 0.022, 0.1)), mullionMat);
+  mouse.position.set(22.69, 4.771, -33.6);
+  root.add(keyboard, mouse);
 
   // 3. WARM INTERIOR LIGHTING (`task lamp warm amber + controlled ceiling fill preventing tabletop washout`)
   const deskLampLight = new THREE.PointLight("#ffc88a", 4.2, 6.5, 1.6);
@@ -215,7 +217,7 @@ export function createOfficeEnvironment(
       loadNormalizedEnvAsset("/story/assets/env/wood_cabinet.glb", { targetHeightMeters: 1.52, maxAnisotropy }),
       loadNormalizedEnvAsset("/story/assets/env/drawer_cabinet.glb", { targetHeightMeters: 0.7, maxAnisotropy }),
       loadNormalizedEnvAsset("/story/assets/env/books_set.glb", { targetHeightMeters: 0.28, maxAnisotropy }),
-      loadNormalizedEnvAsset("/story/assets/env/binder_notebook.glb", { targetHeightMeters: 0.055, maxAnisotropy }),
+      loadNormalizedEnvAsset("/story/assets/env/binder_notebook.glb", { targetHeightMeters: 0.018, maxAnisotropy }),
       loadNormalizedEnvAsset("/story/assets/env/potted_plant.glb", { targetHeightMeters: 1.38, maxAnisotropy }),
       loadNormalizedEnvAsset("/story/assets/env/ceiling_lamp.glb", { targetHeightMeters: 0.34, maxAnisotropy }),
       loadNormalizedEnvAsset("/story/assets/env/wall_clock.glb", { targetHeightMeters: 0.38, maxAnisotropy }),
@@ -236,16 +238,16 @@ export function createOfficeEnvironment(
     deskAsset.group.rotation.y = -Math.PI / 2;
     root.add(deskAsset.group);
 
-    chairAsset.group.position.set(origin.x + 0.72, origin.y, origin.z);
+    chairAsset.group.position.set(origin.x + 0.78, origin.y, origin.z);
     chairAsset.group.rotation.y = -Math.PI / 2;
     root.add(chairAsset.group);
 
-    lampAsset.group.position.set(22.12, 4.76, -34.58);
-    lampAsset.group.rotation.y = Math.PI * 0.32;
+    lampAsset.group.position.set(22.02, 4.76, -34.92);
+    lampAsset.group.rotation.y = Math.PI * 0.24;
     root.add(lampAsset.group);
 
-    binderAsset.group.position.set(22.38, 4.76, -34.48);
-    binderAsset.group.rotation.y = 0.28;
+    binderAsset.group.position.set(22.34, 4.76, -33.42);
+    binderAsset.group.rotation.y = 0.22;
     root.add(binderAsset.group);
 
     booksAsset.group.position.set(24.95, 5.52, -37.25);
@@ -269,14 +271,11 @@ export function createOfficeEnvironment(
     root.add(clockAsset.group);
 
     await Promise.all([
-      leonardRig.loadClip("sitting_idle", "/story/assets/clips/sitting_idle.json"),
-      leonardRig.loadClip("typing", "/story/assets/clips/typing.json"),
-      leonardRig.loadClip("sitting_talking", "/story/assets/clips/sitting_talking.json"),
-      leonardRig.loadClip("head_nod", "/story/assets/clips/head_nod.json"),
+      leonardRig.loadClip("typing", "/story/assets/clips/typing.json", { loop: false }),
     ]);
 
-    // Elevate root +0.24m so seated pelvis aligns cleanly onto armchair cushion & forearms rest atop desktop
-    leonardRig.root.position.set(origin.x + 0.74, origin.y + 0.24, origin.z);
+    // Ground seated Leonard cleanly onto chair bolster (`y = 4.04m`, feet at floor `4.00m`, thighs clear of desk `4.73m`)
+    leonardRig.root.position.set(origin.x + 0.72, origin.y + 0.04, origin.z);
     leonardRig.root.rotation.y = -Math.PI / 2;
     root.add(leonardRig.root);
     officer = leonardRig;
@@ -289,7 +288,7 @@ export function createOfficeEnvironment(
       return officer;
     },
     loadOfficeAsync,
-    update: (scene04T, interiorActivity, elapsed) => {
+    update: (scene04T, interiorActivity) => {
       deskLampLight.intensity = 1.6 + interiorActivity * 3.8;
       ceilingOfficeLight.intensity = 2.0 + interiorActivity * 3.8;
       monitorGlowLight.intensity = 0.4 + interiorActivity * 1.1;
@@ -300,22 +299,21 @@ export function createOfficeEnvironment(
           return t * t * (3 - 2 * t);
         };
         const p = Math.max(0, Math.min(1, scene04T));
-        const wIdle = 1 - smooth(0.18, 0.42, p);
-        const wType = smooth(0.16, 0.38, p) * (1 - smooth(0.62, 0.86, p));
-        const wNod = smooth(0.58, 0.85, p);
-        const sumW = Math.max(0.001, wIdle + wType + wNod);
+        // Scroll-deterministic keystroke progression that settles into focused screen inspection (`p > 0.56`)
+        const typingTime = 0.32 + smooth(0.1, 0.56, p) * 2.05;
         officer.blendWeights(
           {
-            sitting_idle: wIdle / sumW,
-            typing: wType / sumW,
-            head_nod: wNod / sumW,
+            typing: 1.0,
           },
           {
-            sitting_idle: elapsed * 0.7,
-            typing: elapsed * 0.85,
-            head_nod: smooth(0.58, 1.0, p) * 2.2,
+            typing: typingTime,
           }
         );
+        // Keep gaze directed cleanly toward the monitor screen without standing or drifting hands off keyboard
+        if (officer.headBone) {
+          const reviewFocus = smooth(0.55, 0.92, p);
+          officer.headBone.rotation.x += 0.04 + Math.sin(reviewFocus * Math.PI) * 0.055;
+        }
       }
     },
     dispose: () => {

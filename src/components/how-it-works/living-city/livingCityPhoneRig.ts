@@ -123,15 +123,16 @@ export function attachLivingCityPhoneRig(
     phoneGroup,
     screenFillLight,
     update: (phoneActiveW, waveStrength, tapProgress = 0, forceVisible = false) => {
-      const show = forceVisible || phoneActiveW > 0.3;
+      const show = forceVisible || phoneActiveW > 0.14;
       phoneGroup.visible = show;
 
-      const scaleFade = forceVisible ? 1 : smoothstep(0.28, 0.5, phoneActiveW);
+      // Full 1:1 physical smartphone once lifted out of jacket pocket (`avoid balloon-inflating in open palm`)
+      const scaleFade = forceVisible ? 1 : smoothstep(0.12, 0.24, phoneActiveW);
       const s = Math.max(0.001, scaleFade);
       phoneGroup.scale.set(s, s, s);
 
-      if (show && phoneActiveW > 0.2) {
-        const w = clamp01((phoneActiveW - 0.2) / 0.55);
+      if (show && phoneActiveW > 0.12) {
+        const w = clamp01((phoneActiveW - 0.14) / 0.56);
 
         if (rightArm) {
           tmpQ.copy(rightArm.quaternion).multiply(armReachDeltaQ);
