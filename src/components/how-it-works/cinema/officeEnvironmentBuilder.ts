@@ -11,6 +11,7 @@ import type { StoryCanvasScreensRig } from "./storyCanvasScreens";
 
 export interface OfficeEnvironmentRig {
   root: THREE.Group;
+  lightsGroup: THREE.Group;
   monitorAnchorWorldPos: THREE.Vector3;
   officer: MixamoActorRig | null;
   loadOfficeAsync: () => Promise<void>;
@@ -82,36 +83,52 @@ export function createOfficeEnvironment(
     })
   );
 
-  // Exterior building shell skirt below 2nd floor (`x = 18.8..27.6, y = 0..4.0`) so office floats physically on a real block!
+  // Exterior building shell skirt below 2nd floor (`x = 18.8..27.6, y = 0..4.0`) + warm architectural exterior south facade cladding (`no bare white drywall slab from street view`)
+  const exteriorFacadeMat = track(
+    new THREE.MeshStandardMaterial({ color: "#4e5c6b", roughness: 0.88 })
+  );
   const lowerBuilding = new THREE.Mesh(
     track(new THREE.BoxGeometry(8.8, 4.0, 9.0)),
-    track(new THREE.MeshStandardMaterial({ color: "#4e5c6b", roughness: 0.88 }))
+    exteriorFacadeMat
   );
   lowerBuilding.position.set(23.2, 2.0, -34.0);
-  lowerBuilding.castShadow = true;
+  lowerBuilding.castShadow = false;
   lowerBuilding.receiveShadow = true;
   root.add(lowerBuilding);
+
+  const southExtCladding = new THREE.Mesh(track(new THREE.PlaneGeometry(8.8, 3.55)), exteriorFacadeMat);
+  southExtCladding.position.set(23.2, 5.75, -29.45);
+  root.add(southExtCladding);
 
   const floorMesh = new THREE.Mesh(track(new THREE.BoxGeometry(8.8, 0.18, 9.0)), floorMat);
   floorMesh.position.set(23.2, 3.91, -34.0);
   floorMesh.receiveShadow = true;
   root.add(floorMesh);
 
-  const ceilingMesh = new THREE.Mesh(track(new THREE.BoxGeometry(8.8, 0.22, 9.0)), wallMat);
+  const roofExteriorMat = track(
+    new THREE.MeshStandardMaterial({ color: "#2d3642", roughness: 0.78, metalness: 0.12 })
+  );
+  const ceilingMesh = new THREE.Mesh(track(new THREE.BoxGeometry(8.96, 0.24, 9.16)), roofExteriorMat);
   ceilingMesh.position.set(23.2, 7.46, -34.0);
   root.add(ceilingMesh);
 
-  // Back wall (`+X = 27.55`), North wall (`-Z = -38.45`), South wall (`+Z = -29.55`)
+  // Back wall (`+X = 27.55`), North wall (`-Z = -38.45`), South wall (`+Z = -29.55`), plus exterior slate wrap
   const backWall = new THREE.Mesh(track(new THREE.BoxGeometry(0.18, 3.4, 9.0)), wallMat);
   backWall.position.set(27.55, 5.7, -34.0);
   backWall.receiveShadow = true;
+  const backExtCladding = new THREE.Mesh(track(new THREE.PlaneGeometry(9.06, 3.6)), exteriorFacadeMat);
+  backExtCladding.rotation.y = Math.PI / 2;
+  backExtCladding.position.set(27.66, 5.75, -34.0);
   const northWall = new THREE.Mesh(track(new THREE.BoxGeometry(8.8, 3.4, 0.18)), woodAccentMat);
   northWall.position.set(23.2, 5.7, -38.45);
   northWall.receiveShadow = true;
+  const northExtCladding = new THREE.Mesh(track(new THREE.PlaneGeometry(8.96, 3.6)), exteriorFacadeMat);
+  northExtCladding.rotation.y = Math.PI;
+  northExtCladding.position.set(23.2, 5.75, -38.56);
   const southWall = new THREE.Mesh(track(new THREE.BoxGeometry(8.8, 3.4, 0.18)), wallMat);
   southWall.position.set(23.2, 5.7, -29.55);
   southWall.receiveShadow = true;
-  root.add(backWall, northWall, southWall);
+  root.add(backWall, backExtCladding, northWall, northExtCladding, southWall);
 
   // Panoramic window mullions (`x = 18.85` facing dusk avenue) + low parapet (`y = 4.0..4.55`)
   const parapet = new THREE.Mesh(track(new THREE.BoxGeometry(0.24, 0.56, 9.0)), mullionMat);
@@ -120,7 +137,8 @@ export function createOfficeEnvironment(
   headerBeam.position.set(18.85, 7.22, -34.0);
   root.add(parapet, headerBeam);
 
-  for (const mz of [-38.35, -35.65, -32.35, -29.65]) {
+    // Center bay widened cleanly (`z = -35.65 .. -31.45`) with subtle transom mullions so camera flies unobstructed past monitor front
+  for (const mz of [-38.35, -35.65, -31.45, -29.65]) {
     const mullion = new THREE.Mesh(track(new THREE.BoxGeometry(0.16, 2.7, 0.16)), mullionMat);
     mullion.position.set(18.85, 5.85, mz);
     root.add(mullion);
@@ -128,9 +146,9 @@ export function createOfficeEnvironment(
   const leftWinPane = new THREE.Mesh(track(new THREE.PlaneGeometry(2.55, 2.55)), glassMat);
   leftWinPane.rotation.y = Math.PI / 2;
   leftWinPane.position.set(18.85, 5.82, -37.0);
-  const rightWinPane = new THREE.Mesh(track(new THREE.PlaneGeometry(2.55, 2.55)), glassMat);
+  const rightWinPane = new THREE.Mesh(track(new THREE.PlaneGeometry(1.65, 2.55)), glassMat);
   rightWinPane.rotation.y = Math.PI / 2;
-  rightWinPane.position.set(18.85, 5.82, -31.0);
+  rightWinPane.position.set(18.85, 5.82, -30.55);
   // Center bay (`-35.65 .. -32.35`) subtly glazed on top strip only so camera enters unobstructed
   root.add(leftWinPane, rightWinPane);
 
@@ -167,18 +185,13 @@ export function createOfficeEnvironment(
   mouse.position.set(22.69, 4.771, -33.6);
   root.add(keyboard, mouse);
 
-  // 3. WARM INTERIOR LIGHTING (`task lamp warm amber + controlled ceiling fill preventing tabletop washout`)
-  const deskLampLight = new THREE.PointLight("#ffc88a", 4.2, 6.5, 1.6);
-  deskLampLight.position.set(22.25, 5.45, -34.68);
-  root.add(deskLampLight);
+  // 3. WARM INTERIOR LIGHTING (`single shared office PointLight in lightsGroup keeps shader light count = 2 globally -> instant compile & 60 FPS`)
+  const lightsGroup = new THREE.Group();
+  root.add(lightsGroup);
 
-  const ceilingOfficeLight = new THREE.PointLight("#f2f6ff", 4.6, 12.0, 1.35);
-  ceilingOfficeLight.position.set(22.8, 6.9, -33.8);
-  root.add(ceilingOfficeLight);
-
-  const monitorGlowLight = new THREE.PointLight("#3b82f6", 1.1, 2.2, 2.0);
-  monitorGlowLight.position.set(22.35, 5.15, -34.0);
-  root.add(monitorGlowLight);
+  const ceilingOfficeLight = new THREE.PointLight("#fff2e0", 5.8, 14.0, 1.3);
+  ceilingOfficeLight.position.set(22.45, 6.55, -34.05);
+  lightsGroup.add(ceilingOfficeLight);
 
   let officer: MixamoActorRig | null = null;
 
@@ -283,15 +296,15 @@ export function createOfficeEnvironment(
 
   return {
     root,
+    lightsGroup,
     monitorAnchorWorldPos,
     get officer() {
       return officer;
     },
     loadOfficeAsync,
     update: (scene04T, interiorActivity) => {
-      deskLampLight.intensity = 1.6 + interiorActivity * 3.8;
-      ceilingOfficeLight.intensity = 2.0 + interiorActivity * 3.8;
-      monitorGlowLight.intensity = 0.4 + interiorActivity * 1.1;
+      const act = Math.max(0, Math.min(1, interiorActivity));
+      ceilingOfficeLight.intensity = act * 7.8;
 
       if (officer) {
         const smooth = (e0: number, e1: number, x: number) => {

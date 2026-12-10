@@ -51,38 +51,42 @@ function sampleCamera(
   const k2 = stops[i + 1];
   const k3 = stops[Math.min(last, i + 2)];
 
-  const span01 = Math.max(0.0001, k1.t - k0.t);
   const span = Math.max(0.0001, k2.t - k1.t);
-  const span23 = Math.max(0.0001, k3.t - k2.t);
   const rawU = clamp01((p - k1.t) / span);
   const u2 = rawU * rawU;
-  const u3 = u2 * rawU;
 
-  const h00 = 2 * u3 - 3 * u2 + 1;
-  const h10 = u3 - 2 * u2 + rawU;
-  const h01 = -2 * u3 + 3 * u2;
-  const h11 = u3 - u2;
+  // Centripetal Catmull-Rom (Barry-Goldman alpha=0.5): C1 continuous, zero cusps/overshoots, zero turnaround halts
+  const evalCentripetal = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, out: THREE.Vector3) => {
+    const p0 = k0 === k1 ? a.clone().multiplyScalar(2).sub(c) : a;
+    const p3 = k2 === k3 ? c.clone().multiplyScalar(2).sub(b) : d;
+    const d01 = Math.max(0.01, Math.sqrt(p0.distanceTo(b)));
+    const d12 = Math.max(0.01, Math.sqrt(b.distanceTo(c)));
+    const d23 = Math.max(0.01, Math.sqrt(c.distanceTo(p3)));
+    const t0 = 0;
+    const t1 = d01;
+    const t2 = t1 + d12;
+    const t3 = t2 + d23;
+    const t = t1 + rawU * d12;
 
-  // Monotone Fritsch-Carlson Hermite component prevents non-uniform keyframe overshoot through walls/cabinets
-  const evalScalar = (a: number, b: number, c: number, d: number) => {
-    const s01 = (b - a) / span01;
-    const s12 = (c - b) / span;
-    const s23 = (d - c) / span23;
-    const m1 = k0 === k1 ? s12 * span : s01 * s12 <= 0 ? 0 : span * ((2 * s01 * s12) / (s01 + s12));
-    const m2 = k2 === k3 ? s12 * span : s12 * s23 <= 0 ? 0 : span * ((2 * s12 * s23) / (s12 + s23));
-    return h00 * b + h10 * m1 + h01 * c + h11 * m2;
+    const lerpPt = (v0: THREE.Vector3, v1: THREE.Vector3, s0: number, s1: number, dst: THREE.Vector3) => {
+      const w = (t - s0) / Math.max(0.0001, s1 - s0);
+      dst.lerpVectors(v0, v1, w);
+    };
+    const a1 = new THREE.Vector3();
+    const a2 = new THREE.Vector3();
+    const a3 = new THREE.Vector3();
+    const b1 = new THREE.Vector3();
+    const b2 = new THREE.Vector3();
+    lerpPt(p0, b, t0, t1, a1);
+    lerpPt(b, c, t1, t2, a2);
+    lerpPt(c, p3, t2, t3, a3);
+    lerpPt(a1, a2, t0, t2, b1);
+    lerpPt(a2, a3, t1, t3, b2);
+    lerpPt(b1, b2, t1, t2, out);
   };
 
-  const evalVec = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, out: THREE.Vector3) => {
-    out.set(
-      evalScalar(a.x, b.x, c.x, d.x),
-      evalScalar(a.y, b.y, c.y, d.y),
-      evalScalar(a.z, b.z, c.z, d.z)
-    );
-  };
-
-  evalVec(k0.pos, k1.pos, k2.pos, k3.pos, outPos);
-  evalVec(k0.look, k1.look, k2.look, k3.look, outLook);
+  evalCentripetal(k0.pos, k1.pos, k2.pos, k3.pos, outPos);
+  evalCentripetal(k0.look, k1.look, k2.look, k3.look, outLook);
 
   // Corridor boundary guard (`buildings sit at |x| >= 6.82` along main street except intersection & Ch4 wing `0.43..0.72`)
   if (p < 0.43 || p > 0.72) {
@@ -122,7 +126,6 @@ export class LivingCityDirector {
   private lastShadowUpdateP = -1;
 
   private duskEnv: { envTexture: THREE.Texture; rawEquirect: THREE.DataTexture; dispose: () => void } | null = null;
-  private dawnEnv: { envTexture: THREE.Texture; rawEquirect: THREE.DataTexture; dispose: () => void } | null = null;
 
   private duskBg = new THREE.Color("#142133");
   private dawnBg = new THREE.Color("#c6dff5");
@@ -154,31 +157,33 @@ export class LivingCityDirector {
   private tmpLook = new THREE.Vector3();
 
   private shots: ShotKeyframe[] = [
-    // Scene 01 — Aerial Coastal District Descent & Citizen Notices (`0.00 -> 0.16`)
-    { t: 0.0, label: "1A Aerial Coastal District", fov: 44, pos: new THREE.Vector3(0.6, 22.8, 22.0), look: new THREE.Vector3(0.0, 2.5, -28.0) },
-    { t: 0.08, label: "1B Track Sidewalk Walk", fov: 37, pos: new THREE.Vector3(-1.5, 1.72, 6.8), look: new THREE.Vector3(-4.1, 1.18, 2.2) },
-    { t: 0.14, label: "1C Notice Broken Road", fov: 36, pos: new THREE.Vector3(-1.35, 1.62, 4.75), look: new THREE.Vector3(-3.35, 0.86, 1.15) },
+    // Scene 01 — Aerial Coastal District Descent & Citizen Notices (`0.00 -> 0.16`, corridor-clear of canopy)
+    { t: 0.0, label: "1A Aerial Coastal District", fov: 44, pos: new THREE.Vector3(0.4, 21.5, 22.0), look: new THREE.Vector3(0.0, 2.5, -28.0) },
+    { t: 0.085, label: "1B Track Sidewalk Walk", fov: 37, pos: new THREE.Vector3(-0.95, 1.88, 7.6), look: new THREE.Vector3(-3.85, 1.15, 2.2) },
+    { t: 0.145, label: "1C Notice Broken Road", fov: 37, pos: new THREE.Vector3(-2.15, 1.68, 4.35), look: new THREE.Vector3(-3.45, 0.96, 1.15) },
 
-    // Scene 02 — Pothole-Facing Over-Right-Shoulder Grip & Submit Tap (`0.16 -> 0.36`, verified P2 Pothole OTS)
-    { t: 0.2, label: "2A Turn & Raise Phone", fov: 39, pos: new THREE.Vector3(-4.52, 1.88, 2.66), look: new THREE.Vector3(-3.22, 0.9, -0.15) },
-    { t: 0.28, label: "2B Reporting Pothole OTS", fov: 40, pos: new THREE.Vector3(-4.42, 1.82, 2.74), look: new THREE.Vector3(-3.14, 0.88, -0.18) },
-    { t: 0.35, label: "2C Submit & Transmit", fov: 38, pos: new THREE.Vector3(-3.85, 1.82, 2.85), look: new THREE.Vector3(-2.85, 1.18, -2.5) },
+    // Scene 02 — Pothole-Facing OTS Grip, Voice, Photo Evidence, Upload & Beam Launch (`0.16 -> 0.36`)
+    { t: 0.195, label: "2A Turn & Raise Phone", fov: 39, pos: new THREE.Vector3(-4.68, 1.8, 3.02), look: new THREE.Vector3(-3.55, 1.12, 0.85) },
+    { t: 0.258, label: "2B Reporting Pothole OTS", fov: 39, pos: new THREE.Vector3(-4.46, 1.82, 2.54), look: new THREE.Vector3(-3.48, 1.12, 0.42) },
+    { t: 0.312, label: "2C Upload Confirmed & Launch", fov: 39, pos: new THREE.Vector3(-4.3, 1.84, 2.7), look: new THREE.Vector3(-3.18, 1.24, -0.35) },
+    { t: 0.36, label: "2D Follow Telemetry Arc", fov: 37, pos: new THREE.Vector3(-1.35, 2.02, -2.6), look: new THREE.Vector3(3.8, 1.72, -12.8) },
 
-    // Scene 03 — Structured Intelligence & Cross-Street Corner (`0.36 -> 0.50`)
-    { t: 0.42, label: "3A AI Extraction Kiosk", fov: 33, pos: new THREE.Vector3(2.25, 1.92, -9.2), look: new THREE.Vector3(4.65, 1.72, -13.2) },
-    { t: 0.48, label: "3B Oversight Window Approach", fov: 36, pos: new THREE.Vector3(12.5, 5.4, -27.0), look: new THREE.Vector3(21.6, 5.15, -34.0) },
+    // Scene 03 — Structured Intelligence & Elevated Intersection Crane into Open Window (`0.36 -> 0.50`)
+    { t: 0.415, label: "3A AI Extraction Kiosk", fov: 35, pos: new THREE.Vector3(1.85, 1.92, -9.0), look: new THREE.Vector3(4.35, 1.66, -13.2) },
+    { t: 0.458, label: "3A Intersection Crane", fov: 38, pos: new THREE.Vector3(3.8, 5.55, -24.2), look: new THREE.Vector3(16.5, 5.15, -32.8) },
+    { t: 0.49, label: "3B Oversight Window Approach", fov: 36, pos: new THREE.Vector3(14.2, 5.56, -33.0), look: new THREE.Vector3(22.3, 5.08, -33.95) },
 
-    // Scene 04 — Civic Oversight Office (`0.50 -> 0.68`)
-    { t: 0.54, label: "4A Oversight Office", fov: 40, pos: new THREE.Vector3(24.55, 5.62, -31.15), look: new THREE.Vector3(21.85, 5.02, -34.45) },
+    // Scene 04 — Civic Oversight Office (`0.50 -> 0.68`, flies cleanly +Z side of monitor so monitor back NEVER covers Leonard!)
+    { t: 0.545, label: "4A Oversight Office", fov: 40, pos: new THREE.Vector3(23.85, 5.58, -31.8), look: new THREE.Vector3(22.02, 5.04, -34.02) },
     { t: 0.62, label: "4B Monitor Priority Queue", fov: 32, pos: new THREE.Vector3(24.08, 5.38, -32.16), look: new THREE.Vector3(22.02, 5.1, -34.02) },
-    { t: 0.67, label: "4C Window Exit", fov: 37, pos: new THREE.Vector3(16.5, 5.5, -28.0), look: new THREE.Vector3(3.2, 3.1, -18.0) },
+    { t: 0.67, label: "4C Window Exit", fov: 37, pos: new THREE.Vector3(14.2, 5.5, -33.2), look: new THREE.Vector3(2.4, 2.8, -14.0) },
 
     // Scene 05 — Pre-Dawn Accountability & Field Verification (`0.68 -> 0.83`)
     { t: 0.73, label: "5A Pre-Dawn Transition", fov: 39, pos: new THREE.Vector3(6.5, 4.6, -15.5), look: new THREE.Vector3(-2.6, 1.25, -1.5) },
     { t: 0.8, label: "5B Accountability & Field Audit", fov: 35, pos: new THREE.Vector3(1.05, 1.78, 4.15), look: new THREE.Vector3(-3.25, 1.05, -0.35) },
 
     // Scene 06 — Resolved Notification & Golden Morning Coast (`0.83 -> 1.00`)
-    { t: 0.88, label: "6A Resolved Street OTS", fov: 40, pos: new THREE.Vector3(-4.42, 1.82, 2.74), look: new THREE.Vector3(-3.14, 0.88, -0.18) },
+    { t: 0.88, label: "6A Resolved Street OTS", fov: 40, pos: new THREE.Vector3(-4.38, 1.72, 2.26), look: new THREE.Vector3(-3.82, 1.32, 1.05) },
     { t: 0.94, label: "6B Morning Walk Release", fov: 37, pos: new THREE.Vector3(-2.1, 2.05, 5.8), look: new THREE.Vector3(-1.8, 1.5, -12.0) },
     { t: 1.0, label: "6C Golden Coastal 1d28a1d Finale", fov: 44, pos: new THREE.Vector3(-1.05, 4.35, 8.8), look: new THREE.Vector3(-0.2, 2.2, -55.0) },
   ];
@@ -272,7 +277,7 @@ export class LivingCityDirector {
     this.screens = createStoryCanvasScreens(initialCopy);
     this.officeRig = createOfficeEnvironment(maxAniso, this.screens);
     this.district = buildLivingCityDistrict(this.screens, this.officeRig.monitorAnchorWorldPos);
-    this.scene.add(this.district.root, this.officeRig.root);
+    this.scene.add(this.district.root, this.officeRig.root, this.officeRig.lightsGroup);
 
     window.addEventListener("resize", this.handleResize);
   }
@@ -295,125 +300,107 @@ export class LivingCityDirector {
     }
   }
 
-  private stage2Done = false;
-
   public async startAsync() {
     if (this.disposed) return;
     this.onProgressLoad?.(20);
     const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
     const maxAniso = Math.min(isMobile ? 2 : 4, this.renderer.capabilities.getMaxAnisotropy());
 
-    // STAGE 1 — Fast interactive opening (`Scene 01/02 core world + dusk HDRI + hero Josh`): zero blocking wait for Scene 04/05/06 assets
-    const [duskHdri, joshRig] = await Promise.all([
+    // Unified fast boot: compile & upload ALL world/office/street assets cleanly BEFORE onReady (`0 mid-scroll freeze frames!`)
+    const [duskHdri, joshRig, remyRig, laptopAsset, clipboardAsset] = await Promise.all([
       loadHdriEnvironment(this.renderer, "/story/assets/hdri/kiara_9_dusk_1k.hdr"),
       loadMixamoActor("/story/assets/characters/citizen_josh.glb", 1.8),
-      this.district.prebuildStage1Async(maxAniso),
+      loadMixamoActor("/story/assets/characters/pedestrian_remy.glb", 1.76),
+      loadNormalizedEnvAsset("/story/assets/city/classic_laptop.glb", { targetHeightMeters: 0.26, maxAnisotropy: maxAniso }),
+      loadNormalizedEnvAsset("/story/assets/city/clipboard.glb", { targetHeightMeters: 0.025, maxAnisotropy: maxAniso }),
+      this.district.prebuildAllAsync(maxAniso),
+      this.officeRig.loadOfficeAsync(),
     ]);
     if (this.disposed) {
       duskHdri.dispose();
       joshRig.dispose();
+      remyRig.dispose();
       return;
     }
-    this.onProgressLoad?.(65);
+    this.onProgressLoad?.(68);
 
     this.duskEnv = duskHdri;
     this.scene.environment = duskHdri.envTexture;
     this.scene.environmentIntensity = 0.88;
+
+    laptopAsset.group.position.set(22.24, 4.76, -34.56);
+    laptopAsset.group.rotation.y = 0.98;
+    clipboardAsset.group.position.set(22.58, 4.76, -33.24);
+    clipboardAsset.group.rotation.y = -0.32;
+    this.officeRig.root.add(laptopAsset.group, clipboardAsset.group);
 
     await Promise.all([
       joshRig.loadClip("walk", "/story/assets/clips/male_walk.json", { stripRootMotion: true, loop: true }),
       joshRig.loadClip("walk_stop", "/story/assets/clips/walk_stop.json", { stripRootMotion: true, loop: false }),
       joshRig.loadClip("looking_down", "/story/assets/clips/looking_down.json", { loop: false }),
       joshRig.loadClip("texting", "/story/assets/clips/texting_focused.json", { stripRootMotion: true, loop: false }),
+      remyRig.loadClip("walk", "/story/assets/clips/walking.json", { stripRootMotion: true, loop: true }),
+      remyRig.loadClip("walk_stop", "/story/assets/clips/walk_stop.json", { stripRootMotion: true, loop: false }),
+      remyRig.loadClip("looking_down", "/story/assets/clips/looking_down.json", { loop: false }),
     ]);
     if (this.disposed) {
       joshRig.dispose();
+      remyRig.dispose();
       return;
     }
 
     tuneHumanRealismMaterials(joshRig);
+    tuneHumanRealismMaterials(remyRig);
 
     joshRig.root.position.set(-4.35, 0.16, 4.9);
     joshRig.root.rotation.y = Math.PI;
     this.scene.add(joshRig.root);
     this.citizen = joshRig;
 
+    remyRig.root.position.set(4.55, 0.16, -2.0);
+    remyRig.root.rotation.y = Math.PI;
+    this.scene.add(remyRig.root);
+    this.pedestrian = remyRig;
+
     this.phoneRig = attachLivingCityPhoneRig(joshRig, this.screens.phoneTexture);
     this.phoneRig.phoneGroup.visible = true;
-
-    this.applySceneFrame(this.smoothProgress, 0);
+    this.officeRig.root.visible = true;
+    this.district.setShaderWarmup(true);
+    this.applySceneFrame(0, 0);
     await this.renderer.compileAsync(this.scene, this.camera);
+
+    // Pre-upload office & Scene 03/05 VBOs/textures into 16x16 offscreen RT before first user frame -> zero Scene 03 stall
+    const warmRT = new THREE.WebGLRenderTarget(16, 16);
+    const warmCam = new THREE.PerspectiveCamera(42, 1, 0.2, 80);
+    this.officeRig.root.visible = true;
+    this.officeRig.update(0.5, 1.0, 0);
+    warmCam.position.set(14.2, 5.5, -33.0);
+    warmCam.lookAt(22.2, 5.0, -34.0);
+    this.renderer.setRenderTarget(warmRT);
+    this.renderer.render(this.scene, warmCam);
+    warmCam.position.set(3.8, 5.55, -24.2);
+    warmCam.lookAt(16.5, 5.15, -32.8);
+    this.renderer.render(this.scene, warmCam);
+    this.renderer.setRenderTarget(null);
+    this.renderer.initTexture(this.screens.phoneTexture);
+    this.renderer.initTexture(this.screens.understandingTexture);
+    this.renderer.initTexture(this.screens.monitorTexture);
+    this.renderer.initTexture(this.screens.resolutionTexture);
+    warmRT.dispose();
+
     this.phoneRig.phoneGroup.visible = false;
+    this.district.setShaderWarmup(false);
+    this.officeRig.root.visible = false;
+    this.applySceneFrame(this.smoothProgress, 0);
     this.renderer.render(this.scene, this.camera);
+    if (typeof window !== "undefined") {
+      (window as unknown as { __STORY_STAGE2_DONE__?: boolean }).__STORY_STAGE2_DONE__ = true;
+    }
     this.onProgressLoad?.(100);
 
     this.lastNowMs = performance.now();
     this.onReady?.();
     this.startLoop();
-
-    // STAGE 2 — Progressive background streaming (`Office, Remy, Secondary Props, Dawn HDRI`) after Frame 1 paints cleanly
-    setTimeout(() => {
-      void this.runStage2Async(maxAniso);
-    }, 45);
-  }
-
-  private async runStage2Async(maxAniso: number) {
-    if (this.disposed || this.stage2Done) return;
-    try {
-      const [dawnHdri, remyRig, laptopAsset, clipboardAsset] = await Promise.all([
-        loadHdriEnvironment(this.renderer, "/story/assets/hdri/blouberg_sunrise_1_1k.hdr"),
-        loadMixamoActor("/story/assets/characters/pedestrian_remy.glb", 1.76),
-        loadNormalizedEnvAsset("/story/assets/city/classic_laptop.glb", { targetHeightMeters: 0.26, maxAnisotropy: maxAniso }),
-        loadNormalizedEnvAsset("/story/assets/city/clipboard.glb", { targetHeightMeters: 0.025, maxAnisotropy: maxAniso }),
-        this.district.prebuildStage2Async(maxAniso),
-        this.officeRig.loadOfficeAsync(),
-      ]);
-      if (this.disposed) {
-        dawnHdri.dispose();
-        remyRig.dispose();
-        return;
-      }
-
-      this.dawnEnv = dawnHdri;
-      laptopAsset.group.position.set(22.24, 4.76, -34.56);
-      laptopAsset.group.rotation.y = 0.98;
-      clipboardAsset.group.position.set(22.58, 4.76, -33.24);
-      clipboardAsset.group.rotation.y = -0.32;
-      this.officeRig.root.add(laptopAsset.group, clipboardAsset.group);
-
-      await Promise.all([
-        remyRig.loadClip("walk", "/story/assets/clips/walking.json", { stripRootMotion: true, loop: true }),
-        remyRig.loadClip("walk_stop", "/story/assets/clips/walk_stop.json", { stripRootMotion: true, loop: false }),
-        remyRig.loadClip("looking_down", "/story/assets/clips/looking_down.json", { loop: false }),
-      ]);
-      if (this.disposed) {
-        remyRig.dispose();
-        return;
-      }
-
-      tuneHumanRealismMaterials(remyRig);
-      remyRig.root.position.set(4.55, 0.16, -2.0);
-      remyRig.root.rotation.y = Math.PI;
-      this.scene.add(remyRig.root);
-      this.pedestrian = remyRig;
-      this.stage2Done = true;
-
-      // Light warm compile of newly revealed office/street shaders without overwriting current scroll progress
-      const prevEnv = this.scene.environment;
-      const prevOfficeVis = this.officeRig.root.visible;
-      this.officeRig.root.visible = true;
-      this.district.setShaderWarmup(true);
-      await this.renderer.compileAsync(this.scene, this.camera);
-      this.district.setShaderWarmup(false);
-      this.officeRig.root.visible = prevOfficeVis;
-      this.scene.environment = prevEnv;
-      this.applySceneFrame(this.smoothProgress, this.simElapsed);
-      if (typeof window !== "undefined") {
-        (window as unknown as { __STORY_STAGE2_DONE__?: boolean }).__STORY_STAGE2_DONE__ = true;
-      }
-    } catch (err) {
-      console.warn("[LivingCityDirector] Stage 2 background load warning:", err);
-    }
   }
 
   private getActiveDpr() {
@@ -558,25 +545,17 @@ export class LivingCityDirector {
       THREE.MathUtils.lerp(18, 12, morningT)
     );
 
-    if (this.dawnEnv && morningT > 0.45 && this.scene.environment !== this.dawnEnv.envTexture) {
-      this.scene.environment = this.dawnEnv.envTexture;
-      this.scene.environmentIntensity = 1.05;
-    } else if (this.duskEnv && morningT <= 0.45 && this.scene.environment !== this.duskEnv.envTexture) {
-      this.scene.environment = this.duskEnv.envTexture;
-      this.scene.environmentIntensity = 0.88;
-    }
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.88, 1.16, morningT);
 
-    this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.06, 1.14, morningT);
+    this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.06, 1.15, morningT);
 
     this.district.updateAtmosphereAndTraffic(clampedP, morningT, elapsed);
     const showOffice = clampedP >= 0.45 && clampedP <= 0.72;
     this.officeRig.root.visible = showOffice;
     const scene04T = clamp01((clampedP - 0.5) / 0.17);
-    if (showOffice) {
-      this.officeRig.update(scene04T, Math.max(0.25, interiorT), elapsed);
-      if (interiorT > 0.05) {
-        this.screens.updateMonitorScroll(scene04T);
-      }
+    this.officeRig.update(scene04T, showOffice ? Math.max(0.25, interiorT) : 0, elapsed);
+    if (showOffice && interiorT > 0.05) {
+      this.screens.updateMonitorScroll(scene04T);
     }
 
     // Hero Citizen (`Josh`, 5'11" / 1.80m): 100% scroll-deterministic walk -> physical deceleration -> pothole gaze -> pocket phone raise & tap -> calm return walk
@@ -609,7 +588,7 @@ export class LivingCityDirector {
       this.citizen.root.rotation.y = clampedP < 0.925 ? s1Yaw : morningYaw;
 
       const phoneHoldCh2 =
-        smoothstep(0.165, 0.225, clampedP) * (1 - smoothstep(0.315, 0.365, clampedP));
+        smoothstep(0.165, 0.22, clampedP) * (1 - smoothstep(0.335, 0.375, clampedP));
       const phoneHoldCh6 =
         smoothstep(0.83, 0.865, clampedP) * (1 - smoothstep(0.905, 0.938, clampedP));
       const phoneHoldW = Math.max(phoneHoldCh2, phoneHoldCh6);
@@ -640,15 +619,15 @@ export class LivingCityDirector {
             ? Math.min(1.667, clamp01((clampedP - 0.092) / 0.048) * 1.667)
             : 1.667;
 
-      // Texting clip raises right arm from pocket (`t=0`) to viewing height (`t=1.35..2.65`) and reverses cleanly
+      // Texting clip raises right arm from pocket (`t=0`) to steady OTS viewing height through Upload confirmation (`0.335`), then reverses
       let textingTime = 0;
       if (clampedP < 0.5) {
-        if (clampedP <= 0.23) {
-          textingTime = smoothstep(0.165, 0.23, clampedP) * 1.35;
-        } else if (clampedP <= 0.315) {
-          textingTime = 1.35 + ((clampedP - 0.23) / 0.085) * 1.3;
+        if (clampedP <= 0.225) {
+          textingTime = smoothstep(0.165, 0.225, clampedP) * 1.35;
+        } else if (clampedP <= 0.335) {
+          textingTime = 1.35 + ((clampedP - 0.225) / 0.11) * 1.3;
         } else {
-          textingTime = (1 - smoothstep(0.315, 0.365, clampedP)) * 2.65;
+          textingTime = (1 - smoothstep(0.335, 0.375, clampedP)) * 2.65;
         }
       } else {
         if (clampedP <= 0.865) {
@@ -676,14 +655,15 @@ export class LivingCityDirector {
       );
 
       if (this.phoneRig) {
-        if (clampedP <= 0.37) {
-          const wave = smoothstep(0.205, 0.255, clampedP) * (1 - smoothstep(0.275, 0.32, clampedP));
-          const tapProgress = smoothstep(0.245, 0.315, clampedP);
-          this.screens.updatePhoneMode("voice", elapsed, wave, tapProgress);
+        if (phoneHoldCh2 > 0.05) {
+          const uploadProgress = clamp01((clampedP - 0.19) / 0.115);
+          const wave = smoothstep(0.185, 0.22, clampedP) * (1 - smoothstep(0.25, 0.285, clampedP));
+          const tapProgress = smoothstep(0.245, 0.295, clampedP);
+          this.screens.updatePhoneMode("voice", uploadProgress, wave, tapProgress);
           this.phoneRig.update(phoneHoldCh2, wave, tapProgress);
-        } else if (clampedP >= 0.82) {
+        } else if (phoneHoldCh6 > 0.05) {
           const toastW = smoothstep(0.84, 0.875, clampedP) * (1 - smoothstep(0.905, 0.94, clampedP));
-          this.screens.updatePhoneMode("resolved", elapsed, toastW, 0);
+          this.screens.updatePhoneMode("resolved", toastW, toastW, 0);
           this.phoneRig.update(phoneHoldCh6, toastW, 0);
         } else {
           this.phoneRig.update(0, 0, 0);
@@ -763,7 +743,6 @@ export class LivingCityDirector {
       this.officeRig.dispose();
       this.screens.dispose();
       this.duskEnv?.dispose();
-      this.dawnEnv?.dispose();
       this.renderer.dispose();
     }, 16);
   }

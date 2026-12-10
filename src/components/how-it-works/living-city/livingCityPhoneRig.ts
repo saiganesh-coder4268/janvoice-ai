@@ -92,8 +92,8 @@ export function attachLivingCityPhoneRig(
     actor.root.add(phoneGroup);
   }
 
+  // Omit extra scene PointLight so PBR shader light count stays minimal & fast-compiling
   const screenFillLight = new THREE.PointLight("#9ac8ff", 0, 0.85, 1.0);
-  actor.root.add(screenFillLight);
 
   const midDistalBones = [
     "righthandindex2", "righthandindex3",

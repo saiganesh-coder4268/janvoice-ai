@@ -150,10 +150,11 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
     a.src = "/after-pothole.jpg";
   }
 
-  const paintPhone = (mode: "voice" | "resolved", waveSeed: number, waveStrength: number, tapProgress = 0) => {
-    const submitted = tapProgress >= 0.68;
-    const pressing = tapProgress > 0.25 && tapProgress < 0.68;
-    const key = `${mode}-${Math.round(waveSeed * 4)}-${Math.round(waveStrength * 6)}-${submitted ? 2 : pressing ? 1 : 0}-${copy.voiceUi.submitReport}`;
+  const paintPhone = (mode: "voice" | "resolved", progressSeed: number, waveStrength: number, tapProgress = 0) => {
+    const uploadU = Math.max(0, Math.min(1, progressSeed));
+    const step = Math.round(uploadU * 20);
+    const tapBucket = tapProgress >= 0.72 ? 3 : tapProgress >= 0.42 ? 2 : tapProgress > 0.15 ? 1 : 0;
+    const key = `${mode}-${step}-${Math.round(waveStrength * 4)}-${tapBucket}-${!!beforeImg}-${!!afterImg}-${copy.voiceUi.submitReport}`;
     if (key === lastPhoneKey) return;
     lastPhoneKey = key;
 
@@ -169,88 +170,141 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
       c.fill();
 
       // Status bar & JanVoice brand header
-      c.fillStyle = "#2563EB";
-      roundRect(c, 36, 70, 440, 86, 22);
+      const isUploaded = uploadU >= 0.82 || tapProgress >= 0.78;
+      const isUploading = !isUploaded && (uploadU >= 0.62 || tapProgress >= 0.42);
+      const headerCol = isUploaded ? "#059669" : "#2563EB";
+      c.fillStyle = headerCol;
+      roundRect(c, 34, 62, 444, 82, 22);
       c.fill();
       c.fillStyle = "#ffffff";
       c.font = "700 28px system-ui, sans-serif";
-      c.fillText("JanVoice", 60, 122);
+      c.fillText("JanVoice", 58, 113);
       c.fillStyle = "#dbeafe";
-      c.font = "600 20px monospace";
-      c.fillText(copy.voiceUi.listening.toUpperCase(), 240, 121);
+      c.font = "700 18px monospace";
+      const headerStatus = isUploaded
+        ? "UPLOADED"
+        : isUploading
+          ? "SENDING"
+          : copy.voiceUi.listening.toUpperCase();
+      c.fillText(headerStatus, 265, 112);
 
-      // Voice Waveform Bars
+      // Voice Waveform Bars (compact sleek recorder card)
       c.fillStyle = "#16223a";
-      roundRect(c, 36, 184, 440, 190, 24);
+      roundRect(c, 34, 162, 444, 134, 22);
       c.fill();
       const bars = 20;
+      const phase = uploadU * 14.0;
       for (let i = 0; i < bars; i++) {
-        const amp =
-          0.25 +
-          Math.abs(Math.sin(waveSeed * 2.4 + i * 0.68)) * 0.65 * Math.max(0.25, waveStrength);
-        const bh = Math.round(amp * 124);
-        const bx = 66 + i * 19;
-        const by = 279 - bh / 2;
-        c.fillStyle = i % 3 === 0 ? "#60a5fa" : "#2563EB";
+        const amp = isUploaded
+          ? 0.16
+          : 0.22 + Math.abs(Math.sin(phase + i * 0.68)) * 0.68 * Math.max(0.28, waveStrength);
+        const bh = Math.round(amp * 86);
+        const bx = 64 + i * 19;
+        const by = 229 - bh / 2;
+        c.fillStyle = isUploaded ? "#34d399" : i % 3 === 0 ? "#60a5fa" : "#2563EB";
         roundRect(c, bx, by, 10, bh, 5);
         c.fill();
       }
 
-      // Live Telugu & Translated Transcript
+      // Live Telugu & Translated Transcript (progressive reveal across uploadU)
       c.fillStyle = "#111c32";
-      roundRect(c, 36, 404, 440, 320, 24);
+      roundRect(c, 34, 314, 444, 248, 22);
       c.fill();
-      c.strokeStyle = "rgba(59,130,246,0.45)";
+      c.strokeStyle = isUploaded ? "rgba(52,211,153,0.55)" : "rgba(59,130,246,0.45)";
       c.lineWidth = 2;
       c.stroke();
 
+      const teRatio = Math.min(1, Math.max(0.18, uploadU / 0.36));
+      const teText = copy.voiceUi.recordedSampleTe;
+      const teVis = teText.slice(0, Math.max(8, Math.round(teText.length * teRatio)));
       c.fillStyle = "#7dd3fc";
-      c.font = "600 24px system-ui, sans-serif";
-      wrapLines(c, copy.voiceUi.recordedSampleTe, 390)
-        .slice(0, 3)
-        .forEach((ln, idx) => c.fillText(ln, 60, 460 + idx * 36));
-
-      c.fillStyle = "#e2e8f0";
-      c.font = "500 24px system-ui, sans-serif";
-      wrapLines(c, copy.voiceUi.translatedSample, 390)
-        .slice(0, 3)
-        .forEach((ln, idx) => c.fillText(ln, 60, 602 + idx * 34));
-
-      // Location Chip
-      c.fillStyle = "#17253d";
-      roundRect(c, 36, 754, 440, 74, 18);
-      c.fill();
-      c.fillStyle = "#60a5fa";
-      c.beginPath();
-      c.arc(72, 791, 10, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = "#cbd5e1";
       c.font = "600 22px system-ui, sans-serif";
-      c.fillText(copy.voiceUi.attachLocation, 96, 799);
+      wrapLines(c, teVis, 396)
+        .slice(0, 3)
+        .forEach((ln, idx) => c.fillText(ln, 56, 362 + idx * 32));
 
-      // Submit Action Button (visual tap + submitted confirmation state synced with citizen thumb tap)
-      if (submitted) {
+      const enRatio = Math.min(1, Math.max(0, (uploadU - 0.14) / 0.32));
+      if (enRatio > 0.05) {
+        const enText = copy.voiceUi.translatedSample;
+        const enVis = enText.slice(0, Math.max(6, Math.round(enText.length * enRatio)));
+        c.fillStyle = "#e2e8f0";
+        c.font = "500 22px system-ui, sans-serif";
+        wrapLines(c, enVis, 396)
+          .slice(0, 3)
+          .forEach((ln, idx) => c.fillText(ln, 56, 474 + idx * 30));
+      }
+
+      // Attached Pothole Evidence Card + GPS Pin (`appears cleanly as speech completes`)
+      const attachAlpha = Math.min(1, Math.max(0, (uploadU - 0.25) / 0.22));
+      c.fillStyle = "#17253d";
+      roundRect(c, 34, 580, 444, 152, 20);
+      c.fill();
+      if (attachAlpha > 0.08) {
+        c.save();
+        c.globalAlpha = attachAlpha;
+        if (beforeImg) {
+          c.save();
+          roundRect(c, 50, 596, 132, 120, 14);
+          c.clip();
+          c.drawImage(beforeImg, 50, 596, 132, 120);
+          c.restore();
+        } else {
+          c.fillStyle = "#1e293b";
+          roundRect(c, 50, 596, 132, 120, 14);
+          c.fill();
+        }
+        c.fillStyle = "#60a5fa";
+        c.font = "700 17px monospace";
+        c.fillText("PHOTO + GPS ATTACHED", 198, 634);
+        c.fillStyle = "#f1f5f9";
+        c.font = "600 21px system-ui, sans-serif";
+        wrapLines(c, copy.voiceUi.attachLocation, 260)
+          .slice(0, 2)
+          .forEach((ln, idx) => c.fillText(ln, 198, 668 + idx * 28));
+        c.restore();
+      } else {
+        c.fillStyle = "#64748b";
+        c.font = "500 20px system-ui, sans-serif";
+        c.fillText(copy.voiceUi.attachLocation, 56, 662);
+      }
+
+      // Real Submit -> Uploading Progress Bar -> Green Uploaded Toast
+      const pressing = tapProgress > 0.18 && tapProgress < 0.72 && !isUploaded;
+      if (isUploaded) {
         c.fillStyle = "#16a34a";
-        roundRect(c, 36, 862, 440, 86, 43);
+        roundRect(c, 34, 836, 444, 96, 48);
         c.fill();
         c.fillStyle = "#ffffff";
-        c.font = "700 26px system-ui, sans-serif";
+        c.font = "700 25px system-ui, sans-serif";
         c.textAlign = "center";
-        c.fillText(`✓  ${copy.voiceUi.submittedToast}`, 256, 914);
+        c.fillText(`✓  ${copy.voiceUi.submittedToast}`, 256, 892);
+        c.textAlign = "left";
+      } else if (isUploading) {
+        const pct = Math.min(98, Math.max(12, Math.round(((Math.max(uploadU - 0.62, 0) / 0.2) * 0.7 + tapProgress * 0.3) * 100)));
+        c.fillStyle = "#1e3a8a";
+        roundRect(c, 34, 836, 444, 96, 48);
+        c.fill();
+        c.fillStyle = "#2563EB";
+        roundRect(c, 34, 836, Math.max(88, Math.round(444 * (pct / 100))), 96, 48);
+        c.fill();
+        c.fillStyle = "#ffffff";
+        c.font = "700 24px system-ui, sans-serif";
+        c.textAlign = "center";
+        c.fillText(`Uploading complaint… ${pct}%`, 256, 892);
         c.textAlign = "left";
       } else {
         if (pressing) {
-          c.fillStyle = "rgba(96,165,250,0.34)";
-          roundRect(c, 28, 854, 456, 102, 50);
+          c.fillStyle = "rgba(96,165,250,0.36)";
+          roundRect(c, 26, 828, 460, 112, 54);
           c.fill();
         }
         c.fillStyle = pressing ? "#1d4ed8" : "#2563EB";
-        roundRect(c, 36, pressing ? 865 : 862, 440, pressing ? 80 : 86, 43);
+        roundRect(c, 34, pressing ? 840 : 836, 444, pressing ? 88 : 96, 48);
         c.fill();
         c.fillStyle = "#ffffff";
         c.font = "700 27px system-ui, sans-serif";
         c.textAlign = "center";
-        c.fillText(copy.voiceUi.submitReport, 256, pressing ? 915 : 914);
+        c.fillText(copy.voiceUi.submitReport, 256, pressing ? 892 : 892);
         c.textAlign = "left";
       }
     } else {
@@ -306,8 +360,9 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
   };
 
   const paintUnderstanding = (localT: number) => {
-    const step = Math.round(localT * 8);
-    const key = `${step}-${copy.understandingUi.sampleCategory}`;
+    const visibleCount = localT >= 0.72 ? 4 : localT >= 0.5 ? 3 : localT >= 0.3 ? 2 : 1;
+    const scoreReady = localT >= 0.72;
+    const key = `${visibleCount}-${scoreReady ? 1 : 0}-${copy.understandingUi.sampleCategory}`;
     if (key === lastUnderKey) return;
     lastUnderKey = key;
 
@@ -326,16 +381,16 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
     c.font = "700 22px monospace";
     c.fillText("JANVOICE AI • STRUCTURED EXTRACTION", 56, 74);
 
-    // Priority gauge top right
-    c.fillStyle = "#450a0a";
+    // Priority gauge top right (`locks once all structured tags resolve`)
+    c.fillStyle = scoreReady ? "#450a0a" : "#16223a";
     roundRect(c, 748, 44, 224, 64, 16);
     c.fill();
-    c.strokeStyle = "#FF003C";
+    c.strokeStyle = scoreReady ? "#FF003C" : "#334155";
     c.lineWidth = 2;
     c.stroke();
-    c.fillStyle = "#FF003C";
+    c.fillStyle = scoreReady ? "#FF003C" : "#94a3b8";
     c.font = "700 26px monospace";
-    c.fillText("SCORE 91", 784, 86);
+    c.fillText(scoreReady ? "SCORE 91" : "SCORING…", 784, 86);
 
     const rows: Array<[string, string, string]> = [
       [copy.understandingUi.categoryLabel, copy.understandingUi.sampleCategory, "#60a5fa"],
@@ -346,17 +401,18 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
 
     rows.forEach(([label, val, col], idx) => {
       const ry = 138 + idx * 116;
-      c.fillStyle = "rgba(22, 33, 56, 0.9)";
+      const unlocked = idx < visibleCount;
+      c.fillStyle = unlocked ? "rgba(22, 33, 56, 0.94)" : "rgba(15, 23, 42, 0.55)";
       roundRect(c, 52, ry, 920, 96, 16);
       c.fill();
 
-      c.fillStyle = "#94a3b8";
+      c.fillStyle = unlocked ? "#94a3b8" : "#475569";
       c.font = "700 20px monospace";
       c.fillText(label.toUpperCase(), 80, ry + 36);
 
-      c.fillStyle = col;
+      c.fillStyle = unlocked ? col : "#475569";
       c.font = "600 27px system-ui, sans-serif";
-      c.fillText(val, 80, ry + 75);
+      c.fillText(unlocked ? val : "Extracting from citizen voice…", 80, ry + 75);
     });
 
     understandingTexture.needsUpdate = true;

@@ -443,11 +443,11 @@ export function buildLivingCityDistrict(
   pulseTex.repeat.set(6, 1);
 
   const signalCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-3.95, 1.44, 1.5),
-    new THREE.Vector3(-1.4, 3.3, -4.8),
-    new THREE.Vector3(4.25, 2.35, -14.2),
-    new THREE.Vector3(10.5, 4.9, -24.5),
-    new THREE.Vector3(18.0, 5.25, -32.8),
+    new THREE.Vector3(-3.96, 1.48, 1.24),
+    new THREE.Vector3(-1.2, 3.3, -4.2),
+    new THREE.Vector3(4.65, 2.72, -13.2),
+    new THREE.Vector3(10.2, 5.4, -24.5),
+    new THREE.Vector3(17.2, 5.35, -34.0),
     officeMonitorPos.clone(),
   ]);
   const signalMat = track(
@@ -460,7 +460,7 @@ export function buildLivingCityDistrict(
       depthWrite: false,
     })
   );
-  const signalTube = new THREE.Mesh(track(new THREE.TubeGeometry(signalCurve, 84, 0.036, 8, false)), signalMat);
+  const signalTube = new THREE.Mesh(track(new THREE.TubeGeometry(signalCurve, 84, 0.022, 8, false)), signalMat);
   signalTube.visible = false;
   root.add(signalTube);
 
@@ -590,14 +590,18 @@ export function buildLivingCityDistrict(
         else coolIntList.push(m);
       });
     }
-    // Cross-street window interiors (`z = -16.75` and `z = -29.25`)
+    // Cross-street window interiors (`z = -16.75` both sides; `z = -29.25` NW side ONLY so NE open window approach stays unobstructed!)
     for (const cx of [8.5, 11.5, 14.5, 17.5, 20.5, 23.5]) {
       [2.1, 6.2, 10.2, 14.2].forEach((floorY, fIdx) => {
         const isWarm = (cx + fIdx) % 3 === 0 || floorY < 3;
         const mA = new THREE.Matrix4().makeRotationY(Math.PI).setPosition(side * cx, 0.16 + floorY, -16.75);
-        const mB = new THREE.Matrix4().makeRotationY(0).setPosition(side * cx, 0.16 + floorY, -29.25);
-        if (isWarm) warmIntList.push(mA, mB);
-        else coolIntList.push(mA, mB);
+        if (isWarm) warmIntList.push(mA);
+        else coolIntList.push(mA);
+        if (side < 0) {
+          const mB = new THREE.Matrix4().makeRotationY(0).setPosition(-cx, 0.16 + floorY, -29.25);
+          if (isWarm) warmIntList.push(mB);
+          else coolIntList.push(mB);
+        }
       });
     }
   }
@@ -650,13 +654,9 @@ export function buildLivingCityDistrict(
   heroLampLight.castShadow = false;
   root.add(heroLampLight, heroLampLight.target);
 
-  const cornerLampLight = new THREE.PointLight("#ffc784", 16, 24, 1.45);
+  const cornerLampLight = new THREE.PointLight("#ffc784", 18, 28, 1.35);
   cornerLampLight.position.set(3.1, 4.7, -18.5);
-  const promLampLight = new THREE.PointLight("#ffd6a1", 12, 22, 1.45);
-  promLampLight.position.set(-3.1, 4.6, -54.0);
-  const shopFillLight = new THREE.PointLight("#ffb36b", 7.5, 12, 1.6);
-  shopFillLight.position.set(-5.6, 2.8, -5.0);
-  root.add(cornerLampLight, promLampLight, shopFillLight);
+  root.add(cornerLampLight);
 
   // Overhead Utility Cables (`smooth catenary sag across utility poles`)
   const wireMat = track(new THREE.MeshBasicMaterial({ color: "#151a24" }));
@@ -756,20 +756,6 @@ export function buildLivingCityDistrict(
     { x: 5.2, y: 0.16, z: -3.8, rotY: 1.2 },
     { x: 5.3, y: 0.16, z: -34.5, rotY: -0.5 },
     { x: -5.3, y: 0.16, z: -42.0, rotY: 0.8 },
-  ];
-
-  const treeSmallList: PlacementSpec[] = [
-    { x: -12.5, y: 0.16, z: -18.2, rotY: 0.2 },
-    { x: 14.5, y: 0.16, z: -18.2, rotY: 1.4 },
-    { x: -10.5, y: 0.16, z: -58.0, rotY: -0.6 },
-    { x: 11.5, y: 0.16, z: -58.0, rotY: 0.9 },
-  ];
-
-  const shrubList: PlacementSpec[] = [
-    { x: -5.4, y: 0.16, z: 8.8, rotY: 0.3 },
-    { x: -5.4, y: 0.16, z: -12.0, rotY: 1.1 },
-    { x: 5.4, y: 0.16, z: 2.2, rotY: -0.4 },
-    { x: 5.4, y: 0.16, z: -15.5, rotY: 0.9 },
   ];
 
   const manholeList: PlacementSpec[] = [
@@ -877,20 +863,12 @@ export function buildLivingCityDistrict(
     stage2Done = true;
 
     const [
-      bDiff, bNor, bRough,
-      rDiff, rNor, rRough,
       poleB, benchB, manholeB, pboxB,
       hydrant, trashCan, trashBag,
       airconB, secLightB,
-      lamp2B, smallTreeB, shrubB, planterB, pachiraB,
+      lamp2B, planterB, pachiraB,
       boulderB, barrierB, coffeeCart, sedanAsset, parkedCar,
     ] = await Promise.all([
-      loadPbrTexture("/story/assets/textures/brick_diff.jpg", { isColor: true, repeatX: 4, repeatY: 3, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/brick_nor.jpg", { repeatX: 4, repeatY: 3, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/brick_rough.jpg", { repeatX: 4, repeatY: 3, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/roof_diff.jpg", { isColor: true, repeatX: 3, repeatY: 3, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/roof_nor.jpg", { repeatX: 3, repeatY: 3, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/roof_rough.jpg", { repeatX: 3, repeatY: 3, maxAnisotropy }),
       createInstancedCityBatch("/story/assets/city/modular_electricity_poles.glb", 6.2, poleList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/modular_street_seating.glb", 0.85, benchList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/water_manhole_cover.glb", 0.06, manholeList, maxAnisotropy, track),
@@ -901,8 +879,6 @@ export function buildLivingCityDistrict(
       createInstancedCityBatch("/story/assets/city/exterior_aircon_unit.glb", 0.72, airconList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/security_light.glb", 0.45, secLightList, maxAnisotropy, track, { emissiveBoost: "#ffd296", emissiveIntensity: 1.2 }),
       createInstancedCityBatch("/story/assets/city/street_lamp_02.glb", 3.6, lamp2List, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/env/tree_small_02.glb", 5.2, treeSmallList, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/env/shrub_01.glb", 0.72, shrubList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/planter_box_01.glb", 0.44, planterList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/pachira_aquatica_01.glb", 0.72, planterList.map((p) => ({ ...p, y: 0.44 })), maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/boulder_01.glb", 1.8, boulderList, maxAnisotropy, track),
@@ -914,16 +890,6 @@ export function buildLivingCityDistrict(
       loadNormalizedEnvAsset("/story/assets/env/sedan.glb", { targetHeightMeters: 1.48, maxAnisotropy }),
       loadNormalizedEnvAsset("/story/assets/env/covered_car.glb", { targetHeightMeters: 1.45, maxAnisotropy }),
     ]);
-
-    brickCoreMat.map = bDiff;
-    brickCoreMat.normalMap = bNor;
-    brickCoreMat.roughnessMap = bRough;
-    brickCoreMat.needsUpdate = true;
-
-    concreteRoofMat.map = rDiff;
-    concreteRoofMat.normalMap = rNor;
-    concreteRoofMat.roughnessMap = rRough;
-    concreteRoofMat.needsUpdate = true;
 
     hydrant.group.position.set(-3.75, 0.16, -1.8);
     trashCan.group.position.set(-5.05, 0.16, -2.2);
@@ -947,8 +913,7 @@ export function buildLivingCityDistrict(
       poleB.group, benchB.group, manholeB.group, pboxB.group,
       hydrant.group, trashCan.group, trashBag.group, csInst,
       airconB.group, secLightB.group,
-      lamp2B.group, smallTreeB.group, shrubB.group,
-      planterB.group, pachiraB.group, boulderB.group
+      lamp2B.group, planterB.group, pachiraB.group, boulderB.group
     );
     ch5BarriersGroup.add(barrierB.group);
 
@@ -1015,10 +980,8 @@ export function buildLivingCityDistrict(
 
       const dusk = 1 - morningT;
       heroLampLight.intensity = 28 * dusk + 3.0 * morningT;
-      cornerLampLight.intensity = 16 * dusk + 1.5 * morningT;
-      promLampLight.intensity = 12 * dusk + 1.5 * morningT;
-      shopFillLight.intensity = 7.5 * dusk + 1.0 * morningT;
-      warmRoomBackMat.emissiveIntensity = 0.72 * dusk + 0.08 * morningT;
+      cornerLampLight.intensity = 18 * dusk + 2.0 * morningT;
+      warmRoomBackMat.emissiveIntensity = 0.78 * dusk + 0.08 * morningT;
 
       // Scene 05 Feathered Asphalt Repair Reveal (`p = 0.68..0.78`)
       const repairFade = smooth(0.68, 0.78, globalP);
@@ -1026,12 +989,12 @@ export function buildLivingCityDistrict(
       puddleMat.opacity = 0.92 * (1 - repairFade);
       craterMat.opacity = 1 - repairFade;
 
-      // Grounded telemetry signal (`Scenes 02-04`)
-      const beamVis = smooth(0.29, 0.35, globalP) * (1 - smooth(0.46, 0.52, globalP));
-      signalMat.opacity = beamVis * 0.9;
+      // Grounded telemetry signal (`launches directly from confirmed green Upload phone at p=0.29 -> fades neatly before window`)
+      const beamVis = smooth(0.288, 0.315, globalP) * (1 - smooth(0.43, 0.46, globalP));
+      signalMat.opacity = beamVis * 0.94;
       signalTube.visible = beamVis > 0.02;
 
-      ch3Kiosk.visible = globalP >= 0.34 && globalP <= 0.525;
+      ch3Kiosk.visible = globalP >= 0.325 && globalP <= 0.46;
       ch5Board.visible = globalP >= 0.67 && globalP <= 0.855;
       ch5BarriersGroup.visible = globalP >= 0.67 && globalP <= 0.855;
       if (screens) {
