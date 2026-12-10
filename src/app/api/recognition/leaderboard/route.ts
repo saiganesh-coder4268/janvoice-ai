@@ -14,6 +14,8 @@ export async function GET(req: Request) {
     const wardParam = searchParams.get("ward");
     const windowParam = searchParams.get("window");
     const viewerDemoUid = searchParams.get("demoUid");
+    const appliedAvatarId = searchParams.get("avatarId");
+    const demoName = searchParams.get("demoName");
 
     const timeWindow =
       windowParam === "week" || windowParam === "month" ? windowParam : "all";
@@ -26,7 +28,10 @@ export async function GET(req: Request) {
     const { complaints, aiAnalyses, votes, dataSource } =
       await fetchServerRecognitionInputs();
 
-    const userPrefsMap = await fetchAccessibleUserPrefsMap(complaints, caller);
+    const userPrefsMap = await fetchAccessibleUserPrefsMap(complaints, caller, {
+      avatarId: appliedAvatarId,
+      displayName: demoName,
+    });
 
     const result = evaluateCivicContributions({
       complaints,

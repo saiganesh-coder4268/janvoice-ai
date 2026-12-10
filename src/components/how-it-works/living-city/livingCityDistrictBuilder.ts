@@ -13,6 +13,7 @@ export interface LivingCityDistrictRig {
   seaMesh: THREE.Mesh;
   setShaderWarmup: (active: boolean) => void;
   prebuildStage1Async: (maxAnisotropy: number) => Promise<void>;
+  prebuildStage2CriticalAsync: (maxAnisotropy: number) => Promise<void>;
   prebuildStage2Async: (maxAnisotropy: number) => Promise<void>;
   prebuildAllAsync: (maxAnisotropy: number) => Promise<void>;
   updateAtmosphereAndTraffic: (globalP: number, morningT: number, elapsed: number) => void;
@@ -379,14 +380,11 @@ export function buildLivingCityDistrict(
   root.add(craterMesh);
 
   const puddleMat = track(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: "#1a2b3d",
       roughness: 0.06,
-      metalness: 0.04,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
-      reflectivity: 0.92,
-      envMapIntensity: 1.5,
+      metalness: 0.14,
+      envMapIntensity: 1.55,
       normalMap: potholeMaps.rippleNormalTex,
       normalScale: new THREE.Vector2(0.065, 0.065),
       alphaMap: potholeMaps.alphaMap,
@@ -513,6 +511,183 @@ export function buildLivingCityDistrict(
   ch5BarriersGroup.visible = false;
   root.add(ch5BarriersGroup);
 
+  // Scene 05 Active Municipal Repair Zone: Articulated Yellow JCB Backhoe Loader + Safety Cones + Road Work Sign
+  const jcbYellowMat = track(new THREE.MeshStandardMaterial({ color: "#eab308", roughness: 0.42, metalness: 0.25 }));
+  const jcbSteelMat = track(new THREE.MeshStandardMaterial({ color: "#1e2530", roughness: 0.48, metalness: 0.65 }));
+  const jcbTireMat = track(new THREE.MeshStandardMaterial({ color: "#14171c", roughness: 0.88, metalness: 0.05 }));
+  const jcbCabGlassMat = track(new THREE.MeshStandardMaterial({ color: "#8cb8de", roughness: 0.16, metalness: 0.55, transparent: true, opacity: 0.68 }));
+  const coneOrangeMat = track(new THREE.MeshStandardMaterial({ color: "#ea580c", roughness: 0.58, metalness: 0.05 }));
+  const coneWhiteMat = track(new THREE.MeshStandardMaterial({ color: "#f8fafc", roughness: 0.42, metalness: 0.05 }));
+  const jcbBeaconMat = track(new THREE.MeshStandardMaterial({ color: "#f59e0b", emissive: "#f59e0b", emissiveIntensity: 1.4, roughness: 0.2 }));
+
+  const jcbGroup = new THREE.Group();
+  // Positioned cleanly in road work lane (`x = -0.75, z = -1.72`) angled cleanly toward road patch (-2.25, 0, 0.88) without barrier overlap
+  jcbGroup.position.set(-0.72, 0, -1.72);
+  jcbGroup.rotation.y = 2.74;
+
+  // Heavy lower chassis & 4 industrial rubber wheels grounded on y = 0
+  const jcbChassis = new THREE.Mesh(track(new THREE.BoxGeometry(1.14, 0.44, 2.34)), jcbSteelMat);
+  jcbChassis.position.set(0, 0.56, 0);
+  const jcbEngineHood = new THREE.Mesh(track(new THREE.BoxGeometry(0.92, 0.54, 1.06)), jcbYellowMat);
+  jcbEngineHood.position.set(0, 1.02, 0.6);
+  const jcbNoseCap = new THREE.Mesh(track(new THREE.BoxGeometry(0.9, 0.36, 0.32)), jcbYellowMat);
+  jcbNoseCap.position.set(0, 0.94, 1.16);
+  jcbNoseCap.rotation.x = 0.24;
+  const jcbExhaust = new THREE.Mesh(track(new THREE.CylinderGeometry(0.038, 0.045, 0.52, 8)), jcbSteelMat);
+  jcbExhaust.position.set(0.28, 1.48, 0.52);
+  const jcbGrill = new THREE.Mesh(track(new THREE.BoxGeometry(0.8, 0.4, 0.06)), jcbSteelMat);
+  jcbGrill.position.set(0, 0.94, 1.32);
+
+  const jcbCabFrame = new THREE.Mesh(track(new THREE.BoxGeometry(1.06, 1.02, 1.02)), jcbCabGlassMat);
+  jcbCabFrame.position.set(0, 1.36, -0.32);
+  const jcbCabPillars = [
+    [-0.5, 1.36, 0.16], [0.5, 1.36, 0.16],
+    [-0.5, 1.36, -0.8], [0.5, 1.36, -0.8],
+  ].map(([px, py, pz]) => {
+    const pil = new THREE.Mesh(track(new THREE.BoxGeometry(0.07, 1.04, 0.07)), jcbSteelMat);
+    pil.position.set(px, py, pz);
+    return pil;
+  });
+  const jcbCabRoof = new THREE.Mesh(track(new THREE.BoxGeometry(1.16, 0.1, 1.12)), jcbYellowMat);
+  jcbCabRoof.position.set(0, 1.92, -0.32);
+  const jcbBeacon = new THREE.Mesh(track(new THREE.CylinderGeometry(0.055, 0.065, 0.14, 10)), jcbBeaconMat);
+  jcbBeacon.position.set(0, 2.04, -0.22);
+
+  // Wheel pairs (Front radius 0.36, Rear heavy tractor radius 0.5 cleanly seated y=0) + lug hub caps
+  const fTireGeo = track(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 18));
+  const fRimGeo = track(new THREE.CylinderGeometry(0.2, 0.2, 0.28, 12));
+  const hubCapGeo = track(new THREE.CylinderGeometry(0.09, 0.09, 0.31, 10));
+  const rTireGeo = track(new THREE.CylinderGeometry(0.5, 0.5, 0.34, 20));
+  const rRimGeo = track(new THREE.CylinderGeometry(0.27, 0.27, 0.36, 12));
+  const rHubGeo = track(new THREE.CylinderGeometry(0.12, 0.12, 0.39, 10));
+  [[-0.62, 0.84], [0.62, 0.84]].forEach(([wx, wz]) => {
+    const t = new THREE.Mesh(fTireGeo, jcbTireMat);
+    t.rotation.z = Math.PI / 2;
+    t.position.set(wx, 0.36, wz);
+    const r = new THREE.Mesh(fRimGeo, jcbYellowMat);
+    r.rotation.z = Math.PI / 2;
+    r.position.set(wx, 0.36, wz);
+    const h = new THREE.Mesh(hubCapGeo, jcbSteelMat);
+    h.rotation.z = Math.PI / 2;
+    h.position.set(wx, 0.36, wz);
+    jcbGroup.add(t, r, h);
+  });
+  [[-0.66, -0.68], [0.66, -0.68]].forEach(([wx, wz]) => {
+    const t = new THREE.Mesh(rTireGeo, jcbTireMat);
+    t.rotation.z = Math.PI / 2;
+    t.position.set(wx, 0.5, wz);
+    const r = new THREE.Mesh(rRimGeo, jcbYellowMat);
+    r.rotation.z = Math.PI / 2;
+    r.position.set(wx, 0.5, wz);
+    const h = new THREE.Mesh(rHubGeo, jcbSteelMat);
+    h.rotation.z = Math.PI / 2;
+    h.position.set(wx, 0.5, wz);
+    jcbGroup.add(t, r, h);
+  });
+
+  // Interior operator cab seat & steering wheel silhouette inside glass cab
+  const jcbSeat = new THREE.Mesh(track(new THREE.BoxGeometry(0.38, 0.44, 0.32)), jcbTireMat);
+  jcbSeat.position.set(0, 1.15, -0.34);
+  const jcbWheelStem = new THREE.Mesh(track(new THREE.CylinderGeometry(0.025, 0.03, 0.34, 8)), jcbSteelMat);
+  jcbWheelStem.position.set(0, 1.24, -0.04);
+  jcbWheelStem.rotation.x = 0.45;
+  const jcbSteerRim = new THREE.Mesh(track(new THREE.TorusGeometry(0.11, 0.018, 6, 12)), jcbTireMat);
+  jcbSteerRim.position.set(0, 1.38, 0.04);
+  jcbSteerRim.rotation.x = Math.PI / 2 - 0.45;
+  jcbGroup.add(jcbSeat, jcbWheelStem, jcbSteerRim);
+
+  // Grounded rear hydraulic stabilizer outriggers
+  [-0.76, 0.76].forEach((ox) => {
+    const leg = new THREE.Mesh(track(new THREE.BoxGeometry(0.11, 0.72, 0.13)), jcbSteelMat);
+    leg.position.set(ox, 0.38, -1.16);
+    leg.rotation.z = ox < 0 ? 0.24 : -0.24;
+    const pad = new THREE.Mesh(track(new THREE.BoxGeometry(0.24, 0.05, 0.24)), jcbSteelMat);
+    pad.position.set(ox * 1.1, 0.025, -1.16);
+    jcbGroup.add(leg, pad);
+  });
+
+  // Front Loader Shovel Assembly + Dual Chrome Hydraulic Rams
+  const frontShovelArm = new THREE.Mesh(track(new THREE.BoxGeometry(0.94, 0.12, 0.86)), jcbYellowMat);
+  frontShovelArm.position.set(0, 0.58, 1.38);
+  frontShovelArm.rotation.x = 0.25;
+  const frontLoaderCyl = new THREE.Mesh(track(new THREE.CylinderGeometry(0.035, 0.04, 0.76, 8)), coneWhiteMat);
+  frontLoaderCyl.position.set(0, 0.74, 1.36);
+  frontLoaderCyl.rotation.x = 0.68;
+  const frontShovelBucket = new THREE.Mesh(track(new THREE.BoxGeometry(1.34, 0.38, 0.5)), jcbSteelMat);
+  frontShovelBucket.position.set(0, 0.24, 1.86);
+  jcbGroup.add(frontShovelArm, frontLoaderCyl, frontShovelBucket);
+
+  // Rear Articulated Backhoe Excavator Arm (`boom -> dipper -> toothed steel bucket + hydraulic cylinder`)
+  const jcbHitchPivot = new THREE.Group();
+  jcbHitchPivot.position.set(0, 0.7, -1.22);
+  const boomArm = new THREE.Mesh(track(new THREE.BoxGeometry(0.18, 1.42, 0.2)), jcbYellowMat);
+  boomArm.position.set(0, 0.64, -0.34);
+  boomArm.rotation.x = -0.46;
+  const boomCylinder = new THREE.Mesh(track(new THREE.CylinderGeometry(0.045, 0.055, 0.88, 8)), coneWhiteMat);
+  boomCylinder.position.set(0, 0.48, -0.18);
+  boomCylinder.rotation.x = -0.35;
+  jcbHitchPivot.add(boomArm, boomCylinder);
+
+  const dipperPivot = new THREE.Group();
+  dipperPivot.position.set(0, 1.2, -0.68);
+  const dipperStick = new THREE.Mesh(track(new THREE.BoxGeometry(0.15, 1.32, 0.17)), jcbSteelMat);
+  dipperStick.position.set(0, -0.56, -0.44);
+  dipperStick.rotation.x = 0.66;
+  const dipperCyl = new THREE.Mesh(track(new THREE.CylinderGeometry(0.038, 0.045, 0.78, 8)), coneWhiteMat);
+  dipperCyl.position.set(0, -0.32, -0.16);
+  dipperCyl.rotation.x = 0.62;
+  const scoopBucket = new THREE.Mesh(track(new THREE.BoxGeometry(0.44, 0.34, 0.46)), jcbSteelMat);
+  scoopBucket.position.set(0, -1.14, -0.8);
+  scoopBucket.rotation.x = 0.35;
+  [-0.16, -0.055, 0.055, 0.16].forEach((tx) => {
+    const tooth = new THREE.Mesh(track(new THREE.BoxGeometry(0.05, 0.06, 0.14)), coneWhiteMat);
+    tooth.position.set(tx, -1.26, -1.04);
+    tooth.rotation.x = 0.45;
+    dipperPivot.add(tooth);
+  });
+  dipperPivot.add(dipperStick, dipperCyl, scoopBucket);
+  jcbHitchPivot.add(dipperPivot);
+  jcbGroup.add(
+    jcbHitchPivot,
+    jcbChassis,
+    jcbEngineHood,
+    jcbNoseCap,
+    jcbExhaust,
+    jcbGrill,
+    jcbCabFrame,
+    jcbCabRoof,
+    jcbBeacon,
+    ...jcbCabPillars
+  );
+
+  const jcbShadow = new THREE.Mesh(track(new THREE.PlaneGeometry(2.3, 4.0)), contactMat);
+  jcbShadow.rotation.x = -Math.PI / 2;
+  jcbShadow.position.set(0, 0.012, -0.15);
+  jcbGroup.add(jcbShadow);
+  ch5BarriersGroup.add(jcbGroup);
+
+  // Instanced Reflective Road Safety Cones framing perimeter cleanly clear of workers and JCB wheels
+  const conePositions: Array<[number, number]> = [
+    [-3.18, 2.55],
+    [-1.4, 2.55],
+    [-0.1, 1.35],
+    [-0.1, -0.2],
+    [-2.45, -2.85],
+    [-3.25, -2.85],
+  ];
+  const coneBaseInst = new THREE.InstancedMesh(track(new THREE.BoxGeometry(0.36, 0.04, 0.36)), jcbSteelMat, conePositions.length);
+  const coneBodyInst = new THREE.InstancedMesh(track(new THREE.ConeGeometry(0.15, 0.56, 12)), coneOrangeMat, conePositions.length);
+  const coneBandInst = new THREE.InstancedMesh(track(new THREE.CylinderGeometry(0.085, 0.115, 0.14, 12)), coneWhiteMat, conePositions.length);
+  conePositions.forEach(([cx, cz], i) => {
+    coneBaseInst.setMatrixAt(i, new THREE.Matrix4().makeTranslation(cx, 0.02, cz));
+    coneBodyInst.setMatrixAt(i, new THREE.Matrix4().makeTranslation(cx, 0.3, cz));
+    coneBandInst.setMatrixAt(i, new THREE.Matrix4().makeTranslation(cx, 0.34, cz));
+  });
+  coneBaseInst.instanceMatrix.needsUpdate = true;
+  coneBodyInst.instanceMatrix.needsUpdate = true;
+  coneBandInst.instanceMatrix.needsUpdate = true;
+  ch5BarriersGroup.add(coneBaseInst, coneBodyInst, coneBandInst);
+
   // 3. ARCHITECTURAL BACKING MASSES + RECESSED WARM INTERIOR WINDOWS + BRICK/SLATE ROOFS
   const brickCoreMat = track(
     new THREE.MeshStandardMaterial({
@@ -615,13 +790,10 @@ export function buildLivingCityDistrict(
 
   // 4. COASTAL OCEAN HORIZON + HEADLANDS (`z < -61`)
   const seaMat = track(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: "#163854",
-      roughness: 0.14,
-      metalness: 0.12,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.12,
-      reflectivity: 0.9,
+      roughness: 0.15,
+      metalness: 0.18,
       envMapIntensity: 1.35,
       normalMap: potholeMaps.rippleNormalTex,
       normalScale: new THREE.Vector2(0.05, 0.05),
@@ -751,11 +923,9 @@ export function buildLivingCityDistrict(
   ];
 
   const jacarandaList: PlacementSpec[] = [
-    { x: -5.2, y: 0.16, z: 10.5, rotY: 0.4 },
-    { x: -5.3, y: 0.16, z: -13.5, rotY: -0.9 },
-    { x: 5.2, y: 0.16, z: -3.8, rotY: 1.2 },
-    { x: 5.3, y: 0.16, z: -34.5, rotY: -0.5 },
-    { x: -5.3, y: 0.16, z: -42.0, rotY: 0.8 },
+    { x: -5.4, y: 0.16, z: -13.5, rotY: -0.9 },
+    { x: 5.4, y: 0.16, z: -3.8, rotY: 1.2 },
+    { x: 5.4, y: 0.16, z: -34.5, rotY: -0.5 },
   ];
 
   const manholeList: PlacementSpec[] = [
@@ -787,6 +957,7 @@ export function buildLivingCityDistrict(
   }
 
   let stage1Done = false;
+  let stage2CriticalDone = false;
   let stage2Done = false;
 
   const prebuildStage1Async = async (maxAnisotropy: number) => {
@@ -794,28 +965,31 @@ export function buildLivingCityDistrict(
     stage1Done = true;
 
     const [
-      aDiff, aNor, aRough, aAo,
-      caDiff, caNor, caRough,
-      sDiff, sNor, sRough, sAo,
+      aDiff, aNor, aRough,
+      sDiff, sNor, sRough,
     ] = await Promise.all([
       loadPbrTexture("/story/assets/textures/asphalt_diff.webp", { isColor: true, repeatX: 2.5, repeatY: 28, maxAnisotropy }),
       loadPbrTexture("/story/assets/textures/asphalt_nor.webp", { repeatX: 2.5, repeatY: 28, maxAnisotropy }),
       loadPbrTexture("/story/assets/textures/asphalt_rough.webp", { repeatX: 2.5, repeatY: 28, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/asphalt_ao.webp", { repeatX: 2.5, repeatY: 28, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/asphalt_diff.webp", { isColor: true, repeatX: 32, repeatY: 2.6, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/asphalt_nor.webp", { repeatX: 32, repeatY: 2.6, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/asphalt_rough.webp", { repeatX: 32, repeatY: 2.6, maxAnisotropy }),
       loadPbrTexture("/story/assets/textures/sidewalk_diff.webp", { isColor: true, repeatX: 4, repeatY: 26, maxAnisotropy }),
       loadPbrTexture("/story/assets/textures/sidewalk_nor.webp", { repeatX: 4, repeatY: 26, maxAnisotropy }),
       loadPbrTexture("/story/assets/textures/sidewalk_rough.webp", { repeatX: 4, repeatY: 26, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/sidewalk_ao.webp", { repeatX: 4, repeatY: 26, maxAnisotropy }),
     ]);
+
+    const caDiff = track(aDiff.clone());
+    caDiff.repeat.set(32, 2.6);
+    caDiff.needsUpdate = true;
+    const caNor = track(aNor.clone());
+    caNor.repeat.set(32, 2.6);
+    caNor.needsUpdate = true;
+    const caRough = track(aRough.clone());
+    caRough.repeat.set(32, 2.6);
+    caRough.needsUpdate = true;
 
     roadMat.map = aDiff;
     roadMat.normalMap = aNor;
     roadMat.normalScale.set(1.15, 1.15);
     roadMat.roughnessMap = aRough;
-    roadMat.aoMap = aAo;
     roadMat.color.set("#b8bec7");
     roadMat.needsUpdate = true;
 
@@ -830,23 +1004,19 @@ export function buildLivingCityDistrict(
     sidewalkMat.normalMap = sNor;
     sidewalkMat.normalScale.set(0.95, 0.95);
     sidewalkMat.roughnessMap = sRough;
-    sidewalkMat.aoMap = sAo;
     sidewalkMat.color.set("#b0aba2");
     sidewalkMat.needsUpdate = true;
 
     const [
-      commB, aptB, corniceB,
-      lamp1B, jacB, tukAsset,
+      commB, aptB, lamp1B, tukAsset,
     ] = await Promise.all([
       createInstancedCityBatch("/story/assets/city/bld_commercial_01.glb", 15.0, commList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/bld_apartment_01.glb", 15.0, aptList, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/city/bld_cornice_cap.glb", 1.35, corniceList, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/env/street_lamp_01.glb", 4.9, lamp1List, maxAnisotropy, track, { castShadow: true }),
-      createInstancedCityBatch("/story/assets/city/jacaranda_tree.glb", 7.8, jacarandaList, maxAnisotropy, track, { castShadow: true }),
-      loadNormalizedEnvAsset("/story/assets/env/tuk-tuk.glb", { targetHeightMeters: 1.78, maxAnisotropy }),
+      createInstancedCityBatch("/story/assets/env/street_lamp_01.glb", 4.9, lamp1List, maxAnisotropy, track, { castShadow: false }),
+      loadNormalizedEnvAsset("/story/assets/env/tuk-tuk.glb", { targetHeightMeters: 1.78, maxAnisotropy, castShadow: false }),
     ]);
 
-    root.add(commB.group, aptB.group, corniceB.group, lamp1B.group, jacB.group);
+    root.add(commB.group, aptB.group, lamp1B.group);
 
     tukTuk = tukAsset.group;
     tukTuk.position.set(1.25, 0, 12.0);
@@ -858,6 +1028,24 @@ export function buildLivingCityDistrict(
     root.add(tukTuk);
   };
 
+  // Wave 2A: critical skyline trim, barriers & trees without blocking first paint
+  const prebuildStage2CriticalAsync = async (maxAnisotropy: number) => {
+    if (stage2CriticalDone) return;
+    stage2CriticalDone = true;
+
+    const [corniceB, jacB, barrierB] = await Promise.all([
+      createInstancedCityBatch("/story/assets/city/bld_cornice_cap.glb", 1.35, corniceList, maxAnisotropy, track),
+      createInstancedCityBatch("/story/assets/city/jacaranda_tree.glb", 7.8, jacarandaList, maxAnisotropy, track, { castShadow: false }),
+      createInstancedCityBatch("/story/assets/env/concrete_barrier.glb", 0.72, [
+        { x: -2.25, y: 0, z: 2.35, rotY: Math.PI / 2 },
+        { x: -3.1, y: 0, z: 0.85, rotY: 0.05 },
+      ], maxAnisotropy, track, { castShadow: false }),
+    ]);
+    root.add(corniceB.group, jacB.group);
+    ch5BarriersGroup.add(barrierB.group);
+  };
+
+  // Wave 2B: secondary neighborhood props loaded asynchronously after story actors & workzone are live
   const prebuildStage2Async = async (maxAnisotropy: number) => {
     if (stage2Done) return;
     stage2Done = true;
@@ -867,7 +1055,7 @@ export function buildLivingCityDistrict(
       hydrant, trashCan, trashBag,
       airconB, secLightB,
       lamp2B, planterB, pachiraB,
-      boulderB, barrierB, coffeeCart, sedanAsset, parkedCar,
+      boulderB, coffeeCart, sedanAsset, parkedCar,
     ] = await Promise.all([
       createInstancedCityBatch("/story/assets/city/modular_electricity_poles.glb", 6.2, poleList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/modular_street_seating.glb", 0.85, benchList, maxAnisotropy, track),
@@ -882,10 +1070,6 @@ export function buildLivingCityDistrict(
       createInstancedCityBatch("/story/assets/city/planter_box_01.glb", 0.44, planterList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/pachira_aquatica_01.glb", 0.72, planterList.map((p) => ({ ...p, y: 0.44 })), maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/boulder_01.glb", 1.8, boulderList, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/env/concrete_barrier.glb", 0.76, [
-        { x: -1.65, y: 0, z: -0.35, rotY: 0.15 },
-        { x: -1.65, y: 0, z: 2.05, rotY: -0.15 },
-      ], maxAnisotropy, track),
       loadNormalizedEnvAsset("/story/assets/city/CoffeeCart_01.glb", { targetHeightMeters: 1.85, maxAnisotropy }),
       loadNormalizedEnvAsset("/story/assets/env/sedan.glb", { targetHeightMeters: 1.48, maxAnisotropy }),
       loadNormalizedEnvAsset("/story/assets/env/covered_car.glb", { targetHeightMeters: 1.45, maxAnisotropy }),
@@ -915,7 +1099,6 @@ export function buildLivingCityDistrict(
       airconB.group, secLightB.group,
       lamp2B.group, planterB.group, pachiraB.group, boulderB.group
     );
-    ch5BarriersGroup.add(barrierB.group);
 
     coffeeCart.group.position.set(5.45, 0.16, -16.8);
     coffeeCart.group.rotation.y = -Math.PI * 0.44;
@@ -953,6 +1136,7 @@ export function buildLivingCityDistrict(
 
   const prebuildAllAsync = async (maxAnisotropy: number) => {
     await prebuildStage1Async(maxAnisotropy);
+    await prebuildStage2CriticalAsync(maxAnisotropy);
     await prebuildStage2Async(maxAnisotropy);
   };
 
@@ -968,6 +1152,7 @@ export function buildLivingCityDistrict(
       ch5BarriersGroup.visible = active;
     },
     prebuildStage1Async,
+    prebuildStage2CriticalAsync,
     prebuildStage2Async,
     prebuildAllAsync,
     updateAtmosphereAndTraffic: (globalP, morningT, elapsed) => {
@@ -995,8 +1180,16 @@ export function buildLivingCityDistrict(
       signalTube.visible = beamVis > 0.02;
 
       ch3Kiosk.visible = globalP >= 0.325 && globalP <= 0.46;
-      ch5Board.visible = globalP >= 0.67 && globalP <= 0.855;
-      ch5BarriersGroup.visible = globalP >= 0.67 && globalP <= 0.855;
+      const inRepairWorkzone = globalP >= 0.665 && globalP <= 0.855;
+      ch5Board.visible = inRepairWorkzone;
+      ch5BarriersGroup.visible = inRepairWorkzone;
+      if (inRepairWorkzone) {
+        const repairAct = smooth(0.68, 0.82, globalP);
+        // Subtle deterministic articulated boom movement over repair patch + gentle amber caution pulse
+        jcbHitchPivot.rotation.x = -0.06 + Math.sin(repairAct * Math.PI) * 0.14;
+        dipperPivot.rotation.x = 0.05 - Math.sin(repairAct * Math.PI) * 0.18;
+        jcbBeaconMat.emissiveIntensity = 1.0 + 0.9 * (0.5 + 0.5 * Math.sin(elapsed * 5.2));
+      }
       if (screens) {
         screens.updateUnderstandingProgress(smooth(0.34, 0.48, globalP));
         if (ch5Board.visible) {

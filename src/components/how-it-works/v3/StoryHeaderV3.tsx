@@ -18,6 +18,7 @@ interface StoryHeaderV3Props {
   scrollProgress: number;
   isLightSurface: boolean;
   onSelectChapter: (idx: number) => void;
+  onExitHome?: () => void;
 }
 
 /**
@@ -30,6 +31,7 @@ export function StoryHeaderV3({
   scrollProgress,
   isLightSurface,
   onSelectChapter,
+  onExitHome,
 }: StoryHeaderV3Props) {
   const { t } = useI18n();
   const clamped = Math.max(0, Math.min(1, scrollProgress));
@@ -60,11 +62,12 @@ export function StoryHeaderV3({
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
             <Link
               href="/"
+              onClick={() => onExitHome?.()}
               aria-label={t.howItWorksV3.backToHome}
-              className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-medium tracking-wide transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${
+              className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-medium tracking-wide focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${
                 isLightSurface
-                  ? "text-slate-800 hover:bg-slate-900/8"
-                  : "text-slate-100 hover:bg-white/12"
+                  ? "border-slate-300/80 bg-white/90 text-slate-900 shadow-xs hover:bg-white"
+                  : "border-white/15 bg-[#0b1222]/75 text-slate-100 hover:bg-[#13203b]"
               }`}
             >
               <ArrowLeft className="h-4 w-4 shrink-0" />
@@ -73,6 +76,7 @@ export function StoryHeaderV3({
 
             <Link
               href="/"
+              onClick={() => onExitHome?.()}
               className={`flex min-h-[38px] items-center rounded-xl border px-2.5 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${
                 isLightSurface
                   ? "border-slate-300/75 bg-white/85 shadow-xs"

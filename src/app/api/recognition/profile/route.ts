@@ -5,6 +5,7 @@ import {
   fetchAccessibleUserPrefsMap,
   fetchAuthenticatedUserDoc,
   fetchServerRecognitionInputs,
+  invalidateRecognitionServerCache,
   patchAuthenticatedUserDoc,
   resolveVerifiedCaller,
 } from "@/lib/recognition/serverData";
@@ -18,7 +19,8 @@ async function handleProfileRead(
   req: Request,
   requestedUid: string | null,
   demoUid: string | null,
-  demoComplaints: Complaint[] = []
+  demoComplaints: Complaint[] = [],
+  appliedOverrides?: { avatarId?: string | null; displayName?: string | null }
 ) {
   try {
     const caller = await resolveVerifiedCaller(req, demoUid);
@@ -32,7 +34,7 @@ async function handleProfileRead(
         allowSandboxMerge
       );
 
-    const userPrefsMap = await fetchAccessibleUserPrefsMap(complaints, caller);
+    const userPrefsMap = await fetchAccessibleUserPrefsMap(complaints, caller, appliedOverrides);
     if (!isOwnProfile && caller?.idToken && !userPrefsMap[targetUid]) {
       const targetDoc = await fetchAuthenticatedUserDoc(targetUid, caller.idToken);
       if (targetDoc) {
@@ -108,7 +110,11 @@ export async function GET(req: Request) {
     req,
     searchParams.get("uid"),
     searchParams.get("demoUid"),
-    []
+    [],
+    {
+      avatarId: searchParams.get("avatarId"),
+      displayName: searchParams.get("demoName"),
+    }
   );
 }
 
@@ -117,12 +123,18 @@ export async function POST(req: Request) {
     uid?: string;
     demoUid?: string;
     demoComplaints?: Complaint[];
+    avatarId?: string;
+    demoName?: string;
   };
   return handleProfileRead(
     req,
     typeof body.uid === "string" ? body.uid : null,
     typeof body.demoUid === "string" ? body.demoUid : null,
-    Array.isArray(body.demoComplaints) ? body.demoComplaints : []
+    Array.isArray(body.demoComplaints) ? body.demoComplaints : [],
+    {
+      avatarId: typeof body.avatarId === "string" ? body.avatarId : null,
+      displayName: typeof body.demoName === "string" ? body.demoName : null,
+    }
   );
 }
 
@@ -181,6 +193,7 @@ export async function PATCH(req: Request) {
     const persisted = caller.idToken
       ? await patchAuthenticatedUserDoc(caller.uid, caller.idToken, sanitizedUpdates)
       : false;
+    invalidateRecognitionServerCache(caller.uid);
 
     return NextResponse.json({
       ok: true,

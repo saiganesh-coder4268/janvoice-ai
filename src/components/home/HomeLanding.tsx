@@ -5,7 +5,6 @@ import Link from "next/link";
 import { motion, MotionConfig } from "framer-motion";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
 import { useI18n } from "@/lib/i18n/I18nContext";
-import { prewarmLivingCityStory } from "@/components/how-it-works/living-city/livingCityPreload";
 import { HomeNav } from "./HomeNav";
 import { LiveHeroMap } from "./LiveHeroMap";
 import { CitizenComplaintCarousel } from "./CitizenComplaintCarousel";
@@ -26,7 +25,10 @@ export function HomeLanding() {
   const wardCount = new Set(complaints.map((c) => c.location?.ward).filter(Boolean)).size;
 
   useEffect(() => {
-    const id = window.setTimeout(() => prewarmLivingCityStory(), 1200);
+    // Only prewarm lightweight story JS chunk during idle window so landing remains instant
+    const id = window.setTimeout(() => {
+      void import("@/components/how-it-works/living-city/LivingCityDirector").catch(() => {});
+    }, 2400);
     return () => window.clearTimeout(id);
   }, []);
 

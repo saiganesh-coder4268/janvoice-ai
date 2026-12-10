@@ -604,7 +604,9 @@ function ProfilePageContent() {
             Contribution Timeline
           </h2>
           <CommunityActivityFeed
-            events={data?.timeline || []}
+            events={(data?.timeline || []).map((ev) =>
+              isOwn && effectiveAvatar ? { ...ev, actorAvatarId: effectiveAvatar } : ev
+            )}
             initialLimit={5}
             emptyMessage="No milestone events logged for this contributor yet."
           />

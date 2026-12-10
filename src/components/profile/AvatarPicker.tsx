@@ -5,7 +5,7 @@ import Image from "next/image";
 import { Check, ChevronDown } from "lucide-react";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useI18n } from "@/lib/i18n/I18nContext";
-import { getEffectiveDemoUid } from "@/lib/recognition/client";
+import { emitRecognitionRefresh, getEffectiveDemoUid } from "@/lib/recognition/client";
 import { useUIStore } from "@/store/useUIStore";
 import { GAME_AVATAR_IDS } from "./GameAvatar";
 
@@ -30,7 +30,7 @@ export default function AvatarPicker({
   onSelectComplete,
 }: AvatarPickerProps) {
   const { selectedAvatarId, setAvatar } = useUIStore();
-  const { firebaseUser, user, isDemo } = useAuth();
+  const { firebaseUser, user, isDemo, updateAvatar } = useAuth();
   const { t } = useI18n();
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const [syncing, setSyncing] = useState(false);
@@ -41,6 +41,7 @@ export default function AvatarPicker({
     if (user) {
       setSyncing(true);
       try {
+        await updateAvatar(avatarId);
         const headers: Record<string, string> = {
           "Content-Type": "application/json",
         };
@@ -56,6 +57,7 @@ export default function AvatarPicker({
             demoUid: getEffectiveDemoUid(user, firebaseUser, isDemo),
           }),
         });
+        emitRecognitionRefresh();
       } catch {
         // Local persistence in useUIStore still preserves selection cleanly
       } finally {

@@ -15,12 +15,13 @@ export function prewarmLivingCityStory(): void {
 
   const stage1Urls = [
     "/how-it-works/city-opening-frame.webp",
-    "/story/assets/hdri/kiara_9_dusk_1k.hdr",
     "/story/assets/characters/citizen_josh.glb",
     "/story/assets/clips/male_walk.json",
     "/story/assets/clips/walk_stop.json",
     "/story/assets/clips/looking_down.json",
     "/story/assets/clips/texting_focused.json",
+    "/story/assets/city/bld_commercial_01.glb",
+    "/story/assets/city/bld_apartment_01.glb",
   ];
 
   for (const url of stage1Urls) {

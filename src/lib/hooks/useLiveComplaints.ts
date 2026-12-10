@@ -14,6 +14,13 @@ import {
 const VOTES_STORAGE_KEY = "janvoice_citizen_votes_v1";
 const VOTES_EVENT = "janvoice-votes-storage";
 
+// Module-level snapshot keeps route switching across `/`, `/citizen`, `/map`, and `/gallery` instant (`0ms`)
+let sharedLiveSnapshot: {
+  complaints: Complaint[];
+  source: "firestore" | "demo";
+  ts: number;
+} | null = null;
+
 export function getVotedComplaintIds(): string[] {
   if (typeof window === "undefined") return [];
   try {
@@ -67,14 +74,19 @@ export function useCommunityVotes() {
  * platform data.
  */
 export function useLiveComplaints() {
-  const [complaints, setComplaints] = useState<Complaint[]>(INITIAL_DEMO_COMPLAINTS);
-  const [source, setSource] = useState<"firestore" | "demo">("demo");
-  const [loading, setLoading] = useState(true);
+  const [complaints, setComplaints] = useState<Complaint[]>(
+    () => sharedLiveSnapshot?.complaints || INITIAL_DEMO_COMPLAINTS
+  );
+  const [source, setSource] = useState<"firestore" | "demo">(
+    () => sharedLiveSnapshot?.source || "demo"
+  );
+  const [loading, setLoading] = useState<boolean>(() => !sharedLiveSnapshot);
 
   useEffect(() => {
     const syncDemo = () => {
       const demo = getDemoComplaints();
       demo.sort((a, b) => (Number(b.priorityScore) || 0) - (Number(a.priorityScore) || 0));
+      sharedLiveSnapshot = { complaints: demo, source: "demo", ts: Date.now() };
       setComplaints(demo);
       setSource("demo");
       setLoading(false);
@@ -90,6 +102,7 @@ export function useLiveComplaints() {
           (snapshot) => {
             const data = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as Complaint));
             if (data.length > 0) {
+              sharedLiveSnapshot = { complaints: data, source: "firestore", ts: Date.now() };
               setComplaints(data);
               setSource("firestore");
               setLoading(false);

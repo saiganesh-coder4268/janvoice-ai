@@ -22,6 +22,15 @@ export interface EvaluateRecognitionResult {
 
 const RECOGNITION_EVENT_NAME = "janvoice:recognition-refresh";
 
+// Fast client SWR cache for instant route switching without waiting spinners
+const leaderboardClientCache = new Map<string, { ts: number; data: RecognitionLeaderboardResponse }>();
+const profileClientCache = new Map<string, { ts: number; data: RecognitionProfileResponse }>();
+
+export function invalidateClientRecognitionCache() {
+  leaderboardClientCache.clear();
+  profileClientCache.clear();
+}
+
 export function getEffectiveDemoUid(
   user: { uid: string } | null | undefined,
   firebaseUser: FirebaseUser | null | undefined,
@@ -32,7 +41,32 @@ export function getEffectiveDemoUid(
   return undefined;
 }
 
+function getLocalAppliedProfileHints(): { avatarId?: string; demoName?: string } {
+  if (typeof window === "undefined") return {};
+  try {
+    let avatarId: string | undefined;
+    let demoName: string | undefined;
+    const uiRaw = window.localStorage.getItem("janvoice_ui_settings");
+    if (uiRaw) {
+      const uiParsed = JSON.parse(uiRaw);
+      if (typeof uiParsed?.state?.selectedAvatarId === "string") {
+        avatarId = uiParsed.state.selectedAvatarId;
+      }
+    }
+    const demoRaw = window.localStorage.getItem("janvoice_demo_logged_in_user");
+    if (demoRaw) {
+      const demoParsed = JSON.parse(demoRaw);
+      if (typeof demoParsed?.avatarId === "string") avatarId = demoParsed.avatarId;
+      if (typeof demoParsed?.name === "string") demoName = demoParsed.name;
+    }
+    return { avatarId, demoName };
+  } catch {
+    return {};
+  }
+}
+
 export function emitRecognitionRefresh() {
+  invalidateClientRecognitionCache();
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(RECOGNITION_EVENT_NAME));
   }
@@ -53,7 +87,7 @@ async function buildAuthHeaders(firebaseUser?: FirebaseUser | null): Promise<Rec
       const token = await firebaseUser.getIdToken();
       if (token) headers.Authorization = `Bearer ${token}`;
     } catch {
-      // Ignore token refresh transient errors
+      // Ignore transient token refresh issues
     }
   }
   return headers;
@@ -77,6 +111,22 @@ function getDemoComplaintsFromStorage(): Complaint[] {
   }
 }
 
+export function getCachedLeaderboardSnapshot(params: {
+  scope?: "overall" | "ward";
+  ward?: string;
+  window?: "all" | "month" | "week";
+}): RecognitionLeaderboardResponse | null {
+  const key = `${params.scope || "overall"}|${params.ward || ""}|${params.window || "all"}`;
+  const hit = leaderboardClientCache.get(key);
+  return hit && Date.now() - hit.ts < 60_000 ? hit.data : null;
+}
+
+export function prewarmLeaderboardData() {
+  if (typeof window === "undefined") return;
+  if (leaderboardClientCache.has("overall||all")) return;
+  void fetchLeaderboardData({ scope: "overall", window: "all" }).catch(() => {});
+}
+
 export async function fetchLeaderboardData(params: {
   scope?: "overall" | "ward";
   ward?: string;
@@ -90,6 +140,10 @@ export async function fetchLeaderboardData(params: {
   if (params.window) sp.set("window", params.window);
   if (params.demoUid) sp.set("demoUid", params.demoUid);
 
+  const hints = getLocalAppliedProfileHints();
+  if (hints.avatarId) sp.set("avatarId", hints.avatarId);
+  if (params.demoUid && hints.demoName) sp.set("demoName", hints.demoName);
+
   const headers = await buildAuthHeaders(params.firebaseUser);
   const res = await fetch(`/api/recognition/leaderboard?${sp.toString()}`, {
     method: "GET",
@@ -99,7 +153,10 @@ export async function fetchLeaderboardData(params: {
   if (!res.ok) {
     throw new Error(`Leaderboard request failed (${res.status})`);
   }
-  return (await res.json()) as RecognitionLeaderboardResponse;
+  const data = (await res.json()) as RecognitionLeaderboardResponse;
+  const cacheKey = `${params.scope || "overall"}|${params.ward || ""}|${params.window || "all"}`;
+  leaderboardClientCache.set(cacheKey, { ts: Date.now(), data });
+  return data;
 }
 
 export async function fetchProfileData(params: {
@@ -109,6 +166,7 @@ export async function fetchProfileData(params: {
 }): Promise<RecognitionProfileResponse> {
   const headers = await buildAuthHeaders(params.firebaseUser);
   const demoComplaints = params.demoUid ? getDemoComplaintsFromStorage() : [];
+  const hints = getLocalAppliedProfileHints();
 
   if (params.demoUid && demoComplaints.length > 0) {
     const res = await fetch("/api/recognition/profile", {
@@ -118,18 +176,24 @@ export async function fetchProfileData(params: {
         uid: params.uid,
         demoUid: params.demoUid,
         demoComplaints,
+        avatarId: hints.avatarId,
+        demoName: hints.demoName,
       }),
       cache: "no-store",
     });
     if (!res.ok) {
       throw new Error(`Profile request failed (${res.status})`);
     }
-    return (await res.json()) as RecognitionProfileResponse;
+    const data = (await res.json()) as RecognitionProfileResponse;
+    if (params.uid) profileClientCache.set(params.uid, { ts: Date.now(), data });
+    return data;
   }
 
   const sp = new URLSearchParams();
   if (params.uid) sp.set("uid", params.uid);
   if (params.demoUid) sp.set("demoUid", params.demoUid);
+  if (hints.avatarId) sp.set("avatarId", hints.avatarId);
+  if (params.demoUid && hints.demoName) sp.set("demoName", hints.demoName);
 
   const res = await fetch(`/api/recognition/profile?${sp.toString()}`, {
     method: "GET",
@@ -139,7 +203,9 @@ export async function fetchProfileData(params: {
   if (!res.ok) {
     throw new Error(`Profile request failed (${res.status})`);
   }
-  return (await res.json()) as RecognitionProfileResponse;
+  const data = (await res.json()) as RecognitionProfileResponse;
+  if (params.uid) profileClientCache.set(params.uid, { ts: Date.now(), data });
+  return data;
 }
 
 export async function evaluateRecognitionClient(params: {

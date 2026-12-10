@@ -466,10 +466,14 @@ export function evaluateCivicContributions(params: {
       uid === viewerUid && pref?.displayName && pref.displayName.trim().length >= 2
         ? pref.displayName.trim()
         : identity.displayName;
-    const avatarId =
-      pref?.avatarId && GAME_AVATAR_IDS.includes(pref.avatarId as (typeof GAME_AVATAR_IDS)[number])
-        ? pref.avatarId
-        : defaultAvatarForUid(uid);
+    const hasValidAppliedAvatar =
+      pref?.avatarId && GAME_AVATAR_IDS.includes(pref.avatarId as (typeof GAME_AVATAR_IDS)[number]);
+    // Only apply an illustrated avatar when stored by the user/profile (or caller's own session), never random hashes for anonymous profiles
+    const avatarId = hasValidAppliedAvatar
+      ? (pref!.avatarId as string)
+      : identity.isDemoContributor
+        ? defaultAvatarForUid(uid)
+        : "";
     const cleanHandle = pref?.publicUsername?.trim().replace(/^@+/, "");
     const username =
       isPublicProfile && cleanHandle && cleanHandle.length >= 2 ? `@${cleanHandle}` : null;

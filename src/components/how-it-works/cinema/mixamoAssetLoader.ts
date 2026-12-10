@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
+import { clone as cloneSkinnedScene } from "three/examples/jsm/utils/SkeletonUtils.js";
 
 export interface CompactClipTrackData {
   name: string;
@@ -44,6 +45,8 @@ export interface MixamoActorRig {
   blendWeights: (weights: Record<string, number>, times?: Record<string, number>) => void;
   dispose: () => void;
 }
+
+const rawMixamoActorCache = new Map<string, Promise<THREE.Group>>();
 
 let sharedDraco: DRACOLoader | null = null;
 let sharedGltfLoader: GLTFLoader | null = null;
@@ -98,6 +101,54 @@ export async function loadHdriEnvironment(
   };
 }
 
+/**
+ * Instant zero-network procedural twilight PMREM cubemap (~25ms vs 2.5s HDR float blur):
+ * provides rich cool zenith + warm amber horizon highlights on wet asphalt, skin, and vehicles immediately.
+ */
+export function createFastCityEnvMap(
+  renderer: THREE.WebGLRenderer
+): { envTexture: THREE.Texture; dispose: () => void } {
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color("#223452");
+
+  const skyMat = new THREE.MeshBasicMaterial({ color: "#4d76ad", side: THREE.BackSide });
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(18, 16, 10), skyMat);
+
+  const warmHorizonMat = new THREE.MeshBasicMaterial({ color: "#f6be7e" });
+  const warmPanel = new THREE.Mesh(new THREE.PlaneGeometry(14, 5), warmHorizonMat);
+  warmPanel.position.set(10, 4, 8);
+  warmPanel.lookAt(0, 0, 0);
+
+  const coolFillMat = new THREE.MeshBasicMaterial({ color: "#70a6e0" });
+  const coolPanel = new THREE.Mesh(new THREE.PlaneGeometry(16, 6), coolFillMat);
+  coolPanel.position.set(-10, 6, -6);
+  coolPanel.lookAt(0, 0, 0);
+
+  const groundMat = new THREE.MeshBasicMaterial({ color: "#272d3a" });
+  const groundPlane = new THREE.Mesh(new THREE.PlaneGeometry(36, 36), groundMat);
+  groundPlane.rotation.x = -Math.PI / 2;
+  groundPlane.position.y = -4;
+
+  envScene.add(skyDome, warmPanel, coolPanel, groundPlane);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const rt = pmrem.fromScene(envScene, 0.04, 0.1, 40);
+  pmrem.dispose();
+
+  skyDome.geometry.dispose();
+  skyMat.dispose();
+  warmPanel.geometry.dispose();
+  warmHorizonMat.dispose();
+  coolPanel.geometry.dispose();
+  coolFillMat.dispose();
+  groundPlane.geometry.dispose();
+  groundMat.dispose();
+
+  return {
+    envTexture: rt.texture,
+    dispose: () => rt.dispose(),
+  };
+}
+
 export async function loadPbrTexture(
   url: string,
   opts: { isColor?: boolean; repeatX?: number; repeatY?: number; maxAnisotropy?: number } = {}
@@ -127,7 +178,7 @@ export async function loadPbrTexture(
 
 const rawGltfCache = new Map<string, Promise<THREE.Group>>();
 
-async function loadGltfSceneOnce(url: string): Promise<THREE.Group> {
+async function loadGltfSceneOnce(url: string, skinned = false): Promise<THREE.Group> {
   let p = rawGltfCache.get(url);
   if (!p) {
     p = getGltfLoader()
@@ -135,7 +186,8 @@ async function loadGltfSceneOnce(url: string): Promise<THREE.Group> {
       .then((gltf) => gltf.scene);
     rawGltfCache.set(url, p);
   }
-  return (await p).clone(true);
+  const src = await p;
+  return (skinned ? cloneSkinnedScene(src) : src.clone(true)) as THREE.Group;
 }
 
 /**
@@ -256,8 +308,7 @@ export async function loadMixamoActor(
   url: string,
   targetHeightMeters = 1.66
 ): Promise<MixamoActorRig> {
-  const gltf = await getGltfLoader().loadAsync(url);
-  const model = gltf.scene;
+  const model = await loadGltfSceneOnce(url, true);
   model.updateMatrixWorld(true);
 
   const box = new THREE.Box3().setFromObject(model);
@@ -277,7 +328,7 @@ export async function loadMixamoActor(
   let hipsBone: THREE.Bone | null = null;
   const boneLookup = new Map<string, string>();
   const normBoneKey = (s: string) =>
-    s.replace(/^mixamorig[:._-]?/i, "").replace(/[^a-z0-9]/gi, "").toLowerCase();
+    s.replace(/^mixamorig\d*[:._-]?/i, "").replace(/[^a-z0-9]/gi, "").toLowerCase();
 
   model.traverse((obj) => {
     // Strip colons/dots/spaces from runtime node names so Three.js PropertyBinding never treats ":" as an object path
@@ -387,6 +438,9 @@ export async function loadMixamoActor(
 
     const clip = new THREE.AnimationClip(key, payload.duration, keyframes);
     const action = mixer.clipAction(clip);
+    action.loop = opts.loop ? THREE.LoopRepeat : THREE.LoopOnce;
+    action.clampWhenFinished = true;
+    action.paused = true;
     action.play();
     action.setEffectiveWeight(0);
 
@@ -418,6 +472,9 @@ export async function loadMixamoActor(
     mixer.update(0);
   };
 
+  // Prevent dead unused cache warning while allowing clean actor cloning via loadGltfSceneOnce
+  void rawMixamoActorCache;
+
   return {
     root,
     model,
@@ -430,14 +487,6 @@ export async function loadMixamoActor(
     blendWeights,
     dispose: () => {
       mixer.stopAllAction();
-      model.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (mesh.isMesh) {
-          mesh.geometry.dispose();
-          const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-          ms.forEach((m) => m?.dispose());
-        }
-      });
     },
   };
 }

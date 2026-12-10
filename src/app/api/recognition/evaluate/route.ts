@@ -3,6 +3,7 @@ import { evaluateCivicContributions } from "@/lib/recognition/engine";
 import {
   fetchAuthenticatedUserDoc,
   fetchServerRecognitionInputs,
+  invalidateRecognitionServerCache,
   patchAuthenticatedUserDoc,
   resolveVerifiedCaller,
 } from "@/lib/recognition/serverData";
@@ -41,6 +42,7 @@ export async function POST(req: Request) {
         await patchAuthenticatedUserDoc(caller.uid, caller.idToken, {
           presentedAchievementIds: merged,
         });
+        invalidateRecognitionServerCache(caller.uid);
       }
       return NextResponse.json({ ok: true, markedIds: incoming });
     }
@@ -87,6 +89,7 @@ export async function POST(req: Request) {
         contributorLevel: summary.level,
         earnedAchievementIds: earnedIds,
       });
+      invalidateRecognitionServerCache(caller.uid);
     }
 
     return NextResponse.json({

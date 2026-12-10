@@ -8,6 +8,28 @@ import { PublicProfilePreferences } from "./types";
 const FIREBASE_API_KEY = process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "";
 const FIREBASE_PROJECT_ID = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "";
 
+interface CachedRecognitionInputs {
+  expiresAt: number;
+  data: {
+    complaints: Complaint[];
+    aiAnalyses: AIAnalysis[];
+    votes: VoteRecord[];
+    dataSource: "firestore" | "demo";
+  };
+}
+
+let serverInputsCache: CachedRecognitionInputs | null = null;
+const cachedUserDocs = new Map<string, { expiresAt: number; doc: ServerUserRecognitionDoc | null }>();
+
+export function invalidateRecognitionServerCache(uid?: string) {
+  serverInputsCache = null;
+  if (uid) {
+    cachedUserDocs.delete(uid);
+  } else {
+    cachedUserDocs.clear();
+  }
+}
+
 export interface VerifiedCallerIdentity {
   uid: string;
   idToken: string | null;
@@ -99,34 +121,52 @@ export async function fetchServerRecognitionInputs(
   let votes: VoteRecord[] = [];
   let dataSource: "firestore" | "demo" = "demo";
 
-  if (db && typeof db.type === "string" && !isDemoMode()) {
-    try {
-      const [cSnap, aSnap, vSnap] = await Promise.all([
-        getDocs(query(collection(db, "complaints"), orderBy("createdAt", "desc"), limit(200))),
-        getDocs(query(collection(db, "aiAnalysis"), limit(200))),
-        getDocs(query(collection(db, "communityVotes"), limit(300))),
-      ]);
+  const now = Date.now();
+  if (serverInputsCache && now < serverInputsCache.expiresAt) {
+    complaints = [...serverInputsCache.data.complaints];
+    aiAnalyses = [...serverInputsCache.data.aiAnalyses];
+    votes = [...serverInputsCache.data.votes];
+    dataSource = serverInputsCache.data.dataSource;
+  } else {
+    if (db && typeof db.type === "string" && !isDemoMode()) {
+      try {
+        const [cSnap, aSnap, vSnap] = await Promise.all([
+          getDocs(query(collection(db, "complaints"), orderBy("createdAt", "desc"), limit(200))),
+          getDocs(query(collection(db, "aiAnalysis"), limit(200))),
+          getDocs(query(collection(db, "communityVotes"), limit(300))),
+        ]);
 
-      complaints = cSnap.docs.map((d) => ({ id: d.id, ...d.data() } as Complaint));
-      aiAnalyses = aSnap.docs.map((d) => ({ id: d.id, ...d.data() } as AIAnalysis));
-      votes = vSnap.docs.map((d) => {
-        const data = d.data() as { complaintId?: string; userId?: string };
-        return {
-          complaintId: String(data.complaintId || ""),
-          userId: String(data.userId || ""),
-        };
-      });
-      if (complaints.length > 0) {
-        dataSource = "firestore";
+        complaints = cSnap.docs.map((d) => ({ id: d.id, ...d.data() } as Complaint));
+        aiAnalyses = aSnap.docs.map((d) => ({ id: d.id, ...d.data() } as AIAnalysis));
+        votes = vSnap.docs.map((d) => {
+          const data = d.data() as { complaintId?: string; userId?: string };
+          return {
+            complaintId: String(data.complaintId || ""),
+            userId: String(data.userId || ""),
+          };
+        });
+        if (complaints.length > 0) {
+          dataSource = "firestore";
+        }
+      } catch {
+        // Fallback gracefully below
       }
-    } catch {
-      // Fallback gracefully below
     }
-  }
 
-  if (complaints.length === 0) {
-    complaints = [...INITIAL_DEMO_COMPLAINTS];
-    dataSource = "demo";
+    if (complaints.length === 0) {
+      complaints = [...INITIAL_DEMO_COMPLAINTS];
+      dataSource = "demo";
+    }
+
+    serverInputsCache = {
+      expiresAt: now + 25_000,
+      data: {
+        complaints: [...complaints],
+        aiAnalyses: [...aiAnalyses],
+        votes: [...votes],
+        dataSource,
+      },
+    };
   }
 
   // Merge local/demo sandbox complaints safely when explicitly evaluating sandbox caller
@@ -158,6 +198,11 @@ export async function fetchAuthenticatedUserDoc(
     return null;
   }
 
+  const cached = cachedUserDocs.get(uid);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.doc;
+  }
+
   try {
     const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/users/${encodeURIComponent(
       uid
@@ -166,7 +211,10 @@ export async function fetchAuthenticatedUserDoc(
       headers: { Authorization: `Bearer ${idToken}` },
       signal: AbortSignal.timeout(4000),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      cachedUserDocs.set(uid, { expiresAt: Date.now() + 20_000, doc: null });
+      return null;
+    }
     const docJson = await res.json();
     const fields = docJson?.fields || {};
 
@@ -183,7 +231,7 @@ export async function fetchAuthenticatedUserDoc(
       return vals.map((item: { stringValue?: string }) => String(item.stringValue || "")).filter(Boolean);
     };
 
-    return {
+    const parsed: ServerUserRecognitionDoc = {
       displayName: readStr("name"),
       publicUsername: readStr("publicUsername"),
       avatarId: readStr("avatarId"),
@@ -194,6 +242,8 @@ export async function fetchAuthenticatedUserDoc(
       earnedAchievementIds: readStrArr("earnedAchievementIds"),
       presentedAchievementIds: readStrArr("presentedAchievementIds"),
     };
+    cachedUserDocs.set(uid, { expiresAt: Date.now() + 25_000, doc: parsed });
+    return parsed;
   } catch {
     return null;
   }
@@ -201,7 +251,8 @@ export async function fetchAuthenticatedUserDoc(
 
 export async function fetchAccessibleUserPrefsMap(
   complaints: Complaint[],
-  caller: VerifiedCallerIdentity | null
+  caller: VerifiedCallerIdentity | null,
+  callerAppliedOverrides?: { avatarId?: string | null; displayName?: string | null }
 ): Promise<Record<string, PublicProfilePreferences>> {
   const userPrefsMap: Record<string, PublicProfilePreferences> = {};
   if (!caller) return userPrefsMap;
@@ -237,11 +288,19 @@ export async function fetchAccessibleUserPrefsMap(
     });
   }
 
-  if (!userPrefsMap[caller.uid] && caller.displayName) {
-    userPrefsMap[caller.uid] = {
-      displayName: caller.displayName,
-    };
-  }
+  // Ensure caller's verified identity & applied avatar always stay in sync
+  const baseCallerPref = userPrefsMap[caller.uid] || {};
+  userPrefsMap[caller.uid] = {
+    ...baseCallerPref,
+    displayName:
+      baseCallerPref.displayName ||
+      caller.displayName ||
+      (caller.isDemoCaller ? callerAppliedOverrides?.displayName || undefined : undefined),
+    avatarId:
+      callerAppliedOverrides?.avatarId && callerAppliedOverrides.avatarId.startsWith("game-avatar-")
+        ? callerAppliedOverrides.avatarId
+        : baseCallerPref.avatarId,
+  };
 
   return userPrefsMap;
 }

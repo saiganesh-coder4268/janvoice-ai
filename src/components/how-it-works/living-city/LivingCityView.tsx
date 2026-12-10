@@ -201,6 +201,13 @@ export function LivingCityView() {
     return () => window.removeEventListener("keydown", onKey);
   }, [activeChapterIdx, jumpToChapter]);
 
+  const handleExitStory = useCallback(() => {
+    lenisRef.current?.stop();
+    lenisRef.current?.destroy();
+    lenisRef.current = null;
+    directorRef.current?.prepareExit();
+  }, []);
+
   return (
     <div
       data-story-ready={ready ? "true" : "false"}
@@ -300,6 +307,7 @@ export function LivingCityView() {
         scrollProgress={0}
         isLightSurface={isLightSurface}
         onSelectChapter={jumpToChapter}
+        onExitHome={handleExitStory}
       />
 
       {ready && !isFinaleOpen && (
@@ -307,11 +315,7 @@ export function LivingCityView() {
           <button
             type="button"
             onClick={togglePlay}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium shadow-sm transition-colors ${
-              isLightSurface
-                ? "border-slate-300 bg-white/95 text-slate-900 hover:bg-white"
-                : "border-white/15 bg-[#0b1222]/90 text-slate-100 hover:bg-[#13203b]"
-            }`}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/20 bg-[#0b1222]/92 px-3.5 py-1.5 text-xs font-medium text-slate-100 shadow-sm hover:bg-[#13203b]"
           >
             {isPlaying ? <Pause className="h-3.5 w-3.5 text-blue-500" /> : <Play className="h-3.5 w-3.5 text-blue-500" />}
             <span>{isPlaying ? "Pause Film" : "Play Story"}</span>
@@ -380,6 +384,7 @@ export function LivingCityView() {
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <Link
                 href="/citizen/new"
+                onClick={handleExitStory}
                 className="inline-flex items-center gap-2 rounded-full bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white shadow-md transition-colors hover:bg-blue-700"
               >
                 <span>{t.howItWorksV3.finaleCtaReport}</span>
@@ -388,6 +393,7 @@ export function LivingCityView() {
 
               <Link
                 href="/map"
+                onClick={handleExitStory}
                 className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white/95 px-6 py-2.5 text-sm font-semibold text-slate-900 shadow-xs transition-colors hover:bg-white"
               >
                 <MapPin className="h-4 w-4 text-blue-600" />
@@ -397,6 +403,7 @@ export function LivingCityView() {
 
               <Link
                 href="/"
+                onClick={handleExitStory}
                 className="inline-flex items-center gap-1 rounded-full border border-slate-300/80 bg-white/90 px-4 py-2.5 text-sm font-medium text-slate-800 transition-colors hover:bg-white hover:text-slate-950"
               >
                 <span>{t.howItWorksV3.backToHome}</span>

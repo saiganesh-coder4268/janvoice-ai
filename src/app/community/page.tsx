@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth/AuthContext";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import {
   fetchLeaderboardData,
+  getCachedLeaderboardSnapshot,
   getEffectiveDemoUid,
   subscribeRecognitionRefresh,
 } from "@/lib/recognition/client";
@@ -27,8 +28,12 @@ export default function CommunityPage() {
   const [timeWindow, setTimeWindow] = useState<TimeWindow>("all");
   const [showRubric, setShowRubric] = useState(false);
 
-  const [data, setData] = useState<RecognitionLeaderboardResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<RecognitionLeaderboardResponse | null>(() =>
+    getCachedLeaderboardSnapshot({ scope: "overall", window: "all" })
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () => !getCachedLeaderboardSnapshot({ scope: "overall", window: "all" })
+  );
   const [error, setError] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
 

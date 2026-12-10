@@ -13,7 +13,7 @@ import {
   updateProfile,
 } from "firebase/auth";
 import { auth, db } from "../firebase/config";
-import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc } from "firebase/firestore";
 import { User } from "../../types";
 import { DEMO_USER, DEMO_MP_USER, isDemoMode } from "../demo/demoData";
 
@@ -28,6 +28,7 @@ interface AuthContextType {
   signInAsDemo: (role?: "citizen" | "mp") => void;
   logout: () => Promise<void>;
   updateName: (newName: string) => Promise<void>;
+  updateAvatar: (avatarId: string) => Promise<void>;
   clearError: () => void;
 }
 
@@ -42,6 +43,7 @@ const AuthContext = createContext<AuthContextType>({
   signInAsDemo: () => {},
   logout: async () => {},
   updateName: async () => {},
+  updateAvatar: async () => {},
   clearError: () => {},
 });
 
@@ -248,8 +250,26 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           await updateProfile(auth.currentUser, { displayName: newName });
           if (db && typeof db.type === "string") {
             const userDocRef = doc(db, "users", auth.currentUser.uid);
-            await updateDoc(userDocRef, { name: newName });
+            await setDoc(userDocRef, { name: newName }, { merge: true });
           }
+        } catch {}
+      }
+    },
+    [user]
+  );
+
+  const updateAvatar = useCallback(
+    async (avatarId: string) => {
+      if (!user) return;
+      setUser((prev) => (prev ? { ...prev, avatarId } : prev));
+      if (typeof window !== "undefined") {
+        const updated = { ...user, avatarId };
+        localStorage.setItem("janvoice_demo_logged_in_user", JSON.stringify(updated));
+      }
+      if (auth?.currentUser && db && typeof db.type === "string") {
+        try {
+          const userDocRef = doc(db, "users", auth.currentUser.uid);
+          await setDoc(userDocRef, { avatarId }, { merge: true });
         } catch {}
       }
     },
@@ -269,6 +289,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         signInAsDemo,
         logout,
         updateName,
+        updateAvatar,
         clearError,
       }}
     >

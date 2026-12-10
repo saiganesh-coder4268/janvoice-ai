@@ -5,6 +5,7 @@ import Link from "next/link";
 import { LayoutGroup, motion } from "framer-motion";
 import type { ComponentType } from "react";
 import { prewarmLivingCityStory } from "@/components/how-it-works/living-city/livingCityPreload";
+import { prewarmLeaderboardData } from "@/lib/recognition/client";
 
 export interface DockNavItem {
   id: string;
@@ -66,6 +67,7 @@ export function DestinationDock({
             const active = Boolean(item.isActive);
             const hovered = hoveredId === item.id;
             const isCompass = item.href.includes("how-it-works");
+            const isCommunity = item.href.startsWith("/community");
 
             return (
               <Link
@@ -75,11 +77,13 @@ export function DestinationDock({
                 onPointerEnter={(e) => {
                   if (e.pointerType !== "touch") setHoveredId(item.id);
                   if (isCompass) prewarmLivingCityStory();
+                  if (isCommunity) prewarmLeaderboardData();
                 }}
                 onPointerMove={handlePointerMove}
                 onFocus={() => {
                   setHoveredId(item.id);
                   if (isCompass) prewarmLivingCityStory();
+                  if (isCommunity) prewarmLeaderboardData();
                 }}
                 onBlur={() => setHoveredId(null)}
                 aria-current={active ? "page" : undefined}

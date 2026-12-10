@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import type { TranslationDictionary } from "@/lib/i18n/types";
-import { loadHdriEnvironment, loadMixamoActor, loadNormalizedEnvAsset, MixamoActorRig } from "../cinema/mixamoAssetLoader";
+import { createFastCityEnvMap, loadMixamoActor, loadNormalizedEnvAsset, MixamoActorRig } from "../cinema/mixamoAssetLoader";
 import { createStoryCanvasScreens, StoryCanvasScreensRig } from "../cinema/storyCanvasScreens";
 import { attachLivingCityPhoneRig, LivingCityPhoneRig } from "./livingCityPhoneRig";
 import { createOfficeEnvironment, OfficeEnvironmentRig } from "../cinema/officeEnvironmentBuilder";
@@ -108,6 +108,88 @@ function sampleCamera(
  * - Coherent multi-street coastal Indian district (`buildings, utilities, trees, intersection, promenade, sea horizon`)
  * - Physical Two-Bone IK Five-Finger Phone Grip (`Scenes 02 & 06`) + Grounded Civic Kiosks + Inhabited Oversight Office
  */
+function attachSafetyGear(
+  actor: MixamoActorRig,
+  hatColor: string,
+  vestColor: string
+): THREE.Group {
+  const gearGroup = new THREE.Group();
+
+  let headBone: THREE.Bone | null = null;
+  let spineBone: THREE.Bone | null = null;
+  actor.model.traverse((obj) => {
+    if ((obj as THREE.Bone).isBone && obj.name) {
+      const n = obj.name.toLowerCase();
+      if (n.endsWith("head")) headBone = obj as THREE.Bone;
+      if (n.endsWith("spine2")) spineBone = obj as THREE.Bone;
+    }
+  });
+
+  // Compute TRUE world scale on bone itself (Armature node holds 0.01/0.0044 scale, not actor.model!)
+  actor.root.updateMatrixWorld(true);
+  const worldScaleVec = new THREE.Vector3(1, 1, 1);
+  if (headBone) {
+    (headBone as THREE.Bone).getWorldScale(worldScaleVec);
+  } else if (spineBone) {
+    (spineBone as THREE.Bone).getWorldScale(worldScaleVec);
+  } else {
+    actor.model.getWorldScale(worldScaleVec);
+  }
+  const meterToBone = 1 / Math.max(0.0005, worldScaleVec.x);
+
+  const hatGroup = new THREE.Group();
+  const hatMat = new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.35, metalness: 0.1 });
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.125 * meterToBone, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
+    hatMat
+  );
+  dome.position.set(0, 0.115 * meterToBone, -0.006 * meterToBone);
+  const brim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.142 * meterToBone, 0.146 * meterToBone, 0.015 * meterToBone, 14),
+    hatMat
+  );
+  brim.position.set(0, 0.113 * meterToBone, 0.018 * meterToBone);
+  hatGroup.add(dome, brim);
+  if (headBone) {
+    (headBone as THREE.Bone).add(hatGroup);
+  }
+
+  const vestMat = new THREE.MeshStandardMaterial({ color: vestColor, roughness: 0.62, metalness: 0.05 });
+  const stripeMat = new THREE.MeshStandardMaterial({
+    color: "#f1f5f9",
+    emissive: "#e2e8f0",
+    emissiveIntensity: 0.25,
+    roughness: 0.35,
+  });
+  const vestGroup = new THREE.Group();
+  const vestShell = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.175 * meterToBone, 0.165 * meterToBone, 0.36 * meterToBone, 12),
+    vestMat
+  );
+  vestShell.scale.set(1.06, 1.0, 0.74);
+  vestShell.position.set(0, -0.06 * meterToBone, 0.005 * meterToBone);
+  const stripA = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18 * meterToBone, 0.178 * meterToBone, 0.034 * meterToBone, 12),
+    stripeMat
+  );
+  stripA.scale.set(1.06, 1.0, 0.75);
+  stripA.position.set(0, -0.14 * meterToBone, 0.005 * meterToBone);
+  const stripB = stripA.clone();
+  stripB.position.set(0, -0.035 * meterToBone, 0.005 * meterToBone);
+  vestGroup.add(vestShell, stripA, stripB);
+  if (spineBone) {
+    (spineBone as THREE.Bone).add(vestGroup);
+  }
+
+  const setVisible = (v: boolean) => {
+    hatGroup.visible = v;
+    vestGroup.visible = v;
+  };
+  setVisible(false);
+
+  return Object.assign(gearGroup, { setGearVisible: setVisible });
+}
+
 export class LivingCityDirector {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
@@ -122,10 +204,15 @@ export class LivingCityDirector {
   private officeRig: OfficeEnvironmentRig;
   private citizen: MixamoActorRig | null = null;
   private pedestrian: MixamoActorRig | null = null;
+  private repairWorker: MixamoActorRig | null = null;
+  private remyGear: { setGearVisible: (v: boolean) => void } | null = null;
   private phoneRig: LivingCityPhoneRig | null = null;
   private lastShadowUpdateP = -1;
+  private lastPoseP = -1;
+  private lastIdleRenderMs = 0;
+  private lastActiveScrollMs = 0;
 
-  private duskEnv: { envTexture: THREE.Texture; rawEquirect: THREE.DataTexture; dispose: () => void } | null = null;
+  private duskEnv: { envTexture: THREE.Texture; dispose: () => void } | null = null;
 
   private duskBg = new THREE.Color("#0f1b2e");
   private dawnBg = new THREE.Color("#c4ddf4");
@@ -157,8 +244,8 @@ export class LivingCityDirector {
   private tmpLook = new THREE.Vector3();
 
   private shots: ShotKeyframe[] = [
-    // Scene 01 — Aerial Coastal District Descent & Citizen Notices (`0.00 -> 0.16`, corridor-clear of canopy)
-    { t: 0.0, label: "1A Aerial Coastal District", fov: 44, pos: new THREE.Vector3(0.4, 21.5, 22.0), look: new THREE.Vector3(0.0, 2.5, -28.0) },
+    // Scene 01 — Coastal Street Descent & Citizen Notices (`0.00 -> 0.16`, immediate street life right at Frame 0)
+    { t: 0.0, label: "1A Evening Street Entrance", fov: 42, pos: new THREE.Vector3(-0.7, 5.2, 12.2), look: new THREE.Vector3(-2.6, 1.35, 1.2) },
     { t: 0.085, label: "1B Track Sidewalk Walk", fov: 37, pos: new THREE.Vector3(-0.95, 1.88, 7.6), look: new THREE.Vector3(-3.85, 1.15, 2.2) },
     { t: 0.145, label: "1C Notice Broken Road", fov: 37, pos: new THREE.Vector3(-2.15, 1.68, 4.35), look: new THREE.Vector3(-3.45, 0.96, 1.15) },
 
@@ -178,9 +265,9 @@ export class LivingCityDirector {
     { t: 0.62, label: "4B Monitor Priority Queue", fov: 32, pos: new THREE.Vector3(24.08, 5.38, -32.16), look: new THREE.Vector3(22.02, 5.1, -34.02) },
     { t: 0.67, label: "4C Window Exit", fov: 37, pos: new THREE.Vector3(14.2, 5.5, -33.2), look: new THREE.Vector3(2.4, 2.8, -14.0) },
 
-    // Scene 05 — Pre-Dawn Accountability & Field Verification (`0.68 -> 0.83`)
-    { t: 0.73, label: "5A Pre-Dawn Transition", fov: 39, pos: new THREE.Vector3(6.5, 4.6, -15.5), look: new THREE.Vector3(-2.6, 1.25, -1.5) },
-    { t: 0.8, label: "5B Accountability & Field Audit", fov: 35, pos: new THREE.Vector3(1.05, 1.78, 4.15), look: new THREE.Vector3(-3.25, 1.05, -0.35) },
+    // Scene 05 — Pre-Dawn Accountability & Active Road Repair Workzone with JCB + Crew (`0.68 -> 0.83`)
+    { t: 0.73, label: "5A Pre-Dawn Workzone Approach", fov: 40, pos: new THREE.Vector3(4.5, 3.45, 6.2), look: new THREE.Vector3(-1.65, 1.05, -0.35) },
+    { t: 0.8, label: "5B Crew, JCB & Asphalt Fix", fov: 38, pos: new THREE.Vector3(3.35, 2.55, 5.95), look: new THREE.Vector3(-1.85, 1.0, -0.15) },
 
     // Scene 06 — Resolved Notification & Golden Morning Coast (`0.83 -> 1.00`)
     { t: 0.88, label: "6A Resolved Street OTS", fov: 40, pos: new THREE.Vector3(-4.38, 1.72, 2.26), look: new THREE.Vector3(-3.82, 1.32, 1.05) },
@@ -308,22 +395,21 @@ export class LivingCityDirector {
     const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
     const maxAniso = Math.min(isMobile ? 2 : 4, this.renderer.capabilities.getMaxAnisotropy());
 
-    // Stage 1 — Fast First-Frame Opening (Street + Citizen Josh + Clips) -> instant interactive canvas
-    const [duskHdri, joshRig] = await Promise.all([
-      loadHdriEnvironment(this.renderer, "/story/assets/hdri/kiara_9_dusk_1k.hdr"),
+    // Stage 1 — Fast First-Frame Opening (Street + Procedural Twilight PMREM + Citizen Josh + Clips) -> instant interactive canvas
+    const fastEnv = createFastCityEnvMap(this.renderer);
+    this.duskEnv = fastEnv;
+    this.scene.environment = fastEnv.envTexture;
+    this.scene.environmentIntensity = 0.88;
+
+    const [joshRig] = await Promise.all([
       loadMixamoActor("/story/assets/characters/citizen_josh.glb", 1.8),
       this.district.prebuildStage1Async(maxAniso),
     ]);
     if (this.disposed) {
-      duskHdri.dispose();
       joshRig.dispose();
       return;
     }
     this.onProgressLoad?.(65);
-
-    this.duskEnv = duskHdri;
-    this.scene.environment = duskHdri.envTexture;
-    this.scene.environmentIntensity = 0.88;
 
     await Promise.all([
       joshRig.loadClip("walk", "/story/assets/clips/male_walk.json", { stripRootMotion: true, loop: true }),
@@ -344,7 +430,8 @@ export class LivingCityDirector {
 
     this.phoneRig = attachLivingCityPhoneRig(joshRig, this.screens.phoneTexture);
     this.phoneRig.phoneGroup.visible = false;
-    this.applySceneFrame(this.smoothProgress, 0);
+    this.district.setShaderWarmup(false);
+    this.applySceneFrame(this.smoothProgress, 0, true);
     await this.renderer.compileAsync(this.scene, this.camera);
     if (this.disposed) return;
 
@@ -359,7 +446,7 @@ export class LivingCityDirector {
     this.onReady?.();
     this.startLoop();
 
-    // Stage 2 — Quiet non-blocking background hydration of props, Remy & Oversight Office
+    // Stage 2 — Wave 2A (Critical Actors + Workzone + Office) followed quietly by Wave 2B (Decorative Props)
     void this.loadStage2Async(maxAniso).catch((err) => {
       if (!this.disposed) {
         console.warn("[LivingCityDirector] Background stage-2 hydration warning:", err);
@@ -369,73 +456,88 @@ export class LivingCityDirector {
 
   private async loadStage2Async(maxAniso: number) {
     if (this.disposed) return;
-    await new Promise((r) => setTimeout(r, 600));
+    await new Promise((r) => setTimeout(r, 40));
     if (this.disposed) return;
 
-    const [remyRig, laptopAsset, clipboardAsset] = await Promise.all([
+    // Wave 2A — Fast Scene 05 Crew Workers, Barriers & Critical Foliage/Cornices (zero wait on 14-item office pack)
+    const [remyRig, crewRig] = await Promise.all([
       loadMixamoActor("/story/assets/characters/pedestrian_remy.glb", 1.76),
-      loadNormalizedEnvAsset("/story/assets/city/classic_laptop.glb", { targetHeightMeters: 0.26, maxAnisotropy: maxAniso }),
-      loadNormalizedEnvAsset("/story/assets/city/clipboard.glb", { targetHeightMeters: 0.025, maxAnisotropy: maxAniso }),
-      this.district.prebuildStage2Async(maxAniso),
-      this.officeRig.loadOfficeAsync(),
+      loadMixamoActor("/story/assets/characters/authority_leonard.glb", 1.78),
+      this.district.prebuildStage2CriticalAsync(maxAniso),
     ]);
     if (this.disposed) {
       remyRig.dispose();
+      crewRig.dispose();
       return;
     }
 
+    await Promise.all([
+      remyRig.loadClip("walk", "/story/assets/clips/walking.json", { stripRootMotion: true, loop: true }),
+      remyRig.loadClip("walk_stop", "/story/assets/clips/walk_stop.json", { stripRootMotion: true, loop: false }),
+      crewRig.loadClip("idle", "/story/assets/clips/idle.json", { stripRootMotion: true, loop: false }),
+    ]);
+    if (this.disposed) {
+      remyRig.dispose();
+      crewRig.dispose();
+      return;
+    }
+
+    tuneHumanRealismMaterials(remyRig);
+    tuneHumanRealismMaterials(crewRig);
+    remyRig.model.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) o.castShadow = false;
+    });
+    crewRig.model.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) o.castShadow = false;
+    });
+
+    const remySafety = attachSafetyGear(remyRig, "#facc15", "#ea580c") as unknown as {
+      setGearVisible: (v: boolean) => void;
+    };
+    const crewSafety = attachSafetyGear(crewRig, "#ffffff", "#f59e0b") as unknown as {
+      setGearVisible: (v: boolean) => void;
+    };
+    crewSafety.setGearVisible(true);
+    this.remyGear = remySafety;
+
+    remyRig.root.position.set(4.55, 0.16, -2.0);
+    remyRig.root.rotation.y = Math.PI;
+    crewRig.root.position.set(-0.22, 0.0, 2.08);
+    crewRig.root.rotation.y = -2.42;
+    crewRig.root.visible = false;
+
+    this.scene.add(remyRig.root, crewRig.root);
+    this.pedestrian = remyRig;
+    this.repairWorker = crewRig;
+
+    if (this.disposed) return;
+    this.applySceneFrame(this.smoothProgress, this.simElapsed, true);
+    if (typeof window !== "undefined") {
+      (window as unknown as { __STORY_STAGE2_DONE__?: boolean }).__STORY_STAGE2_DONE__ = true;
+    }
+
+    // Wave 2B — Oversight Office & secondary neighborhood props stream in quietly right after Wave 2A
+    await new Promise((r) => setTimeout(r, 60));
+    if (this.disposed) return;
+    const [laptopAsset, clipboardAsset] = await Promise.all([
+      loadNormalizedEnvAsset("/story/assets/city/classic_laptop.glb", { targetHeightMeters: 0.26, maxAnisotropy: maxAniso, castShadow: false }),
+      loadNormalizedEnvAsset("/story/assets/city/clipboard.glb", { targetHeightMeters: 0.025, maxAnisotropy: maxAniso, castShadow: false }),
+      this.officeRig.loadOfficeAsync(),
+      this.district.prebuildStage2Async(maxAniso),
+    ]);
+    if (this.disposed) return;
     laptopAsset.group.position.set(22.24, 4.76, -34.56);
     laptopAsset.group.rotation.y = 0.98;
     clipboardAsset.group.position.set(22.58, 4.76, -33.24);
     clipboardAsset.group.rotation.y = -0.32;
     this.officeRig.root.add(laptopAsset.group, clipboardAsset.group);
-
-    await Promise.all([
-      remyRig.loadClip("walk", "/story/assets/clips/walking.json", { stripRootMotion: true, loop: true }),
-      remyRig.loadClip("walk_stop", "/story/assets/clips/walk_stop.json", { stripRootMotion: true, loop: false }),
-      remyRig.loadClip("looking_down", "/story/assets/clips/looking_down.json", { loop: false }),
-    ]);
-    if (this.disposed) {
-      remyRig.dispose();
-      return;
+    if (this.smoothedDirtyNeeded()) {
+      this.applySceneFrame(this.smoothProgress, this.simElapsed, true);
     }
+  }
 
-    tuneHumanRealismMaterials(remyRig);
-    remyRig.root.position.set(4.55, 0.16, -2.0);
-    remyRig.root.rotation.y = Math.PI;
-    this.scene.add(remyRig.root);
-    this.pedestrian = remyRig;
-
-    // Gentle 16x16 offscreen warmup split across ticks so Scene 01 never drops a frame
-    await new Promise<void>((r) => requestAnimationFrame(() => r()));
-    if (this.disposed) return;
-
-    const warmRT = new THREE.WebGLRenderTarget(16, 16);
-    const warmCam = new THREE.PerspectiveCamera(42, 1, 0.2, 80);
-    const prevOfficeVis = this.officeRig.root.visible;
-    this.officeRig.root.visible = true;
-    this.district.setShaderWarmup(true);
-    this.officeRig.update(0.5, 1.0, 0);
-    warmCam.position.set(14.2, 5.5, -33.0);
-    warmCam.lookAt(22.2, 5.0, -34.0);
-    this.renderer.setRenderTarget(warmRT);
-    this.renderer.render(this.scene, warmCam);
-    await new Promise<void>((r) => requestAnimationFrame(() => r()));
-    if (!this.disposed) {
-      warmCam.position.set(3.8, 5.55, -24.2);
-      warmCam.lookAt(16.5, 5.15, -32.8);
-      this.renderer.render(this.scene, warmCam);
-    }
-    this.renderer.setRenderTarget(null);
-    warmRT.dispose();
-
-    if (this.disposed) return;
-    this.district.setShaderWarmup(false);
-    this.officeRig.root.visible = prevOfficeVis;
-    this.applySceneFrame(this.smoothProgress, this.simElapsed);
-    if (typeof window !== "undefined") {
-      (window as unknown as { __STORY_STAGE2_DONE__?: boolean }).__STORY_STAGE2_DONE__ = true;
-    }
+  private smoothedDirtyNeeded() {
+    return !this.disposed;
   }
 
   private getActiveDpr() {
@@ -492,15 +594,25 @@ export class LivingCityDirector {
         this.smoothProgress += (this.targetProgress - this.smoothProgress) * follow;
       }
 
-      const shotLabel = this.applySceneFrame(this.smoothProgress, this.simElapsed);
-      if (
-        this.renderer.shadowMap.enabled &&
-        (this.frameCounter % 4 === 0 || Math.abs(this.smoothProgress - this.lastShadowUpdateP) > 0.015)
-      ) {
-        this.renderer.shadowMap.needsUpdate = true;
-        this.lastShadowUpdateP = this.smoothProgress;
+    const followChanged = Math.abs(this.targetProgress - this.smoothProgress) > 0.00018;
+      if (this.autoPlay || followChanged) {
+        this.lastActiveScrollMs = nowMs;
       }
-      this.renderer.render(this.scene, this.camera);
+
+      const shotLabel = this.applySceneFrame(this.smoothProgress, this.simElapsed, false);
+      const isScrollingNow = this.autoPlay || followChanged || nowMs - this.lastActiveScrollMs < 240;
+
+      if (isScrollingNow || nowMs - this.lastIdleRenderMs >= 95) {
+        this.lastIdleRenderMs = nowMs;
+        if (
+          this.renderer.shadowMap.enabled &&
+          Math.abs(this.smoothProgress - this.lastShadowUpdateP) > 0.012
+        ) {
+          this.renderer.shadowMap.needsUpdate = true;
+          this.lastShadowUpdateP = this.smoothProgress;
+        }
+        this.renderer.render(this.scene, this.camera);
+      }
 
       let nextCh = 0;
       if (this.smoothProgress >= 0.83) nextCh = 5;
@@ -555,10 +667,18 @@ export class LivingCityDirector {
     }
   }
 
-  private applySceneFrame(p: number, elapsed: number): string {
+  private applySceneFrame(p: number, elapsed: number, forcePoseUpdate = false): string {
     const clampedP = clamp01(p);
+    const poseDirty = forcePoseUpdate || Math.abs(clampedP - this.lastPoseP) > 0.00018;
     const morningT = smoothstep(0.68, 0.85, clampedP);
     const interiorT = smoothstep(0.47, 0.54, clampedP) * (1 - smoothstep(0.65, 0.71, clampedP));
+
+    this.district.updateAtmosphereAndTraffic(clampedP, morningT, elapsed);
+
+    if (!poseDirty) {
+      return this.lastShotLabel || "1A Evening Street Entrance";
+    }
+    this.lastPoseP = clampedP;
 
     this.tmpColor.copy(this.duskBg).lerp(this.dawnBg, morningT);
     (this.scene.background as THREE.Color).copy(this.tmpColor);
@@ -586,7 +706,6 @@ export class LivingCityDirector {
 
     this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.06, 1.15, morningT);
 
-    this.district.updateAtmosphereAndTraffic(clampedP, morningT, elapsed);
     const showOffice = clampedP >= 0.45 && clampedP <= 0.72;
     this.officeRig.root.visible = showOffice;
     const scene04T = clamp01((clampedP - 0.5) / 0.17);
@@ -615,10 +734,11 @@ export class LivingCityDirector {
         stopGlide * 0.749 -
         mWalkU * 1.287 -
         mStopGlide * 0.749;
-      const posZ = citizenInFrame ? activeZ : -65.0;
 
-      this.citizen.root.position.set(-4.35, 0.16, posZ);
-      this.district.citizenContactShadow.position.set(-4.35, 0.166, posZ);
+      this.citizen.root.visible = citizenInFrame;
+      this.district.citizenContactShadow.visible = citizenInFrame;
+      this.citizen.root.position.set(-4.35, 0.16, activeZ);
+      this.district.citizenContactShadow.position.set(-4.35, 0.166, activeZ);
 
       const s1Yaw = THREE.MathUtils.lerp(Math.PI, 1.918, smoothstep(0.105, 0.155, clampedP));
       const morningYaw = THREE.MathUtils.lerp(1.918, Math.PI, smoothstep(0.925, 0.955, clampedP));
@@ -639,7 +759,7 @@ export class LivingCityDirector {
       const wWalk = Math.max(wS1Walk, wMWalk);
 
       const wLook =
-        smoothstep(0.125, 0.145, clampedP) * (1 - smoothstep(0.17, 0.195, clampedP)) * 0.42;
+        smoothstep(0.125, 0.145, clampedP) * (1 - smoothstep(0.17, 0.195, clampedP)) * 0.2;
       const wTexting = phoneHoldW;
       const wStand = Math.max(0.001, 1 - Math.min(1, wWalk + wLook + wTexting));
       const sumW = Math.max(0.001, wWalk + wLook + wTexting + wStand);
@@ -656,23 +776,23 @@ export class LivingCityDirector {
             ? Math.min(1.667, clamp01((clampedP - 0.092) / 0.048) * 1.667)
             : 1.667;
 
-      // Texting clip raises right arm from pocket (`t=0`) to steady OTS viewing height through Upload confirmation (`0.335`), then reverses
-      let textingTime = 0;
+      // Calm steady texting hold window (`1.35 -> 1.72s`) without jittery arm swings
+      let textingTime = 1.38;
       if (clampedP < 0.5) {
         if (clampedP <= 0.225) {
           textingTime = smoothstep(0.165, 0.225, clampedP) * 1.35;
         } else if (clampedP <= 0.335) {
-          textingTime = 1.35 + ((clampedP - 0.225) / 0.11) * 1.3;
+          textingTime = 1.35 + ((clampedP - 0.225) / 0.11) * 0.42;
         } else {
-          textingTime = (1 - smoothstep(0.335, 0.375, clampedP)) * 2.65;
+          textingTime = (1 - smoothstep(0.335, 0.375, clampedP)) * 1.77;
         }
       } else {
         if (clampedP <= 0.865) {
           textingTime = smoothstep(0.83, 0.865, clampedP) * 1.35;
         } else if (clampedP <= 0.905) {
-          textingTime = 1.35 + ((clampedP - 0.865) / 0.04) * 0.95;
+          textingTime = 1.35 + ((clampedP - 0.865) / 0.04) * 0.32;
         } else {
-          textingTime = (1 - smoothstep(0.905, 0.938, clampedP)) * 2.3;
+          textingTime = (1 - smoothstep(0.905, 0.938, clampedP)) * 1.67;
         }
       }
 
@@ -685,7 +805,7 @@ export class LivingCityDirector {
         },
         {
           walk: walkTime,
-          looking_down: 0.55 + smoothstep(0.13, 0.165, clampedP) * 0.55,
+          looking_down: 0.72,
           texting: textingTime,
           walk_stop: walkStopTime,
         }
@@ -708,8 +828,21 @@ export class LivingCityDirector {
       }
     }
 
-    // Pedestrian / Field Auditor (`Remy`): 100% deterministic street stroll -> hidden office swap -> calm drain audit -> natural exit walk
+    // Pedestrian / Scene 05 Municipal Repair Crew (`Remy` + `Worker 2`): calm grounded inspection beside JCB & cones
+    const inWorkzone = clampedP >= 0.665 && clampedP <= 0.855;
+    if (this.remyGear) {
+      this.remyGear.setGearVisible(inWorkzone);
+    }
+    if (this.repairWorker) {
+      this.repairWorker.root.visible = inWorkzone;
+      if (inWorkzone) {
+        this.repairWorker.root.position.set(-0.22, 0.0, 2.08);
+        this.repairWorker.root.rotation.y = -2.42;
+        this.repairWorker.blendWeights({ idle: 1 }, { idle: 0.4 + smoothstep(0.68, 0.82, clampedP) * 0.5 });
+      }
+    }
     if (this.pedestrian) {
+      this.pedestrian.root.visible = clampedP < 0.89;
       const strideDur = 1.4;
       const cycleDist = 1.501;
       if (clampedP < 0.56) {
@@ -718,25 +851,25 @@ export class LivingCityDirector {
         this.pedestrian.root.position.set(4.55, 0.16, -2.0 - travel);
         this.pedestrian.root.rotation.y = Math.PI;
         this.pedestrian.blendWeights(
-          { walk: 1, walk_stop: 0, looking_down: 0 },
+          { walk: 1, walk_stop: 0 },
           { walk: ((travel / cycleDist) * strideDur) % strideDur }
         );
       } else if (clampedP <= 0.815) {
-        // Calm, restrained post-repair inspection beside cleared road & drain (`grounded walk_stop end stance`)
-        this.pedestrian.root.position.set(-3.45, 0.16, 1.15);
+        // Worker 1 positioned cleanly behind front-left barriers facing JCB backhoe & asphalt patch (clear of bucket!)
+        this.pedestrian.root.position.set(-2.72, 0.0, 1.65);
         this.pedestrian.root.rotation.y = 2.05;
         this.pedestrian.blendWeights(
-          { walk: 0, walk_stop: 0.78, looking_down: 0.22 },
-          { walk_stop: 1.667, looking_down: 0.7 + clamp01((clampedP - 0.68) / 0.13) * 0.45 }
+          { walk: 0, walk_stop: 1 },
+          { walk_stop: 1.667 }
         );
       } else {
         // Smooth exit walk north along street (`0.815 -> 0.88`) so forward & backward scroll never pop
         const exitTurn = smoothstep(0.815, 0.835, clampedP);
         const exitDist = smoothstep(0.822, 0.878, clampedP) * 7.5;
-        this.pedestrian.root.position.set(-3.45 - smoothstep(0.822, 0.85, clampedP) * 0.9, 0.16, 1.15 - exitDist);
+        this.pedestrian.root.position.set(-2.72 - smoothstep(0.822, 0.85, clampedP) * 0.8, 0.0, 1.65 - exitDist);
         this.pedestrian.root.rotation.y = THREE.MathUtils.lerp(2.05, Math.PI, exitTurn);
         this.pedestrian.blendWeights(
-          { walk: exitDist > 0.05 ? 1 : 0, walk_stop: exitDist > 0.05 ? 0 : 1, looking_down: 0 },
+          { walk: exitDist > 0.05 ? 1 : 0, walk_stop: exitDist > 0.05 ? 0 : 1 },
           { walk: ((exitDist / cycleDist) * strideDur) % strideDur, walk_stop: 1.667 }
         );
       }
@@ -757,6 +890,16 @@ export class LivingCityDirector {
     return label;
   }
 
+  public prepareExit() {
+    this.disposed = true;
+    this.autoPlay = false;
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.renderer.domElement.style.opacity = "0";
+  }
+
   public dispose() {
     this.disposed = true;
     if (this.rafId !== null) {
@@ -771,16 +914,17 @@ export class LivingCityDirector {
     if (typeof window !== "undefined") {
       (window as unknown as { __STORY_STAGE2_DONE__?: boolean }).__STORY_STAGE2_DONE__ = false;
     }
-    // Defer heavy GPU buffer & PMREM release by one tick so SPA navigation back to '/' never hitches
+    // Release WebGL context peacefully after route transition finishes so Back-to-Home renders instantaneously
     setTimeout(() => {
       this.phoneRig?.dispose();
       this.citizen?.dispose();
       this.pedestrian?.dispose();
+      this.repairWorker?.dispose();
       this.district.dispose();
       this.officeRig.dispose();
       this.screens.dispose();
       this.duskEnv?.dispose();
       this.renderer.dispose();
-    }, 16);
+    }, 220);
   }
 }
