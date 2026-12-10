@@ -26,6 +26,7 @@ type ExpandMode = "idle" | "lang" | "search" | "notifications";
 
 interface DynamicUtilityIslandProps {
   layoutPrefix?: string;
+  hideLanguage?: boolean;
   showMobileMenuTrigger?: boolean;
   mobileMenuOpen?: boolean;
   onToggleMobileMenu?: () => void;
@@ -45,6 +46,7 @@ const ISLAND_SPRING = {
  */
 export function DynamicUtilityIsland({
   layoutPrefix = "utility-island",
+  hideLanguage = false,
   showMobileMenuTrigger = false,
   mobileMenuOpen = false,
   onToggleMobileMenu,
@@ -146,8 +148,9 @@ export function DynamicUtilityIsland({
             mode !== "idle" ? "ring-1 ring-blue-600/25" : ""
           }`}
         >
-          {/* 1. Language Switcher Segment (inline morph on sm+, compact popover on mobile) */}
-          <motion.div layout transition={ISLAND_SPRING} className="flex items-center">
+          {/* 1. Language Switcher Segment (omitted when rendered in the left header zone) */}
+          {!hideLanguage && (
+            <motion.div layout transition={ISLAND_SPRING} className="flex items-center">
             {mode === "lang" ? (
               <>
                 {/* Desktop & Tablet inline Dynamic-Island horizontal selector */}
@@ -229,7 +232,8 @@ export function DynamicUtilityIsland({
                 </span>
               </button>
             )}
-          </motion.div>
+            </motion.div>
+          )}
 
           {/* 2. Expandable Quick Search Segment (desktop/tablet) */}
           <motion.div layout transition={ISLAND_SPRING} className="hidden sm:flex items-center">

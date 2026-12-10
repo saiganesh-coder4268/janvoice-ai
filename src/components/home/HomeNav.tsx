@@ -11,6 +11,7 @@ import { useI18n } from "@/lib/i18n/I18nContext";
 import { DestinationDock } from "@/components/nav/DestinationDock";
 import { getPrimaryNavItems } from "@/components/nav/primaryNav";
 import { DynamicUtilityIsland } from "@/components/nav/DynamicUtilityIsland";
+import { LanguageIsland } from "@/components/nav/LanguageIsland";
 import ProfilePanel from "@/components/profile/ProfilePanel";
 import { prewarmLivingCityStory } from "@/components/how-it-works/living-city/livingCityPreload";
 
@@ -51,20 +52,23 @@ export function HomeNav() {
           transition={{ type: "spring", stiffness: 360, damping: 32 }}
           className="max-w-[1440px] mx-auto flex items-center justify-between lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center gap-2.5 lg:gap-4"
         >
-          {/* Left Zone: Floating Brand Capsule (44px unified height) */}
-          <Link
-            href="/"
-            className="pointer-events-auto justify-self-start group relative flex h-11 items-center shrink-0 rounded-[14px] px-3 janvoice-dock-surface transition-transform duration-200 hover:-translate-y-px"
-          >
-            <Image
-              src="/janvoice-logo-sticker.png"
-              alt={t.common.appName}
-              width={180}
-              height={52}
-              priority
-              className="h-6 sm:h-[26px] w-auto object-contain"
-            />
-          </Link>
+          {/* Left Zone: Brand Capsule + Balanced Language Switcher */}
+          <div className="pointer-events-auto justify-self-start flex items-center gap-2 shrink-0">
+            <Link
+              href="/"
+              className="group relative flex h-11 items-center shrink-0 rounded-[14px] px-3 janvoice-dock-surface transition-transform duration-200 hover:-translate-y-px"
+            >
+              <Image
+                src="/janvoice-logo-sticker.png"
+                alt={t.common.appName}
+                width={180}
+                height={52}
+                priority
+                className="h-6 sm:h-[26px] w-auto object-contain"
+              />
+            </Link>
+            <LanguageIsland />
+          </div>
 
           {/* Center Zone: Truly Viewport-Centered Dynamic Destination Island */}
           <div className="pointer-events-auto hidden lg:flex justify-self-center items-center justify-center">
@@ -79,6 +83,7 @@ export function HomeNav() {
           <div className="pointer-events-auto justify-self-end flex items-center shrink-0">
             <DynamicUtilityIsland
               layoutPrefix="home-utility"
+              hideLanguage
               showMobileMenuTrigger
               mobileMenuOpen={mobileOpen}
               onToggleMobileMenu={() => {

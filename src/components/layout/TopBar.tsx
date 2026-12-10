@@ -12,6 +12,7 @@ import { TranslationDictionary } from "@/lib/i18n/types";
 import { DestinationDock } from "@/components/nav/DestinationDock";
 import { getPrimaryNavItems } from "@/components/nav/primaryNav";
 import { DynamicUtilityIsland } from "@/components/nav/DynamicUtilityIsland";
+import { LanguageIsland } from "@/components/nav/LanguageIsland";
 import ProfilePanel from "../profile/ProfilePanel";
 import {
   CivicDashboardGlyph,
@@ -84,23 +85,26 @@ export default function TopBar({ tabs = [] }: TopBarProps) {
             subTabs.length > 0 ? "h-[68px]" : ""
           }`}
         >
-          {/* Left Zone: Brand Capsule (44px unified height on floating bars) */}
-          <Link
-            href="/"
-            className={`pointer-events-auto justify-self-start flex items-center shrink-0 transition-transform duration-200 hover:-translate-y-px ${
-              subTabs.length > 0
-                ? "h-11 rounded-[12px] px-1.5"
-                : "h-11 rounded-[14px] px-3 janvoice-dock-surface"
-            }`}
-          >
-            <Image
-              src="/janvoice-logo-sticker.png"
-              alt={t.common.appName}
-              width={160}
-              height={46}
-              className="h-6 sm:h-[26px] w-auto object-contain object-left"
-            />
-          </Link>
+          {/* Left Zone: Brand Capsule + Balanced Language Switcher */}
+          <div className="pointer-events-auto justify-self-start flex items-center gap-2 shrink-0">
+            <Link
+              href="/"
+              className={`flex items-center shrink-0 transition-transform duration-200 hover:-translate-y-px ${
+                subTabs.length > 0
+                  ? "h-11 rounded-[12px] px-1.5"
+                  : "h-11 rounded-[14px] px-3 janvoice-dock-surface"
+              }`}
+            >
+              <Image
+                src="/janvoice-logo-sticker.png"
+                alt={t.common.appName}
+                width={160}
+                height={46}
+                className="h-6 sm:h-[26px] w-auto object-contain object-left"
+              />
+            </Link>
+            <LanguageIsland compactSurface={subTabs.length > 0} />
+          </div>
 
           {/* Center Zone: Truly Viewport-Centered Dynamic Destination Island */}
           <div className="pointer-events-auto hidden lg:flex justify-self-center items-center justify-center">
@@ -115,6 +119,7 @@ export default function TopBar({ tabs = [] }: TopBarProps) {
           <div className="pointer-events-auto justify-self-end flex items-center shrink-0">
             <DynamicUtilityIsland
               layoutPrefix="topbar-utility"
+              hideLanguage
               showMobileMenuTrigger
               mobileMenuOpen={mobileOpen}
               onToggleMobileMenu={() => setMobileOpen((prev) => !prev)}
