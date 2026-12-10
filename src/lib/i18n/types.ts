@@ -233,6 +233,33 @@ export interface TranslationDictionary {
         howItWorksCta: string;
       };
     };
+    section3: {
+      eyebrow: string;
+      spokenHeadline: string;
+      spokenBody: string;
+      spokenCardMode: string;
+      spokenCardInputLabel: string;
+      understoodHeadline: string;
+      understoodBody: string;
+      understoodDisclaimer: string;
+      priorityScoreLabel: string;
+      severityLabel: string;
+      rankedHeadline: string;
+      rankedBody: string;
+      potentialMatchBadge: string;
+      primaryRankBadge: string;
+      fixedHeadline: string;
+      fixedBody: string;
+      resolvedUpdateTitle: string;
+      resolvedUpdateBody: string;
+      referenceLabel: string;
+      currentStatusLabel: string;
+      exampleFootnote: string;
+      liveStatsResolvedSuffix: string;
+      ctaReport: string;
+      ctaDashboard: string;
+      stageLabels: [string, string, string, string];
+    };
     proof: {
       eyebrow: string;
       titleStart: string;

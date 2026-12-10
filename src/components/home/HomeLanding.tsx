@@ -10,7 +10,6 @@ import { HomeNav } from "./HomeNav";
 import { LiveHeroMap } from "./LiveHeroMap";
 import { CitizenComplaintCarousel } from "./CitizenComplaintCarousel";
 import { VoiceToVisibleAction } from "./VoiceToVisibleAction";
-import { BeforeAfterEvidence } from "./BeforeAfterEvidence";
 import { CivicRenewalSignature } from "./signature/CivicRenewalSignature";
 import {
   CivicArrowRightGlyph,
@@ -138,7 +137,7 @@ export function HomeLanding() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.08 }}
             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="relative scroll-mt-24 pt-28 pb-20 lg:pt-32 lg:pb-28 border-b border-border overflow-hidden bg-background"
+            className="relative scroll-mt-24 pt-28 pb-20 lg:pt-32 lg:pb-24 overflow-hidden bg-background"
           >
             {/* Shared Architectural Thread Connecting Hero -> Feed -> Workflow */}
             <div
@@ -149,43 +148,17 @@ export function HomeLanding() {
           </motion.section>
 
           {/* ================================================================
-              BAND 3 — FROM VOICE TO VISIBLE PUBLIC ACTION
+              BAND 3 — ONE REPORT, FOLLOWED ALL THE WAY (SECTION 03)
              ================================================================ */}
-          <motion.section
+          <section
             id="how-it-works"
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.06 }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="relative scroll-mt-24 py-24 lg:py-28 bg-muted/25 dark:bg-muted/15 border-b border-border"
+            className="relative scroll-mt-24 bg-[#0B1220]"
           >
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 h-9 w-px bg-gradient-to-b from-blue-600/45 to-transparent"
-            />
-            <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12">
-              <VoiceToVisibleAction complaints={complaints} />
-            </div>
-          </motion.section>
+            <VoiceToVisibleAction complaints={complaints} />
+          </section>
 
           {/* ================================================================
-              BAND 4 — ILLUSTRATIVE BEFORE & AFTER STREET DOCUMENTATION
-             ================================================================ */}
-          <motion.section
-            id="evidence"
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.08 }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="relative scroll-mt-24 py-20 lg:py-24 bg-background border-b border-border"
-          >
-            <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12">
-              <BeforeAfterEvidence />
-            </div>
-          </motion.section>
-
-          {/* ================================================================
-              BAND 5 — EDITORIAL CIVIC CLOSING BAND (BEFORE FOOTER)
+              BAND 4 — EDITORIAL CIVIC CLOSING BAND (BEFORE FOOTER)
              ================================================================ */}
           <CivicRenewalSignature />
         </main>

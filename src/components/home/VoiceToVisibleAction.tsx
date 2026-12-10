@@ -1,440 +1,766 @@
 "use client";
 
-import { useMemo } from "react";
-import Image from "next/image";
-import Link from "next/link";
-import { Complaint, ComplaintCategory, ComplaintStatus } from "@/types";
-import { useI18n } from "@/lib/i18n/I18nContext";
-import { curateHomepageComplaints } from "./complaintPresentation";
-import { getJanVoiceMarkerStyle } from "./LiveHeroMap";
 import {
-  CivicArrowRightGlyph,
-  CivicDashboardGlyph,
-  CivicPinGlyph,
-  CivicReportGlyph,
-  CivicVerifiedSeal,
-} from "@/components/icons/CivicIcons";
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import Link from "next/link";
+import { Complaint } from "@/types";
+import { useI18n } from "@/lib/i18n/I18nContext";
+import { selectSection3Story } from "./section3StoryData";
+import { Section3CardRefs, Section3NarrativeCard } from "./Section3NarrativeCard";
+import { CivicArrowRightGlyph } from "@/components/icons/CivicIcons";
 
-function getSeverityBadgeClass(severity: string, status: ComplaintStatus): string {
-  if (status === "resolved") {
-    return "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25";
+const DESKTOP_PIN_BREAKPOINT = 1024;
+const STAGE_HOLD_FRACTIONS = [0.09, 0.37, 0.63, 0.89] as const;
+
+let cachedGrainTileUrl: string | null = null;
+function getCachedFilmGrainTile(): string | null {
+  if (cachedGrainTileUrl) return cachedGrainTileUrl;
+  if (typeof document === "undefined") return null;
+  try {
+    const size = 96;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    const img = ctx.createImageData(size, size);
+    let seed = 1337;
+    for (let i = 0; i < img.data.length; i += 4) {
+      seed = (seed * 16807) % 2147483647;
+      const v = (seed & 0xff) > 128 ? 255 : 0;
+      img.data[i] = v;
+      img.data[i + 1] = v;
+      img.data[i + 2] = v;
+      img.data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    cachedGrainTileUrl = canvas.toDataURL("image/png");
+    return cachedGrainTileUrl;
+  } catch {
+    return null;
   }
-  switch (severity) {
-    case "critical":
-      return "bg-red-500/12 text-red-700 dark:text-red-300 border-red-500/25";
-    case "high":
-      return "bg-orange-500/12 text-orange-700 dark:text-orange-300 border-orange-500/25";
-    case "medium":
-      return "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25";
-    default:
-      return "bg-muted text-muted-foreground border-border";
-  }
+}
+
+function subscribeReducedMotion(cb: () => void) {
+  if (typeof window === "undefined" || !window.matchMedia) return () => {};
+  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}
+
+function getReducedMotionSnapshot() {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function getServerFalse() {
+  return false;
+}
+
+function subscribeViewport(cb: () => void) {
+  if (typeof window === "undefined") return () => {};
+  const mq = window.matchMedia?.("(min-width: 1024px)");
+  window.addEventListener("resize", cb, { passive: true });
+  mq?.addEventListener("change", cb);
+  return () => {
+    window.removeEventListener("resize", cb);
+    mq?.removeEventListener("change", cb);
+  };
+}
+
+function getViewportSnapshot() {
+  if (typeof window === "undefined") return 1440;
+  return window.innerWidth;
+}
+
+function getViewportServer() {
+  return 1440;
+}
+
+function stageBucketFromProgress(p: number): 0 | 1 | 2 | 3 {
+  if (p < 0.23) return 0;
+  if (p < 0.49) return 1;
+  if (p < 0.74) return 2;
+  return 3;
 }
 
 export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }) {
   const { t } = useI18n();
-  const journey = t.home.howItWorks.journey;
+  const s3 = t.home.section3;
 
-  const curatedQueueRows = useMemo(
-    () => curateHomepageComplaints(complaints, "all", t.common.ward, {}).slice(0, 3),
-    [complaints, t.common.ward]
+  const prefersReducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    getServerFalse
+  );
+  const viewportWidth = useSyncExternalStore(
+    subscribeViewport,
+    getViewportSnapshot,
+    getViewportServer
   );
 
-  const lifecycleSteps: Array<{ key: ComplaintStatus; label: string }> = [
-    { key: "reported", label: journey.statusReported },
-    { key: "under_review", label: journey.statusReview },
-    { key: "assigned", label: journey.statusAssigned },
-    { key: "resolved", label: journey.statusResolved },
+  const [mounted, setMounted] = useState(false);
+  const [grainTileUrl, setGrainTileUrl] = useState<string | null>(null);
+  const [activeStageIdx, setActiveStageIdx] = useState<0 | 1 | 2 | 3>(0);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      setMounted(true);
+      setGrainTileUrl(getCachedFilmGrainTile());
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  const story = useMemo(() => selectSection3Story(complaints), [complaints]);
+
+  const useDesktopPinned =
+    mounted && viewportWidth >= DESKTOP_PIN_BREAKPOINT && !prefersReducedMotion;
+
+  // Refs for zero-rerender GSAP choreography
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const pinStageRef = useRef<HTMLDivElement>(null);
+  const scrollTriggerRef = useRef<{ start: number; end: number } | null>(null);
+  const ribbonPathRef = useRef<SVGPathElement>(null);
+
+  const headlineRefs = useRef<Array<HTMLDivElement | null>>([null, null, null, null]);
+
+  const cardContainerRef = useRef<HTMLDivElement>(null);
+  const cardProgressRef = useRef<HTMLDivElement>(null);
+  const tagSpokenRef = useRef<HTMLSpanElement>(null);
+  const tagUnderstoodRef = useRef<HTMLDivElement>(null);
+  const tagResolvedRef = useRef<HTMLSpanElement>(null);
+  const locationChipRef = useRef<HTMLSpanElement>(null);
+  const stage1BodyRef = useRef<HTMLDivElement>(null);
+  const stage2BodyRef = useRef<HTMLDivElement>(null);
+  const rankNoteRef = useRef<HTMLDivElement>(null);
+  const scoreValueRef = useRef<HTMLSpanElement>(null);
+  const rankedPanelRef = useRef<HTMLDivElement>(null);
+  const stage4BodyRef = useRef<HTMLDivElement>(null);
+  const lifecycleBarRef = useRef<HTMLDivElement>(null);
+  const lifecycleNodesRef = useRef<Array<HTMLDivElement | null>>([
+    null,
+    null,
+    null,
+    null,
+  ]);
+
+  const cardRefs: Section3CardRefs = {
+    cardContainerRef,
+    cardProgressRef,
+    tagSpokenRef,
+    tagUnderstoodRef,
+    tagResolvedRef,
+    locationChipRef,
+    stage1BodyRef,
+    stage2BodyRef,
+    rankNoteRef,
+    scoreValueRef,
+    rankedPanelRef,
+    stage4BodyRef,
+    lifecycleBarRef,
+    lifecycleNodesRef,
+  };
+
+  useEffect(() => {
+    if (!useDesktopPinned) {
+      scrollTriggerRef.current = null;
+      return;
+    }
+
+    const wrapper = wrapperRef.current;
+    const stageEl = pinStageRef.current;
+    if (!wrapper || !stageEl) return;
+
+    let disposed = false;
+    let ctxRevert: (() => void) | null = null;
+    let lastBucket: 0 | 1 | 2 | 3 = 0;
+
+    const setupGsap = async () => {
+      const [gsapMod, stMod] = await Promise.all([
+        import("gsap"),
+        import("gsap/ScrollTrigger"),
+      ]);
+      if (disposed || !wrapperRef.current || !pinStageRef.current) return;
+
+      const gsap = gsapMod.default;
+      const ScrollTrigger = stMod.ScrollTrigger;
+      gsap.registerPlugin(ScrollTrigger);
+
+      const ctx = gsap.context(() => {
+        const heads = headlineRefs.current;
+        const teWords = stage1BodyRef.current?.querySelectorAll("[data-te-word]");
+        const scoreTarget = story.primary.priorityScore ?? 0;
+        const hasScore = story.primary.priorityScore !== null;
+        const scoreProxy = { val: 0 };
+
+        // Baseline deterministic initial state at p = 0
+        gsap.set(heads[0], { opacity: 1, y: 0, pointerEvents: "auto" });
+        gsap.set([heads[1], heads[2], heads[3]], {
+          opacity: 0,
+          y: 22,
+          pointerEvents: "none",
+        });
+
+        gsap.set(cardContainerRef.current, { y: 0, scale: 1 });
+        gsap.set(cardProgressRef.current, { scaleX: 0.25 });
+        gsap.set(tagSpokenRef.current, { opacity: 1 });
+        gsap.set(tagUnderstoodRef.current, { opacity: 0 });
+        gsap.set(tagResolvedRef.current, { opacity: 0 });
+        gsap.set(locationChipRef.current, { opacity: 0 });
+        gsap.set(stage1BodyRef.current, { opacity: 1, pointerEvents: "auto" });
+        gsap.set(stage2BodyRef.current, { opacity: 0, pointerEvents: "none" });
+        gsap.set(rankNoteRef.current, { opacity: 0 });
+        if (teWords && teWords.length > 4) {
+          gsap.set(Array.from(teWords).slice(4), { opacity: 0.24 });
+        }
+        gsap.set(rankedPanelRef.current, { opacity: 0, y: 20, pointerEvents: "none" });
+        gsap.set(stage4BodyRef.current, { opacity: 0, pointerEvents: "none" });
+        gsap.set(lifecycleBarRef.current, { scaleX: 0.12 });
+        if (scoreValueRef.current && hasScore) {
+          scoreValueRef.current.textContent = "0";
+        }
+
+        const ribbonLen = ribbonPathRef.current?.getTotalLength?.() || 520;
+        if (ribbonPathRef.current) {
+          ribbonPathRef.current.style.strokeDasharray = `${ribbonLen}`;
+          ribbonPathRef.current.style.strokeDashoffset = `${Math.round(
+            ribbonLen * 0.78
+          )}`;
+        }
+
+        const tl = gsap.timeline({
+          defaults: { ease: "power3.inOut" },
+          scrollTrigger: {
+            trigger: stageEl,
+            start: "top top",
+            end: () => `+=${Math.round(window.innerHeight * 3)}`,
+            pin: stageEl,
+            scrub: 0.65,
+            anticipatePin: 1,
+            invalidateOnRefresh: true,
+            onUpdate: (self) => {
+              scrollTriggerRef.current = {
+                start: self.start,
+                end: self.end,
+              };
+              const bucket = stageBucketFromProgress(self.progress);
+              if (bucket !== lastBucket) {
+                lastBucket = bucket;
+                setActiveStageIdx(bucket);
+              }
+            },
+          },
+        });
+
+        // Pin initial ScrollTrigger bounds cleanly
+        const st = tl.scrollTrigger;
+        if (st) {
+          scrollTriggerRef.current = { start: st.start, end: st.end };
+        }
+
+        // Total scrubbed timeline = 10 virtual units -> 4 distinct holds with calm plateaus
+        // Stage 01 Hold: 0.0 -> 2.1 (Voice transcript reveals progressively)
+        if (teWords && teWords.length > 4) {
+          const tailWords = Array.from(teWords).slice(4);
+          tl.to(
+            tailWords,
+            {
+              opacity: 1,
+              duration: 1.15,
+              stagger: 0.04,
+              ease: "power2.out",
+            },
+            0.15
+          );
+        }
+
+        // Transition 1 -> 2 (t = 2.1 -> 2.8)
+        tl.to(
+          heads[0],
+          { opacity: 0, y: -18, pointerEvents: "none", duration: 0.45 },
+          2.1
+        )
+          .to(
+            [stage1BodyRef.current, tagSpokenRef.current],
+            { opacity: 0, pointerEvents: "none", duration: 0.42 },
+            2.1
+          )
+          .to(
+            heads[1],
+            { opacity: 1, y: 0, pointerEvents: "auto", duration: 0.5 },
+            2.4
+          )
+          .to(
+            [stage2BodyRef.current, tagUnderstoodRef.current, locationChipRef.current],
+            { opacity: 1, pointerEvents: "auto", duration: 0.48 },
+            2.4
+          )
+          .to(
+            cardProgressRef.current,
+            { scaleX: 0.52, duration: 0.55 },
+            2.3
+          );
+
+        if (ribbonPathRef.current) {
+          tl.to(
+            ribbonPathRef.current,
+            {
+              strokeDashoffset: Math.round(ribbonLen * 0.52),
+              duration: 0.55,
+            },
+            2.3
+          );
+        }
+
+        // Genuine Priority Score count-up during Stage 02 arrival
+        if (hasScore) {
+          tl.to(
+            scoreProxy,
+            {
+              val: scoreTarget,
+              duration: 1.0,
+              ease: "power3.out",
+              onUpdate: () => {
+                if (scoreValueRef.current) {
+                  scoreValueRef.current.textContent = String(
+                    Math.round(scoreProxy.val)
+                  );
+                }
+              },
+            },
+            2.45
+          );
+        }
+
+        // Stage 02 Hold: 2.9 -> 4.7
+
+        // Transition 2 -> 3: Primary card lifts smoothly & companion ranked rows appear (t = 4.7 -> 5.45)
+        tl.to(
+          heads[1],
+          { opacity: 0, y: -18, pointerEvents: "none", duration: 0.45 },
+          4.7
+        )
+          .to(
+            heads[2],
+            { opacity: 1, y: 0, pointerEvents: "auto", duration: 0.5 },
+            5.0
+          )
+          .to(
+            cardContainerRef.current,
+            { y: -32, scale: 0.965, duration: 0.55 },
+            4.85
+          )
+          .to(rankNoteRef.current, { opacity: 1, duration: 0.45 }, 5.05)
+          .to(
+            rankedPanelRef.current,
+            { opacity: 1, y: -22, pointerEvents: "auto", duration: 0.52 },
+            4.95
+          )
+          .to(cardProgressRef.current, { scaleX: 0.76, duration: 0.55 }, 4.9);
+
+        if (ribbonPathRef.current) {
+          tl.to(
+            ribbonPathRef.current,
+            {
+              strokeDashoffset: Math.round(ribbonLen * 0.24),
+              duration: 0.55,
+            },
+            4.9
+          );
+        }
+
+        // Stage 03 Hold: 5.5 -> 7.2
+
+        // Transition 3 -> 4: Card returns to center, status advances to Resolved (t = 7.2 -> 8.2)
+        tl.to(
+          heads[2],
+          { opacity: 0, y: -18, pointerEvents: "none", duration: 0.45 },
+          7.2
+        )
+          .to(
+            [rankedPanelRef.current, rankNoteRef.current, stage2BodyRef.current, tagUnderstoodRef.current],
+            { opacity: 0, pointerEvents: "none", duration: 0.42 },
+            7.2
+          )
+          .to(
+            cardContainerRef.current,
+            { y: 0, scale: 1, duration: 0.58 },
+            7.35
+          )
+          .to(
+            heads[3],
+            { opacity: 1, y: 0, pointerEvents: "auto", duration: 0.5 },
+            7.55
+          )
+          .to(
+            [stage4BodyRef.current, tagResolvedRef.current],
+            { opacity: 1, pointerEvents: "auto", duration: 0.48 },
+            7.55
+          )
+          .to(cardProgressRef.current, { scaleX: 1, duration: 0.55 }, 7.5)
+          .to(
+            lifecycleBarRef.current,
+            {
+              scaleX: Math.max(0.25, (story.lifecycleMaxIndex + 1) / 4),
+              duration: 0.85,
+              ease: "power3.out",
+            },
+            7.6
+          );
+
+        if (ribbonPathRef.current) {
+          tl.to(
+            ribbonPathRef.current,
+            {
+              strokeDashoffset: 0,
+              duration: 0.65,
+            },
+            7.5
+          );
+        }
+
+        // Stage 04 Hold plateau through end of timeline (t = 10.0)
+        tl.to({}, { duration: 1.05 }, 8.95);
+      }, wrapper);
+
+      ctxRevert = () => ctx.revert();
+    };
+
+    void setupGsap();
+
+    return () => {
+      disposed = true;
+      ctxRevert?.();
+      scrollTriggerRef.current = null;
+    };
+  }, [useDesktopPinned, story]);
+
+  const jumpToStage = useCallback((idx: 0 | 1 | 2 | 3) => {
+    const stBounds = scrollTriggerRef.current;
+    if (stBounds && stBounds.end > stBounds.start) {
+      const targetY =
+        stBounds.start +
+        (stBounds.end - stBounds.start) * STAGE_HOLD_FRACTIONS[idx];
+      window.scrollTo({ top: Math.round(targetY), behavior: "smooth" });
+      return;
+    }
+    const el = document.getElementById(`section3-stage-${idx + 1}`);
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
+  const stagesMeta = [
+    {
+      idx: 0 as const,
+      num: "01",
+      headline: s3.spokenHeadline,
+      body: s3.spokenBody,
+      label: s3.stageLabels[0],
+    },
+    {
+      idx: 1 as const,
+      num: "02",
+      headline: s3.understoodHeadline,
+      body: s3.understoodBody,
+      disclaimer: s3.understoodDisclaimer,
+      label: s3.stageLabels[1],
+    },
+    {
+      idx: 2 as const,
+      num: "03",
+      headline: s3.rankedHeadline,
+      body: s3.rankedBody,
+      label: s3.stageLabels[2],
+    },
+    {
+      idx: 3 as const,
+      num: "04",
+      headline: s3.fixedHeadline,
+      body: s3.fixedBody,
+      showCtas: true,
+      label: s3.stageLabels[3],
+    },
   ];
 
+  const footerFootnote = (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-[#94A3B8]">
+      {story.footnoteIsExample ? (
+        <p>{s3.exampleFootnote}</p>
+      ) : (
+        <p>Live complaint record #{story.primary.id.slice(0, 8)}</p>
+      )}
+      {story.aggregateStats && (
+        <p className="font-mono tabular-nums text-[#CBD5E1]">
+          {story.aggregateStats.resolvedCount} / {story.aggregateStats.totalCount}{" "}
+          {s3.liveStatsResolvedSuffix}
+        </p>
+      )}
+    </div>
+  );
+
   return (
-    <div className="space-y-16 lg:space-y-24">
-      {/* Section Header */}
-      <div className="max-w-3xl space-y-4">
-        <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-muted-foreground">
-          {t.home.howItWorks.eyebrow}
-        </p>
+    <div
+      ref={wrapperRef}
+      className="relative bg-[#0B1220] text-[#E6EAF2]"
+      aria-label={s3.eyebrow}
+    >
+      {/* Pre-baked 4% Monochrome Grain Tile (zero SVG filter rasterization overhead) */}
+      {grainTileUrl && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.038]"
+          style={{
+            backgroundImage: `url("${grainTileUrl}")`,
+            backgroundRepeat: "repeat",
+            backgroundSize: "96px 96px",
+          }}
+        />
+      )}
 
-        <h2 className="text-3xl sm:text-5xl lg:text-[52px] font-semibold tracking-[-0.032em] leading-[1.06] text-foreground">
-          {t.home.howItWorks.titleStart}{" "}
-          <span className="font-editorial italic font-normal text-blue-600 dark:text-blue-400">
-            {t.home.howItWorks.titleEmphasis}
-          </span>
-        </h2>
+      {/* Eased Top Edge Blend from Section 02 into #0B1220 */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none relative z-20 h-24 sm:h-32 w-full"
+        style={{
+          background:
+            "linear-gradient(180deg, hsl(var(--background)) 0%, hsl(var(--background) / 0.86) 22%, hsl(var(--background) / 0.56) 46%, hsl(var(--background) / 0.24) 72%, rgba(11, 18, 32, 0) 100%)",
+        }}
+      />
 
-        <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-2xl">
-          {t.home.howItWorks.subtitle}
-        </p>
+      {/* Screen-Reader Discrete Stage Live Announcer */}
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {`Stage ${activeStageIdx + 1} of 4: ${stagesMeta[activeStageIdx].headline} ${stagesMeta[activeStageIdx].body}`}
       </div>
 
-      {/* Continuous Three-Stage Editorial Chronicle (Always Visible, Zero Tab Clicks Required) */}
-      <div className="divide-y divide-border/80 border-t border-border/80">
-        {/* ================================================================
-            STAGE 01 — REPORT (/citizen/new)
-           ================================================================ */}
-        <article className="py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
-          {/* Editorial Narrative */}
-          <div className="lg:col-span-5 space-y-5">
-            <div className="inline-flex items-center gap-2.5 text-xs font-mono uppercase tracking-[0.18em] text-blue-600 dark:text-blue-400 font-semibold">
-              <span>01</span>
-              <span className="text-border" aria-hidden="true">
-                /
-              </span>
-              <span>{journey.stepReportLabel}</span>
-            </div>
+      {/* ================================================================
+          DESKTOP PINNED CINEMATIC NARRATIVE (>= 1024px & motion-safe)
+         ================================================================ */}
+      {useDesktopPinned ? (
+        <div
+          ref={pinStageRef}
+          className="relative w-full min-h-[100dvh] flex flex-col justify-between pt-20 pb-7 px-5 sm:px-8 lg:px-12 overflow-x-clip"
+        >
+          <div className="max-w-[1440px] w-full mx-auto flex-1 flex flex-col justify-between gap-4">
+            {/* Top Editorial Progression Rail + Brand-Blue Connecting Ribbon */}
+            <div className="relative pt-1 pb-3.5 border-b border-white/10 flex items-center justify-between gap-6">
+              <div className="flex items-center gap-3">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#2563EB]" />
+                <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#CBD5E1]">
+                  {s3.eyebrow}
+                </span>
+              </div>
 
-            <h3 className="text-2xl sm:text-3xl font-semibold tracking-[-0.025em] leading-[1.15] text-foreground">
-              {journey.stepReportTitle}
-            </h3>
-
-            <p className="text-sm sm:text-[15px] text-foreground/78 leading-relaxed">
-              {journey.stepReportDesc}
-            </p>
-
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium text-muted-foreground pt-1">
-              <span>{journey.modeVoice}</span>
-              <span aria-hidden="true">·</span>
-              <span>{journey.modePhoto}</span>
-              <span aria-hidden="true">·</span>
-              <span>{journey.modeText}</span>
-              <span aria-hidden="true">·</span>
-              <span>{t.common.ward}</span>
-            </div>
-
-            <div className="pt-2">
-              <Link
-                href="/citizen/new"
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4.5 py-2.5 shadow-[0_8px_20px_-6px_rgba(37,99,235,0.4)] transition-colors"
+              {/* Subtle Geometric Brand-Blue Connecting Ribbon SVG */}
+              <svg
+                viewBox="0 0 420 14"
+                fill="none"
+                className="hidden xl:block w-[320px] h-3.5 text-[#2563EB] shrink-0"
+                aria-hidden="true"
               >
-                <CivicReportGlyph className="w-4 h-4" />
-                <span>{journey.openReporterCta}</span>
-                <CivicArrowRightGlyph className="w-4 h-4" />
-              </Link>
-            </div>
-          </div>
+                <path
+                  d="M2 7 C110 7, 160 2, 220 7 C280 12, 330 7, 418 7"
+                  stroke="rgba(255,255,255,0.12)"
+                  strokeWidth="1.25"
+                />
+                <path
+                  ref={ribbonPathRef}
+                  d="M2 7 C110 7, 160 2, 220 7 C280 12, 330 7, 418 7"
+                  stroke="#3B82F6"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                />
+              </svg>
 
-          {/* Authentic Product Preview Modeled on /citizen/new */}
-          <div className="lg:col-span-7">
-            <div className="rounded-2xl border border-border bg-card shadow-[0_14px_38px_-20px_rgba(15,23,42,0.16)] dark:shadow-[0_18px_42px_-20px_rgba(0,0,0,0.65)] overflow-hidden">
-              <div className="px-5 py-3 bg-muted/45 border-b border-border flex items-center justify-between gap-3">
-                <span className="text-xs font-semibold text-foreground">
-                  {t.citizen.newForm.title}
-                </span>
-                <span className="font-mono text-[10px] text-muted-foreground">
-                  {journey.illustrativeFormTag}
-                </span>
-              </div>
-
-              <div className="p-5 sm:p-6 space-y-5">
-                {/* Field 1: Description */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-foreground">
-                      {journey.whatIsIssueLabel}
-                    </span>
-                    <span className="text-[11px] text-muted-foreground">
-                      తెలుగు / {journey.modeVoice} &amp; {journey.modeText}
-                    </span>
-                  </div>
-                  <div className="rounded-xl border border-border bg-background p-4 space-y-2">
-                    <p className="text-sm sm:text-[15px] font-medium text-foreground leading-relaxed">
-                      &ldquo;{journey.voiceSampleQuoteTe}&rdquo;
-                    </p>
-                    <p className="text-xs text-muted-foreground leading-relaxed border-t border-border/70 pt-2">
-                      {journey.voiceSampleQuoteEn}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Field 2 & 3: Ward Location & Street Photo */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-stretch">
-                  <div className="sm:col-span-7 rounded-xl border border-border bg-background p-4 flex flex-col justify-between gap-3">
-                    <span className="text-xs font-semibold text-foreground">
-                      {journey.locationTagLabel}
-                    </span>
-                    <div className="space-y-1.5">
-                      <div className="flex items-start gap-2 text-sm text-foreground font-medium">
-                        <CivicPinGlyph className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-                        <span>{journey.photoGpsTag}</span>
-                      </div>
-                      <p className="text-xs text-muted-foreground pl-6">
-                        {t.citizen.newForm.wardLabel} · 18
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="sm:col-span-5 rounded-xl border border-border bg-background overflow-hidden flex flex-col">
-                    <div className="relative h-28 sm:h-full min-h-[112px] w-full bg-muted">
-                      <Image
-                        src="/category-art/water.jpg"
-                        alt={journey.attachedPhotoLabel}
-                        fill
-                        sizes="(max-width: 640px) 100vw, 240px"
-                        className="object-cover"
-                      />
-                    </div>
-                    <div className="px-3 py-1.5 border-t border-border bg-muted/35 text-[11px] font-medium text-muted-foreground">
-                      {journey.attachedPhotoLabel}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </article>
-
-        {/* ================================================================
-            STAGE 02 — AI TRIAGE (Unstructured Note -> Structured Record)
-           ================================================================ */}
-        <article className="py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
-          {/* Editorial Narrative (Second on desktop for alternating cadence, First on mobile) */}
-          <div className="lg:col-span-5 lg:order-2 space-y-5">
-            <div className="inline-flex items-center gap-2.5 text-xs font-mono uppercase tracking-[0.18em] text-blue-600 dark:text-blue-400 font-semibold">
-              <span>02</span>
-              <span className="text-border" aria-hidden="true">
-                /
-              </span>
-              <span>{journey.stepUnderstandLabel}</span>
-            </div>
-
-            <h3 className="text-2xl sm:text-3xl font-semibold tracking-[-0.025em] leading-[1.15] text-foreground">
-              {journey.stepUnderstandTitle}
-            </h3>
-
-            <p className="text-sm sm:text-[15px] text-foreground/78 leading-relaxed">
-              {journey.stepUnderstandDesc}
-            </p>
-
-            <p className="text-xs text-muted-foreground leading-relaxed border-l-2 border-blue-600/40 pl-3">
-              {journey.triageNote}
-            </p>
-          </div>
-
-          {/* Real Translation & Structured Schema Extraction Illustration */}
-          <div className="lg:col-span-7 lg:order-1">
-            <div className="rounded-2xl border border-border bg-card shadow-[0_14px_38px_-20px_rgba(15,23,42,0.16)] dark:shadow-[0_18px_42px_-20px_rgba(0,0,0,0.65)] p-5 sm:p-6 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border text-xs">
-                <span className="font-semibold text-foreground">
-                  {journey.rawInputHeading} → {journey.structuredOutputHeading}
-                </span>
-                <span className="font-mono text-[10px] text-muted-foreground">
-                  {t.home.proof.illustrativeBadge}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
-                {/* Original Unstructured Citizen Input */}
-                <div className="md:col-span-5 rounded-xl border border-border bg-muted/40 p-4 flex flex-col justify-between gap-4">
-                  <div className="space-y-2">
-                    <span className="inline-block text-[11px] font-medium text-muted-foreground">
-                      {journey.rawInputHeading}
-                    </span>
-                    <p className="text-sm text-foreground leading-relaxed">
-                      &ldquo;{journey.voiceSampleQuoteTe}&rdquo;
-                    </p>
-                  </div>
-                  <div className="pt-2 border-t border-border/70 text-xs text-muted-foreground">
-                    {journey.photoGpsTag}
-                  </div>
-                </div>
-
-                {/* Directional Connector */}
-                <div
-                  aria-hidden="true"
-                  className="md:col-span-1 flex items-center justify-center py-1"
-                >
-                  <CivicArrowRightGlyph className="w-4 h-4 text-blue-600 dark:text-blue-400 rotate-90 md:rotate-0" />
-                </div>
-
-                {/* Structured Platform Record Matching Complaint & AIAnalysis Schema */}
-                <div className="md:col-span-6 rounded-xl border border-blue-600/25 dark:border-blue-400/25 bg-background p-4 space-y-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
-                      {journey.structuredOutputHeading}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold border bg-orange-500/12 text-orange-700 dark:text-orange-300 border-orange-500/25">
-                      {t.severityLabels.high}
-                    </span>
-                  </div>
-
-                  <dl className="space-y-2.5 text-xs">
-                    <div className="flex items-baseline justify-between gap-3 border-b border-border/60 pb-2">
-                      <dt className="text-muted-foreground shrink-0">
-                        {journey.triageCategoryLabel}
-                      </dt>
-                      <dd className="font-semibold text-foreground text-right">
-                        {t.categoryLabels.water}
-                      </dd>
-                    </div>
-                    <div className="flex items-baseline justify-between gap-3 border-b border-border/60 pb-2">
-                      <dt className="text-muted-foreground shrink-0">
-                        {journey.triageLocationLabel}
-                      </dt>
-                      <dd className="font-medium text-foreground text-right">
-                        {journey.photoGpsTag}
-                      </dd>
-                    </div>
-                    <div className="space-y-1">
-                      <dt className="text-muted-foreground">
-                        {journey.triageSummaryLabel}
-                      </dt>
-                      <dd className="text-sm font-medium text-foreground leading-snug">
-                        {journey.voiceSampleQuoteEn}
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-              </div>
-            </div>
-          </div>
-        </article>
-
-        {/* ================================================================
-            STAGE 03 — ACTION (Authority Review Queue /mp/issues)
-           ================================================================ */}
-        <article className="pt-12 lg:pt-16 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
-          {/* Editorial Narrative & Primary/Secondary CTAs */}
-          <div className="lg:col-span-5 space-y-5">
-            <div className="inline-flex items-center gap-2.5 text-xs font-mono uppercase tracking-[0.18em] text-blue-600 dark:text-blue-400 font-semibold">
-              <span>03</span>
-              <span className="text-border" aria-hidden="true">
-                /
-              </span>
-              <span>{journey.stepActionLabel}</span>
-            </div>
-
-            <h3 className="text-2xl sm:text-3xl font-semibold tracking-[-0.025em] leading-[1.15] text-foreground">
-              {journey.stepActionTitle}
-            </h3>
-
-            <p className="text-sm sm:text-[15px] text-foreground/78 leading-relaxed">
-              {journey.stepActionDesc}
-            </p>
-
-            <div className="pt-2 flex flex-wrap items-center gap-3">
-              <Link
-                href="/mp"
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4.5 py-2.5 shadow-[0_8px_20px_-6px_rgba(37,99,235,0.4)] transition-colors"
-              >
-                <CivicDashboardGlyph className="w-4 h-4" />
-                <span>{journey.openDashboardCta}</span>
-                <CivicArrowRightGlyph className="w-4 h-4" />
-              </Link>
-
-              <Link
-                href="/how-it-works"
-                className="inline-flex items-center gap-2 rounded-lg border border-border bg-card hover:bg-muted text-foreground text-sm font-medium px-4 py-2.5 transition-colors"
-              >
-                <span>{journey.howItWorksCta}</span>
-              </Link>
-            </div>
-          </div>
-
-          {/* Authentic Product Workspace View Modeled on /mp/issues */}
-          <div className="lg:col-span-7">
-            <div className="rounded-2xl border border-border bg-card shadow-[0_14px_38px_-20px_rgba(15,23,42,0.16)] dark:shadow-[0_18px_42px_-20px_rgba(0,0,0,0.65)] overflow-hidden">
-              <div className="px-5 py-3 bg-muted/45 border-b border-border flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-foreground">
-                  {journey.queueLabel}
-                </span>
-                <span className="font-mono text-[10px] text-muted-foreground">
-                  {journey.queueHeading}
-                </span>
-              </div>
-
-              {/* Clean Curated Issue Rows */}
-              <div className="divide-y divide-border/75">
-                {curatedQueueRows.map((row) => {
-                  const { complaint, id, cleanTitle, cleanLocality } = row;
-                  const marker = getJanVoiceMarkerStyle(
-                    complaint.priorityScore,
-                    complaint.status
-                  );
-                  const statusLabel =
-                    t.statusLabels[complaint.status] ||
-                    String(complaint.status || "").replace("_", " ");
-                  const sevLabel =
-                    complaint.status === "resolved"
-                      ? t.statusLabels.resolved
-                      : t.severityLabels[complaint.severity] || complaint.severity;
-                  const catLabel =
-                    t.categoryLabels[complaint.category as ComplaintCategory] ||
-                    complaint.category;
-
+              {/* Accessible Keyboard Chapter Jump Controls */}
+              <nav aria-label={s3.eyebrow} className="flex items-center gap-1.5">
+                {stagesMeta.map((stage) => {
+                  const active = activeStageIdx === stage.idx;
                   return (
-                    <div
-                      key={id}
-                      className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    <button
+                      key={stage.num}
+                      type="button"
+                      onClick={() => jumpToStage(stage.idx)}
+                      aria-current={active ? "step" : undefined}
+                      className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 ${
+                        active
+                          ? "text-white bg-white/12 border border-white/20"
+                          : "text-[#94A3B8] hover:text-white border border-transparent"
+                      }`}
                     >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="w-2 h-2 rounded-full shrink-0"
-                            style={{ backgroundColor: marker.bg }}
-                            aria-hidden="true"
-                          />
-                          <p className="text-sm font-semibold text-foreground truncate">
-                            {cleanTitle}
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground pl-4">
-                          <span>{catLabel}</span>
-                          {cleanLocality && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span>{cleanLocality}</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2.5 pl-4 sm:pl-0 shrink-0">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${getSeverityBadgeClass(
-                            complaint.severity,
-                            complaint.status
-                          )}`}
-                        >
-                          {complaint.status === "resolved" && (
-                            <CivicVerifiedSeal className="w-3 h-3" />
-                          )}
-                          <span>{sevLabel}</span>
-                        </span>
-
-                        {complaint.status !== "resolved" && (
-                          <span className="text-[11px] font-medium text-muted-foreground">
-                            {statusLabel}
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                      <span className="font-mono text-[10px] mr-1.5 text-blue-400">
+                        {stage.num}
+                      </span>
+                      <span>{stage.label}</span>
+                    </button>
                   );
                 })}
+              </nav>
+            </div>
+
+            {/* Split Stage: Left Headline Stack + Right Luminous Card */}
+            <div className="grid grid-cols-[1.06fr_0.94fr] gap-8 lg:gap-10 items-center my-auto">
+              {/* Left Narrative Slot — Fixed Grid Overlap so Zero Collisions */}
+              <div className="grid items-center pr-2">
+                {stagesMeta.map((stage) => (
+                  <div
+                    key={stage.num}
+                    ref={(el) => {
+                      headlineRefs.current[stage.idx] = el;
+                    }}
+                    className="[grid-area:1/1] space-y-6 pb-2"
+                  >
+                    <p className="font-mono text-xs uppercase tracking-[0.22em] text-blue-400">
+                      {stage.num} / 04
+                    </p>
+
+                    <h2
+                      className="font-editorial font-normal text-white tracking-[-0.032em] leading-[0.95] pb-2"
+                      style={{ fontSize: "clamp(56px, 8vw, 120px)" }}
+                    >
+                      {stage.headline}
+                    </h2>
+
+                    <p className="text-[19px] xl:text-[20px] leading-[1.55] text-[#E6EAF2] max-w-lg">
+                      {stage.body}
+                    </p>
+
+                    {stage.disclaimer && (
+                      <p className="text-xs text-[#94A3B8] border-l-2 border-blue-500/50 pl-3 max-w-md">
+                        {stage.disclaimer}
+                      </p>
+                    )}
+
+                    {stage.showCtas && (
+                      <div className="pt-3 flex flex-wrap items-center gap-3">
+                        <Link
+                          href="/citizen/new"
+                          className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#2563EB] hover:bg-blue-500 text-white text-sm font-semibold px-5 py-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+                        >
+                          <span>{s3.ctaReport}</span>
+                          <CivicArrowRightGlyph className="w-4 h-4" />
+                        </Link>
+                        <Link
+                          href="/mp"
+                          className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/[0.06] hover:bg-white/[0.12] text-white text-sm font-medium px-5 py-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+                        >
+                          <span>{s3.ctaDashboard}</span>
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
 
-              {/* Grounded Public Status Lifecycle Bar */}
-              <div className="px-5 py-4 bg-muted/35 border-t border-border space-y-2.5">
-                <div className="flex items-center justify-between text-[11px] font-medium text-muted-foreground">
-                  <span>{journey.statusPipelineLabel}</span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {lifecycleSteps.map((step, index) => (
-                    <div
-                      key={step.key}
-                      className="flex items-center gap-2 rounded-lg border border-border/80 bg-background px-3 py-2 text-xs font-medium text-foreground"
-                    >
-                      <span className="font-mono text-[10px] text-blue-600 dark:text-blue-400">
-                        0{index + 1}
-                      </span>
-                      <span className="truncate">{step.label}</span>
-                    </div>
-                  ))}
-                </div>
+              {/* Right Column: ONE Luminous Transforming Primary Card */}
+              <div className="flex items-center justify-center">
+                <Section3NarrativeCard story={story} cardRefs={cardRefs} />
               </div>
             </div>
+
+            {/* Bottom Single Footnote + Genuine Live Aggregate Stat */}
+            <div className="pt-3 border-t border-white/10">{footerFootnote}</div>
           </div>
-        </article>
-      </div>
+        </div>
+      ) : (
+        /* ================================================================
+           TABLET / MOBILE & REDUCED MOTION STACKED STAGES
+           ================================================================ */
+        <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 pb-12 space-y-6">
+          {/* Top Eyebrow */}
+          <div className="pt-8 pb-5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#2563EB]" />
+              <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#CBD5E1]">
+                {s3.eyebrow}
+              </span>
+            </div>
+            {story.aggregateStats && (
+              <span className="font-mono text-xs tabular-nums text-[#CBD5E1]">
+                {story.aggregateStats.resolvedCount} / {story.aggregateStats.totalCount}{" "}
+                {s3.liveStatsResolvedSuffix}
+              </span>
+            )}
+          </div>
+
+          <div className="divide-y divide-white/10">
+            {stagesMeta.map((stage) => {
+              const stepNum = (stage.idx + 1) as 1 | 2 | 3 | 4;
+              return (
+                <article
+                  key={stage.num}
+                  id={`section3-stage-${stepNum}`}
+                  className="min-h-[92svh] md:min-h-0 py-14 md:py-16 flex flex-col justify-center gap-8 lg:gap-12"
+                >
+                  {/* Headline First */}
+                  <div className="space-y-4 max-w-2xl">
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono text-xs uppercase tracking-[0.2em] text-blue-400">
+                        {stage.num} / 04
+                      </span>
+                      <span className="h-px flex-1 max-w-[120px] bg-blue-500/45" />
+                    </div>
+
+                    <h2
+                      className="font-editorial font-normal text-white tracking-[-0.03em] leading-[0.98] pb-1"
+                      style={{ fontSize: "clamp(56px, 8vw, 120px)" }}
+                    >
+                      {stage.headline}
+                    </h2>
+
+                    <p className="text-[18px] sm:text-[20px] leading-[1.55] text-[#E6EAF2]">
+                      {stage.body}
+                    </p>
+
+                    {stage.disclaimer && (
+                      <p className="text-xs text-[#94A3B8] border-l-2 border-blue-500/50 pl-3">
+                        {stage.disclaimer}
+                      </p>
+                    )}
+
+                    {stage.showCtas && (
+                      <div className="pt-2 flex flex-wrap items-center gap-3">
+                        <Link
+                          href="/citizen/new"
+                          className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#2563EB] hover:bg-blue-500 text-white text-sm font-semibold px-5 py-3 transition-colors"
+                        >
+                          <span>{s3.ctaReport}</span>
+                          <CivicArrowRightGlyph className="w-4 h-4" />
+                        </Link>
+                        <Link
+                          href="/mp"
+                          className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/[0.06] hover:bg-white/[0.12] text-white text-sm font-medium px-5 py-3 transition-colors"
+                        >
+                          <span>{s3.ctaDashboard}</span>
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Card Underneath */}
+                  <Section3NarrativeCard story={story} staticStage={stepNum} />
+                </article>
+              );
+            })}
+          </div>
+
+          <div className="pt-4 border-t border-white/10">{footerFootnote}</div>
+        </div>
+      )}
+
+      {/* Eased Bottom Edge Blend out of #0B1220 into Next Band */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none relative z-20 h-24 sm:h-32 w-full"
+        style={{
+          background:
+            "linear-gradient(0deg, hsl(var(--background)) 0%, hsl(var(--background) / 0.86) 22%, hsl(var(--background) / 0.56) 46%, hsl(var(--background) / 0.24) 72%, rgba(11, 18, 32, 0) 100%)",
+        }}
+      />
     </div>
   );
 }

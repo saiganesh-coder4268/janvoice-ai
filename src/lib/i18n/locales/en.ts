@@ -266,6 +266,40 @@ export const en: TranslationDictionary = {
         howItWorksCta: "How It Works",
       },
     },
+    section3: {
+      eyebrow: "One report, followed all the way",
+      spokenHeadline: "Spoken.",
+      spokenBody:
+        "A resident speaks naturally in Telugu or any everyday language. Original words are transcribed directly into a readable civic submission.",
+      spokenCardMode: "Speech → Text",
+      spokenCardInputLabel: "Voice transcript · Telugu",
+      understoodHeadline: "Understood.",
+      understoodBody:
+        "Unstructured speech becomes structured civic intelligence—category, neighborhood location, severity, and priority context ready for authority review.",
+      understoodDisclaimer:
+        "AI classification helps organize reports; it is not physical verification.",
+      priorityScoreLabel: "Priority Score",
+      severityLabel: "AI-assessed severity",
+      rankedHeadline: "Ranked.",
+      rankedBody:
+        "Urgent concerns rise into an ordered review queue alongside potential related submissions from neighbors—making shared problems visible.",
+      potentialMatchBadge: "Potential match · Same ward & category",
+      primaryRankBadge: "Followed report",
+      fixedHeadline: "Fixed, and told.",
+      fixedBody:
+        "As reviewing offices move a record from submission toward completion, every status update returns transparently to the citizen.",
+      resolvedUpdateTitle: "Citizen Update",
+      resolvedUpdateBody:
+        "Recorded as Resolved after authority review and field completion update. Submission history stays visible on JanVoice.",
+      referenceLabel: "Reference",
+      currentStatusLabel: "Current status",
+      exampleFootnote:
+        "Example report shown for a complete end-to-end Telugu lifecycle.",
+      liveStatsResolvedSuffix: "reports resolved",
+      ctaReport: "Report an Issue",
+      ctaDashboard: "Explore Dashboard",
+      stageLabels: ["Spoken", "Understood", "Ranked", "Fixed, and told"],
+    },
     proof: {
       eyebrow: "Illustrative Documentation",
       titleStart: "Visualizing street issues",

@@ -266,6 +266,40 @@ export const hi: TranslationDictionary = {
         howItWorksCta: "यह कैसे काम करता है",
       },
     },
+    section3: {
+      eyebrow: "एक रिपोर्ट — शुरू से अंत तक",
+      spokenHeadline: "कहा गया।",
+      spokenBody:
+        "नागरिक अपनी बोलचाल की भाषा में सहजता से बात करते हैं। उनके मूल शब्द बिना अर्थ बदले पठनीय नागरिक रिकॉर्ड में बदलते हैं।",
+      spokenCardMode: "आवाज़ → पाठ",
+      spokenCardInputLabel: "वॉइस प्रतिलेख · तेलुगु",
+      understoodHeadline: "समझा गया।",
+      understoodBody:
+        "अव्यवस्थित विवरण श्रेणी, क्षेत्र, गंभीरता और प्राथमिकता संदर्भ के साथ अधिकारी समीक्षा के लिए तैयार होता है।",
+      understoodDisclaimer:
+        "AI वर्गीकरण केवल व्यवस्था में सहायता करता है; यह जमीनी सत्यापन नहीं है।",
+      priorityScoreLabel: "प्राथमिकता स्कोर",
+      severityLabel: "AI-आकलित गंभीरता",
+      rankedHeadline: "क्रमबद्ध।",
+      rankedBody:
+        "आसपास के नागरिकों की संभावित संबंधित रिपोर्ट के साथ ज़रूरी मामले समीक्षा कतार में ऊपर आते हैं।",
+      potentialMatchBadge: "संभावित संबंधित रिपोर्ट · समान वार्ड",
+      primaryRankBadge: "ट्रैक की गई रिपोर्ट",
+      fixedHeadline: "समाधान, और सूचना।",
+      fixedBody:
+        "जैसे-जैसे समीक्षा अधिकारी स्थिति आगे बढ़ाते हैं, हर अपडेट सीधे शिकायतकर्ता तक पहुँचता है।",
+      resolvedUpdateTitle: "नागरिक अपडेट",
+      resolvedUpdateBody:
+        "अधिकारी समीक्षा के बाद स्थिति समाधान के रूप में दर्ज हुई। सार्वजनिक रिकॉर्ड JanVoice पर दृश्यमान है।",
+      referenceLabel: "संदर्भ",
+      currentStatusLabel: "वर्तमान स्थिति",
+      exampleFootnote:
+        "संपूर्ण जीवनचक्र दिखाने के लिए एक उदाहरणात्मक तेलुगु रिपोर्ट प्रदर्शित है।",
+      liveStatsResolvedSuffix: "रिपोर्ट हल हुईं",
+      ctaReport: "समस्या दर्ज करें",
+      ctaDashboard: "डैशबोर्ड खोलें",
+      stageLabels: ["कहा गया", "समझा गया", "क्रमबद्ध", "समाधान"],
+    },
     proof: {
       eyebrow: "सांकेतिक दस्तावेज़ीकरण",
       titleStart: "समाधान से पहले और बाद की",
