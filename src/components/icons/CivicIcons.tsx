@@ -73,6 +73,17 @@ export function CivicGalleryGlyph({ className = "w-4 h-4" }: { className?: strin
   );
 }
 
+export function CivicCommunityGlyph({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <rect x="3" y="13.5" width="5" height="7" rx="1" fill="currentColor" opacity="0.52" />
+      <rect x="9.5" y="9.5" width="5" height="11" rx="1" fill="currentColor" />
+      <rect x="16" y="15.5" width="5" height="5" rx="1" fill="currentColor" opacity="0.72" />
+      <path d="M12 3.2 13.9 6l2.9.8-2 2.2.3 3-3.1-1.3-3.1 1.3.3-3-2-2.2 2.9-.8L12 3.2Z" fill="currentColor" opacity="0.88" />
+    </svg>
+  );
+}
+
 export function CivicVoiceGlyph({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">

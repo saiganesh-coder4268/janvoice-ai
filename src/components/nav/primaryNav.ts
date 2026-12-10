@@ -4,6 +4,7 @@ import type { TranslationDictionary } from "@/lib/i18n/types";
 import type { DockNavItem } from "./DestinationDock";
 import {
   CivicCompassGlyph,
+  CivicCommunityGlyph,
   CivicFeedGlyph,
   CivicGalleryGlyph,
   CivicHomeGlyph,
@@ -40,6 +41,13 @@ export function getPrimaryNavItems(
       href: "/citizen",
       icon: CivicFeedGlyph,
       isActive: pathname.startsWith("/citizen"),
+    },
+    {
+      id: "community",
+      label: t.nav.community,
+      href: "/community",
+      icon: CivicCommunityGlyph,
+      isActive: pathname.startsWith("/community") || pathname.startsWith("/profile"),
     },
     {
       id: "how-it-works",

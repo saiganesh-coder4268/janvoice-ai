@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth/AuthContext";
 import { I18nProvider } from "@/lib/i18n/I18nContext";
+import { RecognitionUnlockWatcher } from "@/components/recognition/RecognitionUnlockWatcher";
 
 
 export const metadata: Metadata = {
@@ -72,6 +73,7 @@ export default function RootLayout({
         <I18nProvider>
           <AuthProvider>
             {children}
+            <RecognitionUnlockWatcher />
           </AuthProvider>
         </I18nProvider>
       </body>

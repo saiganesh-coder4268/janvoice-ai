@@ -1,53 +1,68 @@
 "use client";
 
 import Link from "next/link";
+import { Award, ChevronRight, FileText, Trophy } from "lucide-react";
 import { useUIStore } from "@/store/useUIStore";
 import { useI18n } from "@/lib/i18n/I18nContext";
-import { FileText, ChevronRight } from "lucide-react";
-import { LucideIcon } from "lucide-react";
 
-type NavItem = {
-  icon: LucideIcon;
+interface NavItem {
+  icon: typeof FileText;
   label: string;
   href: string;
-  badge?: string | number;
-};
+  subtitle?: string;
+}
 
 export default function ProfileNavList() {
   const closeProfilePanel = useUIStore((state) => state.closeProfilePanel);
   const { t } = useI18n();
 
   const navItems: NavItem[] = [
-    { icon: FileText, label: t.profile.myComplaints, href: "/my-complaints" },
+    {
+      icon: Award,
+      label: t.recognition.civicProfileBadges,
+      href: "/profile",
+      subtitle: "Medals, points & privacy",
+    },
+    {
+      icon: Trophy,
+      label: t.recognition.communityLeaderboard,
+      href: "/community",
+      subtitle: "Podium & contributor activity",
+    },
+    {
+      icon: FileText,
+      label: t.profile.myComplaints,
+      href: "/my-complaints",
+    },
   ];
 
   return (
-    <div className="py-2 border-b border-border">
-      {navItems.map((item, index) => {
+    <div className="px-3 py-3 space-y-1">
+      {navItems.map((item) => {
         const Icon = item.icon;
-        const isExternal = item.href.startsWith("mailto:");
-
         return (
           <Link
-            key={index}
+            key={item.href}
             href={item.href}
             onClick={() => closeProfilePanel()}
-            target={isExternal ? "_blank" : undefined}
-            className="flex items-center justify-between px-6 py-3 text-sm font-medium text-foreground hover:bg-secondary/50 transition-colors"
+            className="flex items-center justify-between px-3 py-2.5 rounded-xl text-foreground/85 hover:text-foreground hover:bg-muted/70 transition-colors group"
           >
-            <div className="flex items-center gap-3">
-              <Icon className="w-4 h-4 text-muted-foreground" />
-              <span>{item.label}</span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {item.badge && (
-                <span className="flex h-5 items-center justify-center rounded-full bg-red-500 px-2 text-[10px] font-bold text-primary-foreground">
-                  {item.badge}
+            <span className="flex items-center gap-3 min-w-0">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-background text-muted-foreground group-hover:text-blue-600 dark:group-hover:text-blue-400 group-hover:border-blue-600/30 transition-colors">
+                <Icon className="w-4 h-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[13.5px] font-medium truncate">
+                  {item.label}
                 </span>
-              )}
-              {!isExternal && <ChevronRight className="w-4 h-4 text-muted-foreground/50" />}
-            </div>
+                {item.subtitle && (
+                  <span className="block text-[11px] text-muted-foreground truncate">
+                    {item.subtitle}
+                  </span>
+                )}
+              </span>
+            </span>
+            <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-foreground transition-colors shrink-0" />
           </Link>
         );
       })}

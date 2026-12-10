@@ -1,0 +1,363 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { Award, ChevronDown, Info, PlusCircle, RefreshCw, ShieldCheck } from "lucide-react";
+import TopBar from "@/components/layout/TopBar";
+import { PodiumTopThree } from "@/components/recognition/PodiumTopThree";
+import { LeaderboardLedger } from "@/components/recognition/LeaderboardLedger";
+import { CommunityActivityFeed } from "@/components/recognition/CommunityActivityFeed";
+import { useAuth } from "@/lib/auth/AuthContext";
+import { useI18n } from "@/lib/i18n/I18nContext";
+import {
+  fetchLeaderboardData,
+  getEffectiveDemoUid,
+  subscribeRecognitionRefresh,
+} from "@/lib/recognition/client";
+import { RecognitionLeaderboardResponse } from "@/lib/recognition/types";
+
+type TimeWindow = "all" | "month" | "week";
+
+export default function CommunityPage() {
+  const { user, firebaseUser, isDemo } = useAuth();
+  const { t } = useI18n();
+
+  const [scope, setScope] = useState<"overall" | "ward">("overall");
+  const [ward, setWard] = useState<string>("");
+  const [timeWindow, setTimeWindow] = useState<TimeWindow>("all");
+  const [showRubric, setShowRubric] = useState(false);
+
+  const [data, setData] = useState<RecognitionLeaderboardResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const triggerReload = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    setRefreshTick((t) => t + 1);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    fetchLeaderboardData({
+      scope,
+      ward: scope === "ward" ? ward : undefined,
+      window: timeWindow,
+      demoUid: getEffectiveDemoUid(user, firebaseUser, isDemo),
+      firebaseUser,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        setData(res);
+        setError(null);
+        if (scope === "ward" && !ward && res.availableWards.length > 0) {
+          setWard(res.availableWards[0]);
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(
+          err instanceof Error ? err.message : "Unable to load community recognition data."
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [scope, ward, timeWindow, isDemo, user, firebaseUser, refreshTick]);
+
+  useEffect(() => {
+    return subscribeRecognitionRefresh(() => {
+      triggerReload();
+    });
+  }, [triggerReload]);
+
+  const timeOptions: { id: TimeWindow; label: string }[] = [
+    { id: "all", label: "All Time" },
+    { id: "month", label: "This Month" },
+    { id: "week", label: "This Week" },
+  ];
+
+  return (
+    <div className="min-h-screen bg-background text-foreground flex flex-col">
+      <TopBar />
+
+      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-7 lg:px-10 py-8 sm:py-10 space-y-8">
+        {/* Editorial Hero Header */}
+        <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b border-border/70 pb-7">
+          <div className="space-y-2.5 max-w-2xl">
+            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-[11px] font-mono uppercase tracking-[0.08em] text-muted-foreground">
+              <ShieldCheck className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+              <span>Verified Quality Scoring · Rule v{data?.ruleVersion || "1.0.0"}</span>
+            </div>
+
+            <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">
+              {t.recognition.leaderboardTitle}
+            </h1>
+            <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
+              {t.recognition.leaderboardSubtitle}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Link
+              href="/profile"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-muted/80 transition-colors"
+            >
+              <Award className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+              <span>{t.recognition.myProfile}</span>
+            </Link>
+            <Link
+              href="/citizen/new"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors"
+            >
+              <PlusCircle className="h-4 w-4" />
+              <span>{t.nav.reportIssue}</span>
+            </Link>
+          </div>
+        </section>
+
+        {/* Honest Filter Controls & Rubric Disclosure */}
+        <section className="space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            {/* Scope & Ward Filter */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="tablist"
+                aria-label="Leaderboard scope"
+                className="inline-flex rounded-xl border border-border bg-card p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={scope === "overall"}
+                  onClick={() => setScope("overall")}
+                  className={`min-h-[36px] rounded-lg px-3.5 text-xs font-medium transition-colors cursor-pointer ${
+                    scope === "overall"
+                      ? "bg-foreground text-background shadow-xs font-semibold"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  All Contributors
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={scope === "ward"}
+                  onClick={() => {
+                    setScope("ward");
+                    if (!ward && data?.availableWards.length) {
+                      setWard(data.availableWards[0]);
+                    }
+                  }}
+                  className={`min-h-[36px] rounded-lg px-3.5 text-xs font-medium transition-colors cursor-pointer ${
+                    scope === "ward"
+                      ? "bg-foreground text-background shadow-xs font-semibold"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  By Ward / Area
+                </button>
+              </div>
+
+              {scope === "ward" && data && data.availableWards.length > 0 && (
+                <select
+                  aria-label="Filter by ward"
+                  value={ward}
+                  onChange={(e) => setWard(e.target.value)}
+                  className="min-h-[44px] rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                >
+                  {data.availableWards.map((w) => (
+                    <option key={w} value={w}>
+                      {w}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {/* Time Window Filter & Rubric Toggle */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Time window"
+                className="inline-flex rounded-xl border border-border bg-card p-1"
+              >
+                {timeOptions.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={timeWindow === opt.id}
+                    onClick={() => setTimeWindow(opt.id)}
+                    className={`min-h-[36px] rounded-lg px-3 text-xs font-medium transition-colors cursor-pointer ${
+                      timeWindow === opt.id
+                        ? "bg-muted text-foreground font-semibold"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowRubric((p) => !p)}
+                aria-expanded={showRubric}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              >
+                <Info className="h-3.5 w-3.5" />
+                <span>How points work</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform ${
+                    showRubric ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+
+          {showRubric && (
+            <div className="rounded-2xl border border-border bg-card p-5 text-xs leading-relaxed text-muted-foreground space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold text-foreground">
+                  Transparent Quality-First Contribution Model (Server Evaluated)
+                </p>
+                <span className="font-mono text-[11px] text-blue-600 dark:text-blue-400">
+                  Anti-spam & Duplicate Guard Active
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <div className="rounded-xl border border-border/70 bg-muted/30 p-3">
+                  <p className="font-mono font-semibold text-foreground">+10 pts</p>
+                  <p className="mt-0.5">Eligible non-duplicate report with valid detail</p>
+                </div>
+                <div className="rounded-xl border border-border/70 bg-muted/30 p-3">
+                  <p className="font-mono font-semibold text-foreground">+10 pts</p>
+                  <p className="mt-0.5">Completeness (specific address + ward)</p>
+                </div>
+                <div className="rounded-xl border border-border/70 bg-muted/30 p-3">
+                  <p className="font-mono font-semibold text-foreground">+15 pts</p>
+                  <p className="mt-0.5">Uploaded photo or recorded voice evidence</p>
+                </div>
+                <div className="rounded-xl border border-border/70 bg-muted/30 p-3">
+                  <p className="font-mono font-semibold text-foreground">+10 pts</p>
+                  <p className="mt-0.5">Community corroboration (neighbors or votes)</p>
+                </div>
+                <div className="rounded-xl border border-border/70 bg-muted/30 p-3">
+                  <p className="font-mono font-semibold text-foreground">+15 pts</p>
+                  <p className="mt-0.5">Verified Resolution (+5 when In Review/Assigned)</p>
+                </div>
+              </div>
+              <p className="text-[11px]">
+                Duplicate, empty, or flagged reports earn 0 points. AI urgency scores never inflate
+                citizen rankings or verify real-world completion.
+              </p>
+            </div>
+          )}
+        </section>
+
+        {/* Loading / Error / Data States */}
+        {loading && !data ? (
+          <div className="space-y-6" aria-busy="true">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className="h-52 rounded-2xl border border-border bg-card/70 animate-pulse"
+                />
+              ))}
+            </div>
+            <div className="h-64 rounded-2xl border border-border bg-card/70 animate-pulse" />
+          </div>
+        ) : error ? (
+          <div className="rounded-2xl border border-red-500/30 bg-red-500/5 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-semibold text-foreground">
+                Could not load leaderboard data
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">{error}</p>
+            </div>
+            <button
+              type="button"
+              onClick={triggerReload}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold hover:bg-muted cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Retry</span>
+            </button>
+          </div>
+        ) : data && data.topThree.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border bg-card/50 px-6 py-12 text-center space-y-3">
+            <p className="font-serif text-xl font-semibold text-foreground">
+              No qualifying contributions in this window
+            </p>
+            <p className="text-xs text-muted-foreground max-w-md mx-auto">
+              Only real verified reports within the selected time window and area are displayed.
+              Switch to All Time or contribute a new civic report.
+            </p>
+            {timeWindow !== "all" && (
+              <button
+                type="button"
+                onClick={() => setTimeWindow("all")}
+                className="inline-flex min-h-[40px] items-center rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
+              >
+                Show All Time Leaders
+              </button>
+            )}
+          </div>
+        ) : data ? (
+          <>
+            {/* Top Three Podium */}
+            <section aria-labelledby="podium-heading" className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <h2
+                  id="podium-heading"
+                  className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-foreground"
+                >
+                  {t.recognition.podiumHeading}
+                </h2>
+                <span className="text-xs font-mono text-muted-foreground">
+                  {data.allContributorsCount} active{" "}
+                  {data.allContributorsCount === 1 ? "contributor" : "contributors"}
+                </span>
+              </div>
+
+              <PodiumTopThree contributors={data.topThree} />
+            </section>
+
+            {/* Ledger + Activity Stream */}
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+              <div className="lg:col-span-7 space-y-3">
+                <h2 className="font-serif text-xl font-semibold tracking-tight text-foreground">
+                  {t.recognition.contributorsHeading}
+                </h2>
+                <LeaderboardLedger
+                  contributors={data.rankedList}
+                  currentUserSummary={data.currentUserSummary}
+                />
+              </div>
+
+              <div className="lg:col-span-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-serif text-xl font-semibold tracking-tight text-foreground">
+                    {t.recognition.activityHeading}
+                  </h2>
+                  <span className="text-[11px] font-mono text-muted-foreground">
+                    Privacy-safe public stream
+                  </span>
+                </div>
+                <CommunityActivityFeed events={data.recentActivity} />
+              </div>
+            </section>
+          </>
+        ) : null}
+      </main>
+    </div>
+  );
+}

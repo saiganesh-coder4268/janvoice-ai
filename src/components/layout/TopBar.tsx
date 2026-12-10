@@ -102,8 +102,8 @@ export default function TopBar({ tabs = [] }: TopBarProps) {
             />
           </Link>
 
-          {/* Consistent Primary Destination Dock (Always exposes all 5 routes cleanly at lg+) */}
-          <div className="pointer-events-auto hidden lg:flex flex-1 items-center justify-center min-w-0">
+          {/* Consistent Primary Destination Dock (Always exposes all routes cleanly at lg+) */}
+          <div className="pointer-events-auto hidden lg:flex flex-1 items-center justify-center min-w-0 [&_a]:lg:px-2 [&_a]:lg:text-[11.5px] [&_a]:lg:gap-1.5 [&_a]:xl:px-3 [&_a]:xl:text-[13px] [&_a]:xl:gap-2">
             <DestinationDock
               items={primaryItems}
               layoutPrefix="topbar-primary-nav"

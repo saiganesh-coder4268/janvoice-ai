@@ -12,6 +12,14 @@ export interface User {
   department?: string; // If authority
   ward?: string; // GVMC ward number
   preferredLanguage?: string;
+  avatarId?: string;
+  publicUsername?: string;
+  isPublicProfile?: boolean;
+  showActivityPublic?: boolean;
+  contributionScore?: number;
+  contributorLevel?: string;
+  earnedAchievementIds?: string[];
+  presentedAchievementIds?: string[];
   createdAt: Date;
 }
 

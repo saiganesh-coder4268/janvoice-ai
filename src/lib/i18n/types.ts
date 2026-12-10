@@ -41,6 +41,7 @@ export interface TranslationDictionary {
     home: string;
     publicMap: string;
     citizenFeed: string;
+    community: string;
     howItWorks: string;
     gallery: string;
     publicComplaints: string;
@@ -610,5 +611,22 @@ export interface TranslationDictionary {
     humanSupportsNote: string;
     finaleCtaReport: string;
     finaleCtaMap: string;
+  };
+  recognition: {
+    navCommunity: string;
+    leaderboardTitle: string;
+    leaderboardSubtitle: string;
+    podiumHeading: string;
+    contributorsHeading: string;
+    activityHeading: string;
+    myProfile: string;
+    civicProfileBadges: string;
+    communityLeaderboard: string;
+    chooseAvatar: string;
+    hideAvatarGrid: string;
+    unlockEyebrow: string;
+    viewInProfile: string;
+    dismiss: string;
+    ofSeparator: string;
   };
 }

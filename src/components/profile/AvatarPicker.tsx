@@ -1,77 +1,159 @@
 "use client";
 
 import { useState } from "react";
-import { useUIStore } from "@/store/useUIStore";
-import { useI18n } from "@/lib/i18n/I18nContext";
-import { motion } from "framer-motion";
+import Image from "next/image";
 import { Check, ChevronDown } from "lucide-react";
-import GameAvatar, { GAME_AVATAR_IDS } from "./GameAvatar";
+import { useAuth } from "@/lib/auth/AuthContext";
+import { useI18n } from "@/lib/i18n/I18nContext";
+import { getEffectiveDemoUid } from "@/lib/recognition/client";
+import { useUIStore } from "@/store/useUIStore";
+import { GAME_AVATAR_IDS } from "./GameAvatar";
 
-const FEATURED_AVATAR_IDS = [
-  "game-avatar-01",
-  "game-avatar-03",
-  "game-avatar-05",
-  "game-avatar-10",
-  "game-avatar-17",
-  "game-avatar-25",
-];
+function getAvatarImageSrc(avatarId: string): string {
+  const match = avatarId.match(/game-avatar-(\d+)/);
+  const num = match ? match[1] : "01";
+  return `/avatars/game/avatar-${num}.png`;
+}
 
-export default function AvatarPicker() {
+function getAvatarNumber(avatarId: string): string {
+  const match = avatarId.match(/game-avatar-(\d+)/);
+  return match ? match[1] : "01";
+}
+
+interface AvatarPickerProps {
+  defaultOpen?: boolean;
+  onSelectComplete?: () => void;
+}
+
+export default function AvatarPicker({
+  defaultOpen = false,
+  onSelectComplete,
+}: AvatarPickerProps) {
   const { selectedAvatarId, setAvatar } = useUIStore();
+  const { firebaseUser, user, isDemo } = useAuth();
   const { t } = useI18n();
-  const [showAllAvatars, setShowAllAvatars] = useState(false);
-  const visibleAvatarIds = showAllAvatars ? GAME_AVATAR_IDS : FEATURED_AVATAR_IDS;
+  const [isOpen, setIsOpen] = useState(defaultOpen);
+  const [syncing, setSyncing] = useState(false);
+
+  const handleSelectAvatar = async (avatarId: string) => {
+    setAvatar(avatarId);
+
+    if (user) {
+      setSyncing(true);
+      try {
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+        };
+        if (firebaseUser) {
+          const token = await firebaseUser.getIdToken();
+          headers.Authorization = `Bearer ${token}`;
+        }
+        await fetch("/api/recognition/profile", {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({
+            avatarId,
+            demoUid: getEffectiveDemoUid(user, firebaseUser, isDemo),
+          }),
+        });
+      } catch {
+        // Local persistence in useUIStore still preserves selection cleanly
+      } finally {
+        setSyncing(false);
+      }
+    }
+
+    onSelectComplete?.();
+  };
+
+  const selectedNum = getAvatarNumber(selectedAvatarId);
 
   return (
-    <div className="p-6 border-b border-border">
-      <h3 className="text-sm font-semibold text-foreground mb-4">{t.profile.chooseAvatar}</h3>
-      
-      <div className="grid grid-cols-3 gap-3">
-        {visibleAvatarIds.map((avatarId) => {
-          const isSelected = selectedAvatarId === avatarId;
-          const avatarNumber = Number.parseInt(avatarId.slice(-2), 10);
-          
-          return (
-            <motion.button
-              key={avatarId}
-              onClick={() => setAvatar(avatarId)}
-              whileHover={{ scale: 1.08 }}
-              whileTap={{ scale: 0.95 }}
-              className={`relative overflow-hidden aspect-square transition-all ${
-                isSelected ? "ring-2 ring-brand-accent ring-offset-2 ring-offset-background" : "hover:brightness-110"
-              }`}
-              style={{
-                clipPath: "polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)"
-              }}
-            >
-              <GameAvatar avatarId={avatarId} size="picker" />
-              
-              {isSelected && (
-                <motion.div
-                  initial={{ scale: 0, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  className="absolute inset-0 bg-brand-accent/20 flex items-center justify-center backdrop-blur-[1px]"
-                >
-                  <div className="bg-brand-accent text-brand-accent-foreground rounded-full p-1 shadow-sm">
-                    <Check className="w-4 h-4" />
-                  </div>
-                </motion.div>
-              )}
-              <span className="sr-only">Choose avatar {avatarNumber}</span>
-            </motion.button>
-          );
-        })}
+    <div className="px-5 py-4 border-b border-border/60">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-border bg-muted/40">
+            <Image
+              src={getAvatarImageSrc(selectedAvatarId)}
+              alt={`Selected avatar ${selectedNum}`}
+              fill
+              sizes="44px"
+              className="object-cover"
+            />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+              {t.recognition.chooseAvatar}
+            </p>
+            <p className="text-xs font-medium text-foreground truncate">
+              Avatar #{selectedNum} {syncing ? "· Saving" : ""}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setIsOpen((prev) => !prev)}
+          aria-expanded={isOpen}
+          aria-controls="civic-avatar-picker-grid"
+          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted/70 transition-colors cursor-pointer shrink-0"
+        >
+          <span>{isOpen ? t.recognition.hideAvatarGrid : t.common.save === "Save" ? "Change" : t.recognition.chooseAvatar}</span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 text-muted-foreground transition-transform duration-200 ${
+              isOpen ? "rotate-180" : ""
+            }`}
+          />
+        </button>
       </div>
 
-      <button
-        type="button"
-        onClick={() => setShowAllAvatars((isVisible) => !isVisible)}
-        className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-secondary/50 px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary cursor-pointer"
-        aria-expanded={showAllAvatars}
-      >
-        {showAllAvatars ? t.profile.showFewerAvatars : t.profile.moreAvatars}
-        <ChevronDown className={`h-4 w-4 transition-transform ${showAllAvatars ? "rotate-180" : ""}`} />
-      </button>
+      {isOpen && (
+        <div
+          id="civic-avatar-picker-grid"
+          role="listbox"
+          aria-label={t.recognition.chooseAvatar}
+          className="mt-3.5 max-w-md rounded-xl border border-border/80 bg-muted/25 p-3"
+        >
+          <div className="grid grid-cols-5 gap-2 max-h-60 overflow-y-auto pr-1">
+            {GAME_AVATAR_IDS.map((avatarId) => {
+              const isSelected = selectedAvatarId === avatarId;
+              const num = getAvatarNumber(avatarId);
+
+              return (
+                <button
+                  key={avatarId}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  aria-label={`Select avatar ${num}`}
+                  onClick={() => handleSelectAvatar(avatarId)}
+                  className={`group relative aspect-square overflow-hidden rounded-xl border transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-1 ${
+                    isSelected
+                      ? "border-blue-600 ring-2 ring-blue-600/30 bg-blue-600/10"
+                      : "border-border/70 bg-background hover:border-foreground/35 hover:scale-[1.03]"
+                  }`}
+                >
+                  <Image
+                    src={getAvatarImageSrc(avatarId)}
+                    alt={`Avatar ${num}`}
+                    fill
+                    sizes="64px"
+                    className="object-cover"
+                  />
+                  {isSelected && (
+                    <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-white shadow-xs">
+                      <Check className="h-2.5 w-2.5 stroke-[2.5]" />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2.5 text-[11px] text-muted-foreground">
+            {GAME_AVATAR_IDS.length} illustrated civic avatars available. Your selection updates across your profile and leaderboard card.
+          </p>
+        </div>
+      )}
     </div>
   );
 }

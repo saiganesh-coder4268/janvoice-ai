@@ -1,9 +1,13 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Users collection: users can read their own profile, anyone signed in can create/read their profile
+    // Users collection: users can read/write only their own profile preferences and may not forge server scores or achievements directly
     match /users/{userId} {
-      allow read, write: if request.auth != null;
+      allow read: if request.auth != null && (request.auth.uid == userId || resource.data.isPublicProfile == true);
+      allow create: if request.auth != null && request.auth.uid == userId
+        && !request.resource.data.keys().hasAny(['contributionScore', 'earnedAchievementIds', 'role']);
+      allow update: if request.auth != null && request.auth.uid == userId
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']);
     }
 
     // Complaints collection: public read access, signed in users can create/update

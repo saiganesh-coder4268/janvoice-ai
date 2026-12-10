@@ -67,7 +67,7 @@ export function HomeNav() {
           </Link>
 
           {/* Center: Floating Dynamic Destination Dock */}
-          <div className="pointer-events-auto hidden lg:flex items-center justify-center min-w-0">
+          <div className="pointer-events-auto hidden lg:flex items-center justify-center min-w-0 [&_a]:lg:px-2 [&_a]:lg:text-[11.5px] [&_a]:lg:gap-1.5 [&_a]:xl:px-3 [&_a]:xl:text-[13px] [&_a]:xl:gap-2">
             <DestinationDock
               items={navItems}
               layoutPrefix="home-nav"

@@ -9,13 +9,23 @@ interface UIState {
   theme: Theme;
   accent: Accent;
   selectedAvatarId: string;
-  
+  publicUsername: string;
+  isPublicProfile: boolean;
+  showActivityPublic: boolean;
+  presentedAchievementIds: string[];
+
   toggleProfilePanel: () => void;
   closeProfilePanel: () => void;
   openProfilePanel: () => void;
   setTheme: (theme: Theme) => void;
   setAccent: (accent: Accent) => void;
   setAvatar: (avatarId: string) => void;
+  setPublicProfileSettings: (patch: {
+    publicUsername?: string;
+    isPublicProfile?: boolean;
+    showActivityPublic?: boolean;
+  }) => void;
+  markAchievementsPresented: (awardIds: string[]) => void;
 }
 
 export const useUIStore = create<UIState>()(
@@ -25,7 +35,11 @@ export const useUIStore = create<UIState>()(
       theme: 'system',
       accent: 'default',
       selectedAvatarId: 'game-avatar-01',
-      
+      publicUsername: '',
+      isPublicProfile: true,
+      showActivityPublic: true,
+      presentedAchievementIds: [],
+
       toggleProfilePanel: () => set((state) => ({ isProfilePanelOpen: !state.isProfilePanelOpen })),
       closeProfilePanel: () => set({ isProfilePanelOpen: false }),
       openProfilePanel: () => set({ isProfilePanelOpen: true }),
@@ -50,10 +64,33 @@ export const useUIStore = create<UIState>()(
         }
       },
       setAvatar: (avatarId) => set({ selectedAvatarId: avatarId }),
+      setPublicProfileSettings: (patch) =>
+        set((state) => ({
+          publicUsername: patch.publicUsername !== undefined ? patch.publicUsername : state.publicUsername,
+          isPublicProfile: patch.isPublicProfile !== undefined ? patch.isPublicProfile : state.isPublicProfile,
+          showActivityPublic:
+            patch.showActivityPublic !== undefined ? patch.showActivityPublic : state.showActivityPublic,
+        })),
+      markAchievementsPresented: (awardIds) =>
+        set((state) => {
+          const merged = new Set(state.presentedAchievementIds);
+          for (const id of awardIds) {
+            if (id) merged.add(id);
+          }
+          return { presentedAchievementIds: Array.from(merged) };
+        }),
     }),
     {
       name: 'janvoice_ui_settings',
-      partialize: (state) => ({ theme: state.theme, accent: state.accent, selectedAvatarId: state.selectedAvatarId }), // Persist only these
+      partialize: (state) => ({
+        theme: state.theme,
+        accent: state.accent,
+        selectedAvatarId: state.selectedAvatarId,
+        publicUsername: state.publicUsername,
+        isPublicProfile: state.isPublicProfile,
+        showActivityPublic: state.showActivityPublic,
+        presentedAchievementIds: state.presentedAchievementIds,
+      }), // Persist only these
       onRehydrateStorage: () => (state) => {
         // Run after hydration to ensure initial state is synced with DOM
         if (state && typeof document !== 'undefined') {

@@ -1,0 +1,108 @@
+import { NextResponse } from "next/server";
+import { evaluateCivicContributions } from "@/lib/recognition/engine";
+import {
+  fetchAuthenticatedUserDoc,
+  fetchServerRecognitionInputs,
+  patchAuthenticatedUserDoc,
+  resolveVerifiedCaller,
+} from "@/lib/recognition/serverData";
+import { PublicProfilePreferences } from "@/lib/recognition/types";
+import { Complaint } from "@/types";
+
+export async function POST(req: Request) {
+  try {
+    const body = (await req.json().catch(() => ({}))) as {
+      action?: "evaluate" | "mark_presented";
+      demoUid?: string;
+      demoComplaints?: Complaint[];
+      awardIds?: string[];
+    };
+
+    const caller = await resolveVerifiedCaller(req, body.demoUid);
+    if (!caller) {
+      return NextResponse.json(
+        { error: "Authentication required to evaluate contributor achievements." },
+        { status: 401 }
+      );
+    }
+
+    const existingDoc = caller.idToken
+      ? await fetchAuthenticatedUserDoc(caller.uid, caller.idToken)
+      : null;
+
+    if (body.action === "mark_presented") {
+      const incoming = Array.isArray(body.awardIds)
+        ? body.awardIds.filter((id) => typeof id === "string" && id.startsWith(`${caller.uid}::`))
+        : [];
+      if (caller.idToken && incoming.length > 0) {
+        const merged = Array.from(
+          new Set([...(existingDoc?.presentedAchievementIds || []), ...incoming])
+        );
+        await patchAuthenticatedUserDoc(caller.uid, caller.idToken, {
+          presentedAchievementIds: merged,
+        });
+      }
+      return NextResponse.json({ ok: true, markedIds: incoming });
+    }
+
+    // Server-side deterministic re-evaluation (explicitly ignores any client-submitted scores/badges)
+    const { complaints, aiAnalyses, votes, dataSource } =
+      await fetchServerRecognitionInputs(
+        caller.isDemoCaller && Array.isArray(body.demoComplaints)
+          ? body.demoComplaints
+          : [],
+        caller.isDemoCaller
+      );
+
+    const userPrefsMap: Record<string, PublicProfilePreferences> = {};
+    if (existingDoc) {
+      userPrefsMap[caller.uid] = {
+        displayName: existingDoc.displayName || caller.displayName,
+        publicUsername: existingDoc.publicUsername,
+        avatarId: existingDoc.avatarId,
+        isPublicProfile: existingDoc.isPublicProfile,
+        showActivityPublic: existingDoc.showActivityPublic,
+      };
+    }
+
+    const evaluation = evaluateCivicContributions({
+      complaints,
+      aiAnalyses,
+      votes,
+      userPrefsMap,
+      viewerUid: caller.uid,
+    });
+
+    const summary = evaluation.currentUserSummary;
+    const earnedBadges = summary?.earnedBadges || [];
+    const earnedIds = earnedBadges.map((b) => b.awardId);
+    const alreadyPresented = new Set(existingDoc?.presentedAchievementIds || []);
+    const newlyAwardedForPresentation = earnedBadges.filter(
+      (b) => !alreadyPresented.has(b.awardId)
+    );
+
+    if (caller.idToken && summary) {
+      await patchAuthenticatedUserDoc(caller.uid, caller.idToken, {
+        contributionScore: summary.score,
+        contributorLevel: summary.level,
+        earnedAchievementIds: earnedIds,
+      });
+    }
+
+    return NextResponse.json({
+      ruleVersion: evaluation.ruleVersion,
+      dataSource,
+      uid: caller.uid,
+      score: summary?.score || 0,
+      level: summary?.level || "Active Resident",
+      rank: summary?.rank || null,
+      earnedBadges,
+      newlyAwardedForPresentation,
+      presentedAchievementIds: existingDoc?.presentedAchievementIds || [],
+      persistedToFirestore: Boolean(caller.idToken),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Evaluation failed";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
