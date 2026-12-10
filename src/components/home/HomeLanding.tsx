@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { motion, MotionConfig } from "framer-motion";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
 import { useI18n } from "@/lib/i18n/I18nContext";
+import { prewarmLivingCityStory } from "@/components/how-it-works/living-city/livingCityPreload";
 import { HomeNav } from "./HomeNav";
 import { LiveHeroMap } from "./LiveHeroMap";
 import { CitizenComplaintCarousel } from "./CitizenComplaintCarousel";
@@ -23,6 +25,11 @@ export function HomeLanding() {
   const openCount = complaints.filter((c) => c.status !== "resolved").length;
   const wardCount = new Set(complaints.map((c) => c.location?.ward).filter(Boolean)).size;
 
+  useEffect(() => {
+    const id = window.setTimeout(() => prewarmLivingCityStory(), 1200);
+    return () => window.clearTimeout(id);
+  }, []);
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen flex flex-col bg-background text-foreground selection:bg-blue-600 selection:text-white">
@@ -30,9 +37,9 @@ export function HomeLanding() {
 
         <main className="flex-1">
           {/* ================================================================
-              BAND 1 — SEAMLESS BLENDED CARTOGRAPHIC HERO
+              BAND 1 — FULL-VIEWPORT BLENDED CARTOGRAPHIC HERO
              ================================================================ */}
-          <section className="relative border-b border-border overflow-hidden bg-background">
+          <section className="relative min-h-[100svh] lg:h-[100svh] lg:min-h-[680px] border-b border-border overflow-hidden bg-background flex flex-col">
             {/* Desktop Full-Bleed Live Map Layer */}
             <div className="hidden lg:block absolute inset-0 z-0">
               <LiveHeroMap complaints={complaints} source={source} fullBleed />
@@ -44,14 +51,14 @@ export function HomeLanding() {
               className="hidden lg:block absolute inset-0 z-10 pointer-events-none"
               style={{
                 background: [
-                  "linear-gradient(90deg, hsl(var(--background)) 0%, hsl(var(--background)) 26%, hsl(var(--background) / 0.94) 37%, hsl(var(--background) / 0.52) 49%, hsl(var(--background) / 0.12) 61%, transparent 73%)",
-                  "linear-gradient(180deg, hsl(var(--background) / 0.55) 0%, transparent 12%, transparent 86%, hsl(var(--background) / 0.72) 100%)",
+                  "linear-gradient(90deg, hsl(var(--background)) 0%, hsl(var(--background)) 26%, hsl(var(--background) / 0.94) 37%, hsl(var(--background) / 0.54) 49%, hsl(var(--background) / 0.12) 61%, transparent 73%)",
+                  "linear-gradient(180deg, hsl(var(--background) / 0.58) 0%, transparent 13%, transparent 86%, hsl(var(--background) / 0.72) 100%)",
                 ].join(", "),
               }}
             />
 
             {/* Foreground Editorial Statement & Preserved Three Primary Actions */}
-            <div className="relative z-20 pointer-events-none max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 pt-24 pb-10 lg:min-h-[720px] lg:max-h-[880px] lg:pt-28 lg:pb-14 flex flex-col justify-between">
+            <div className="relative z-20 pointer-events-none flex-1 w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 pt-24 pb-8 lg:pt-28 lg:pb-12 flex flex-col justify-between">
               <div className="max-w-xl xl:max-w-[610px] space-y-6 my-auto pointer-events-auto">
                 <div className="flex items-center gap-2.5 text-[11px] font-mono uppercase tracking-[0.2em] text-muted-foreground">
                   <span className="h-1.5 w-1.5 rounded-full bg-blue-600 inline-block" />
@@ -130,7 +137,7 @@ export function HomeLanding() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.08 }}
             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="relative py-20 lg:py-28 border-b border-border overflow-hidden bg-background"
+            className="relative scroll-mt-24 pt-28 pb-20 lg:pt-32 lg:pb-28 border-b border-border overflow-hidden bg-background"
           >
             {/* Shared Architectural Thread Connecting Hero -> Feed -> Workflow */}
             <div
@@ -149,7 +156,7 @@ export function HomeLanding() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.06 }}
             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="relative scroll-mt-24 py-20 lg:py-28 bg-muted/25 border-b border-border"
+            className="relative scroll-mt-24 py-24 lg:py-28 bg-muted/25 dark:bg-muted/15 border-b border-border"
           >
             <div
               aria-hidden="true"
@@ -161,26 +168,29 @@ export function HomeLanding() {
           </motion.section>
 
           {/* ================================================================
-              BAND 4 — SIGNATURE CONTINUOUS CIVIC RENEWAL FILM (BEFORE FOOTER)
+              BAND 4 — EDITORIAL CIVIC CLOSING BAND (BEFORE FOOTER)
              ================================================================ */}
           <CivicRenewalSignature />
         </main>
 
         {/* Crisp Architectural Footer */}
-        <footer className="bg-[#0D1117] border-t border-slate-800 text-slate-400">
-          <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-            <p className="font-mono tracking-wider uppercase">{t.common.madeForIndia}</p>
-            <div className="flex items-center gap-6">
-              <Link href="/citizen" className="hover:text-white transition-colors">
+        <footer className="bg-[#0B111E] dark:bg-card/85 border-t border-slate-800 dark:border-border text-slate-300 dark:text-muted-foreground">
+          <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-9 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+            <p className="font-mono tracking-wider uppercase text-slate-400 dark:text-muted-foreground">{t.common.madeForIndia}</p>
+            <div className="flex flex-wrap items-center justify-center gap-6">
+              <Link href="/citizen" className="hover:text-white dark:hover:text-foreground transition-colors">
                 {t.nav.reportIssue}
               </Link>
-              <Link href="/map" className="hover:text-white transition-colors">
+              <Link href="/map" className="hover:text-white dark:hover:text-foreground transition-colors">
                 {t.nav.publicMap}
               </Link>
-              <Link href="/mp" className="hover:text-white transition-colors">
+              <Link href="/how-it-works" className="hover:text-white dark:hover:text-foreground transition-colors">
+                {t.nav.howItWorks}
+              </Link>
+              <Link href="/mp" className="hover:text-white dark:hover:text-foreground transition-colors">
                 {t.home.hero.ctaDashboard}
               </Link>
-              <Link href="/gallery" className="hover:text-white transition-colors">
+              <Link href="/gallery" className="hover:text-white dark:hover:text-foreground transition-colors">
                 {t.nav.gallery}
               </Link>
             </div>

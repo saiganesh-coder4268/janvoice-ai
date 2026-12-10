@@ -513,37 +513,37 @@ export function buildLivingCityDistrict(
   ch5BarriersGroup.visible = false;
   root.add(ch5BarriersGroup);
 
-  // 3. ARCHITECTURAL BACKING MASSES + RECESSED WARM INTERIOR WINDOWS + BRICK/TERRACOTTA ROOFS
+  // 3. ARCHITECTURAL BACKING MASSES + RECESSED WARM INTERIOR WINDOWS + BRICK/SLATE ROOFS
   const brickCoreMat = track(
     new THREE.MeshStandardMaterial({
-      color: "#b89f87",
-      roughness: 0.88,
+      color: "#8e7967",
+      roughness: 0.9,
       metalness: 0.02,
-      envMapIntensity: 0.55,
+      envMapIntensity: 0.48,
     })
   );
   const concreteRoofMat = track(
     new THREE.MeshStandardMaterial({
-      color: "#9e988e",
-      roughness: 0.85,
-      metalness: 0.02,
-      envMapIntensity: 0.55,
+      color: "#3d4654",
+      roughness: 0.88,
+      metalness: 0.04,
+      envMapIntensity: 0.42,
     })
   );
-  // Warm subtle recessed interior room illumination visible behind real glazed window sashes (`no giant orange slabs!`)
+  // Warm subtle recessed interior room illumination visible behind real glazed window sashes
   const warmRoomBackMat = track(
     new THREE.MeshStandardMaterial({
-      color: "#32261e",
-      emissive: "#ffb366",
-      emissiveIntensity: 0.65,
-      roughness: 0.9,
+      color: "#3d2b1d",
+      emissive: "#ffb05c",
+      emissiveIntensity: 0.85,
+      roughness: 0.88,
     })
   );
   const coolRoomBackMat = track(
     new THREE.MeshStandardMaterial({
-      color: "#1e2736",
-      emissive: "#476080",
-      emissiveIntensity: 0.18,
+      color: "#1b2433",
+      emissive: "#486588",
+      emissiveIntensity: 0.24,
       roughness: 0.9,
     })
   );

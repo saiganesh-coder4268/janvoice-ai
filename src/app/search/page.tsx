@@ -82,17 +82,17 @@ function SearchContent() {
 
       <div className="flex-1 max-w-4xl w-full mx-auto px-5 sm:px-8 py-10 md:py-14">
         <div className="text-center mb-8 space-y-2.5">
-          <h1 className="text-3xl sm:text-4xl font-semibold tracking-[-0.025em] text-foreground">{t.searchPage.title}</h1>
+          <h1 className="text-3xl sm:text-4xl font-semibold tracking-[-0.028em] text-foreground">{t.searchPage.title}</h1>
           <p className="text-muted-foreground">{t.searchPage.subtitle}</p>
         </div>
 
-        <div className="relative mb-8 shadow-sm rounded-2xl overflow-hidden">
-          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
-            <Search className="h-6 w-6" />
+        <div className="relative mb-8 shadow-xs rounded-2xl overflow-hidden">
+          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-muted-foreground">
+            <Search className="h-5 w-5" />
           </div>
           <input
             type="text"
-            className="w-full pl-12 pr-4 py-5 text-lg bg-card border border-border rounded-2xl focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20 transition-all placeholder:text-slate-400"
+            className="w-full pl-12 pr-4 py-4.5 text-base bg-card border border-border rounded-2xl text-foreground focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20 transition-all placeholder:text-muted-foreground"
             placeholder={t.searchPage.placeholder}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}

@@ -32,11 +32,15 @@ export const useUIStore = create<UIState>()(
       setTheme: (theme) => {
         set({ theme });
         if (typeof document !== 'undefined') {
-          if (theme === 'system') {
-            document.documentElement.setAttribute('data-theme', 'light');
-          } else {
-            document.documentElement.setAttribute('data-theme', theme);
-          }
+          const resolved =
+            theme === 'system'
+              ? window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+              : theme;
+          document.documentElement.setAttribute('data-theme', resolved);
+          document.documentElement.classList.toggle('dark', resolved === 'dark');
+          document.documentElement.style.colorScheme = resolved;
         }
       },
       setAccent: (accent) => {

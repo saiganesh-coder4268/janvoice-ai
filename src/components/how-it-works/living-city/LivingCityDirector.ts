@@ -127,17 +127,17 @@ export class LivingCityDirector {
 
   private duskEnv: { envTexture: THREE.Texture; rawEquirect: THREE.DataTexture; dispose: () => void } | null = null;
 
-  private duskBg = new THREE.Color("#142133");
-  private dawnBg = new THREE.Color("#c6dff5");
-  private duskFog = new THREE.Color("#172538");
-  private dawnFog = new THREE.Color("#cbe1f5");
+  private duskBg = new THREE.Color("#0f1b2e");
+  private dawnBg = new THREE.Color("#c4ddf4");
+  private duskFog = new THREE.Color("#142238");
+  private dawnFog = new THREE.Color("#cae0f5");
   private tmpColor = new THREE.Color();
 
-  private duskHemiSky = new THREE.Color("#82a9d4");
+  private duskHemiSky = new THREE.Color("#6d96c4");
   private dawnHemiSky = new THREE.Color("#b5daf7");
-  private duskHemiGround = new THREE.Color("#2e3138");
+  private duskHemiGround = new THREE.Color("#242934");
   private dawnHemiGround = new THREE.Color("#736b5f");
-  private duskKeyColor = new THREE.Color("#ffbe82");
+  private duskKeyColor = new THREE.Color("#ffba78");
   private dawnKeyColor = new THREE.Color("#ffe7c2");
 
   private targetProgress = 0;
@@ -286,10 +286,12 @@ export class LivingCityDirector {
     this.screens.setCopy(copy);
   }
 
-  public setTargetProgress(p: number) {
+  public setTargetProgress(p: number, immediate = false) {
     this.autoPlay = false;
     this.targetProgress = clamp01(p);
-    if (this.reducedMotion) this.smoothProgress = this.targetProgress;
+    if (this.reducedMotion || immediate) {
+      this.smoothProgress = this.targetProgress;
+    }
   }
 
   public setAutoPlay(enabled: boolean) {
@@ -306,27 +308,81 @@ export class LivingCityDirector {
     const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
     const maxAniso = Math.min(isMobile ? 2 : 4, this.renderer.capabilities.getMaxAnisotropy());
 
-    // Unified fast boot: compile & upload ALL world/office/street assets cleanly BEFORE onReady (`0 mid-scroll freeze frames!`)
-    const [duskHdri, joshRig, remyRig, laptopAsset, clipboardAsset] = await Promise.all([
+    // Stage 1 — Fast First-Frame Opening (Street + Citizen Josh + Clips) -> instant interactive canvas
+    const [duskHdri, joshRig] = await Promise.all([
       loadHdriEnvironment(this.renderer, "/story/assets/hdri/kiara_9_dusk_1k.hdr"),
       loadMixamoActor("/story/assets/characters/citizen_josh.glb", 1.8),
-      loadMixamoActor("/story/assets/characters/pedestrian_remy.glb", 1.76),
-      loadNormalizedEnvAsset("/story/assets/city/classic_laptop.glb", { targetHeightMeters: 0.26, maxAnisotropy: maxAniso }),
-      loadNormalizedEnvAsset("/story/assets/city/clipboard.glb", { targetHeightMeters: 0.025, maxAnisotropy: maxAniso }),
-      this.district.prebuildAllAsync(maxAniso),
-      this.officeRig.loadOfficeAsync(),
+      this.district.prebuildStage1Async(maxAniso),
     ]);
     if (this.disposed) {
       duskHdri.dispose();
       joshRig.dispose();
-      remyRig.dispose();
       return;
     }
-    this.onProgressLoad?.(68);
+    this.onProgressLoad?.(65);
 
     this.duskEnv = duskHdri;
     this.scene.environment = duskHdri.envTexture;
     this.scene.environmentIntensity = 0.88;
+
+    await Promise.all([
+      joshRig.loadClip("walk", "/story/assets/clips/male_walk.json", { stripRootMotion: true, loop: true }),
+      joshRig.loadClip("walk_stop", "/story/assets/clips/walk_stop.json", { stripRootMotion: true, loop: false }),
+      joshRig.loadClip("looking_down", "/story/assets/clips/looking_down.json", { loop: false }),
+      joshRig.loadClip("texting", "/story/assets/clips/texting_focused.json", { stripRootMotion: true, loop: false }),
+    ]);
+    if (this.disposed) {
+      joshRig.dispose();
+      return;
+    }
+
+    tuneHumanRealismMaterials(joshRig);
+    joshRig.root.position.set(-4.35, 0.16, 4.9);
+    joshRig.root.rotation.y = Math.PI;
+    this.scene.add(joshRig.root);
+    this.citizen = joshRig;
+
+    this.phoneRig = attachLivingCityPhoneRig(joshRig, this.screens.phoneTexture);
+    this.phoneRig.phoneGroup.visible = false;
+    this.applySceneFrame(this.smoothProgress, 0);
+    await this.renderer.compileAsync(this.scene, this.camera);
+    if (this.disposed) return;
+
+    this.renderer.initTexture(this.screens.phoneTexture);
+    this.renderer.initTexture(this.screens.understandingTexture);
+    this.renderer.initTexture(this.screens.monitorTexture);
+    this.renderer.initTexture(this.screens.resolutionTexture);
+    this.renderer.render(this.scene, this.camera);
+
+    this.onProgressLoad?.(100);
+    this.lastNowMs = performance.now();
+    this.onReady?.();
+    this.startLoop();
+
+    // Stage 2 — Quiet non-blocking background hydration of props, Remy & Oversight Office
+    void this.loadStage2Async(maxAniso).catch((err) => {
+      if (!this.disposed) {
+        console.warn("[LivingCityDirector] Background stage-2 hydration warning:", err);
+      }
+    });
+  }
+
+  private async loadStage2Async(maxAniso: number) {
+    if (this.disposed) return;
+    await new Promise((r) => setTimeout(r, 600));
+    if (this.disposed) return;
+
+    const [remyRig, laptopAsset, clipboardAsset] = await Promise.all([
+      loadMixamoActor("/story/assets/characters/pedestrian_remy.glb", 1.76),
+      loadNormalizedEnvAsset("/story/assets/city/classic_laptop.glb", { targetHeightMeters: 0.26, maxAnisotropy: maxAniso }),
+      loadNormalizedEnvAsset("/story/assets/city/clipboard.glb", { targetHeightMeters: 0.025, maxAnisotropy: maxAniso }),
+      this.district.prebuildStage2Async(maxAniso),
+      this.officeRig.loadOfficeAsync(),
+    ]);
+    if (this.disposed) {
+      remyRig.dispose();
+      return;
+    }
 
     laptopAsset.group.position.set(22.24, 4.76, -34.56);
     laptopAsset.group.rotation.y = 0.98;
@@ -335,72 +391,51 @@ export class LivingCityDirector {
     this.officeRig.root.add(laptopAsset.group, clipboardAsset.group);
 
     await Promise.all([
-      joshRig.loadClip("walk", "/story/assets/clips/male_walk.json", { stripRootMotion: true, loop: true }),
-      joshRig.loadClip("walk_stop", "/story/assets/clips/walk_stop.json", { stripRootMotion: true, loop: false }),
-      joshRig.loadClip("looking_down", "/story/assets/clips/looking_down.json", { loop: false }),
-      joshRig.loadClip("texting", "/story/assets/clips/texting_focused.json", { stripRootMotion: true, loop: false }),
       remyRig.loadClip("walk", "/story/assets/clips/walking.json", { stripRootMotion: true, loop: true }),
       remyRig.loadClip("walk_stop", "/story/assets/clips/walk_stop.json", { stripRootMotion: true, loop: false }),
       remyRig.loadClip("looking_down", "/story/assets/clips/looking_down.json", { loop: false }),
     ]);
     if (this.disposed) {
-      joshRig.dispose();
       remyRig.dispose();
       return;
     }
 
-    tuneHumanRealismMaterials(joshRig);
     tuneHumanRealismMaterials(remyRig);
-
-    joshRig.root.position.set(-4.35, 0.16, 4.9);
-    joshRig.root.rotation.y = Math.PI;
-    this.scene.add(joshRig.root);
-    this.citizen = joshRig;
-
     remyRig.root.position.set(4.55, 0.16, -2.0);
     remyRig.root.rotation.y = Math.PI;
     this.scene.add(remyRig.root);
     this.pedestrian = remyRig;
 
-    this.phoneRig = attachLivingCityPhoneRig(joshRig, this.screens.phoneTexture);
-    this.phoneRig.phoneGroup.visible = true;
-    this.officeRig.root.visible = true;
-    this.district.setShaderWarmup(true);
-    this.applySceneFrame(0, 0);
-    await this.renderer.compileAsync(this.scene, this.camera);
+    // Gentle 16x16 offscreen warmup split across ticks so Scene 01 never drops a frame
+    await new Promise<void>((r) => requestAnimationFrame(() => r()));
+    if (this.disposed) return;
 
-    // Pre-upload office & Scene 03/05 VBOs/textures into 16x16 offscreen RT before first user frame -> zero Scene 03 stall
     const warmRT = new THREE.WebGLRenderTarget(16, 16);
     const warmCam = new THREE.PerspectiveCamera(42, 1, 0.2, 80);
+    const prevOfficeVis = this.officeRig.root.visible;
     this.officeRig.root.visible = true;
+    this.district.setShaderWarmup(true);
     this.officeRig.update(0.5, 1.0, 0);
     warmCam.position.set(14.2, 5.5, -33.0);
     warmCam.lookAt(22.2, 5.0, -34.0);
     this.renderer.setRenderTarget(warmRT);
     this.renderer.render(this.scene, warmCam);
-    warmCam.position.set(3.8, 5.55, -24.2);
-    warmCam.lookAt(16.5, 5.15, -32.8);
-    this.renderer.render(this.scene, warmCam);
+    await new Promise<void>((r) => requestAnimationFrame(() => r()));
+    if (!this.disposed) {
+      warmCam.position.set(3.8, 5.55, -24.2);
+      warmCam.lookAt(16.5, 5.15, -32.8);
+      this.renderer.render(this.scene, warmCam);
+    }
     this.renderer.setRenderTarget(null);
-    this.renderer.initTexture(this.screens.phoneTexture);
-    this.renderer.initTexture(this.screens.understandingTexture);
-    this.renderer.initTexture(this.screens.monitorTexture);
-    this.renderer.initTexture(this.screens.resolutionTexture);
     warmRT.dispose();
 
-    this.phoneRig.phoneGroup.visible = false;
+    if (this.disposed) return;
     this.district.setShaderWarmup(false);
-    this.officeRig.root.visible = false;
-    this.applySceneFrame(this.smoothProgress, 0);
-    this.renderer.render(this.scene, this.camera);
+    this.officeRig.root.visible = prevOfficeVis;
+    this.applySceneFrame(this.smoothProgress, this.simElapsed);
     if (typeof window !== "undefined") {
       (window as unknown as { __STORY_STAGE2_DONE__?: boolean }).__STORY_STAGE2_DONE__ = true;
     }
-    this.onProgressLoad?.(100);
-
-    this.lastNowMs = performance.now();
-    this.onReady?.();
-    this.startLoop();
   }
 
   private getActiveDpr() {
@@ -436,7 +471,8 @@ export class LivingCityDirector {
       this.rafId = requestAnimationFrame(tick);
 
       const nowMs = performance.now();
-      const dt = Math.min(0.05, Math.max(0.0001, (nowMs - this.lastNowMs) * 0.001));
+      const rawDt = Math.max(0.0001, (nowMs - this.lastNowMs) * 0.001);
+      const dt = Math.min(0.05, rawDt);
       this.lastNowMs = nowMs;
       this.simElapsed += dt;
 
@@ -451,7 +487,8 @@ export class LivingCityDirector {
         this.onAutoProgress?.(this.smoothProgress);
         if (this.targetProgress >= 1) this.autoPlay = false;
       } else {
-        const follow = this.reducedMotion ? 1 : 1 - Math.exp(-18.0 * dt);
+        const followDt = Math.min(0.25, rawDt);
+        const follow = this.reducedMotion ? 1 : 1 - Math.exp(-18.0 * followDt);
         this.smoothProgress += (this.targetProgress - this.smoothProgress) * follow;
       }
 

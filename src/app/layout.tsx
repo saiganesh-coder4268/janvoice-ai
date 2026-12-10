@@ -44,13 +44,12 @@ export default function RootLayout({
                 document.documentElement.setAttribute('data-accent', accent);
                 
                 const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-                
+
                 function applyTheme(t) {
-                  if (t === 'system') {
-                    document.documentElement.setAttribute('data-theme', mediaQuery.matches ? 'dark' : 'light');
-                  } else {
-                    document.documentElement.setAttribute('data-theme', t);
-                  }
+                  const resolved = t === 'system' ? (mediaQuery.matches ? 'dark' : 'light') : t;
+                  document.documentElement.setAttribute('data-theme', resolved);
+                  document.documentElement.classList.toggle('dark', resolved === 'dark');
+                  document.documentElement.style.colorScheme = resolved;
                 }
                 
                 applyTheme(theme);

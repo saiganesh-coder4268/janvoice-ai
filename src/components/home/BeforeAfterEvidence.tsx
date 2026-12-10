@@ -93,10 +93,9 @@ export function BeforeAfterEvidence() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-foreground">{item.title}</span>
-                  <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    {item.confidence}
-                    {t.home.proof.verifiedSuffix}
+                    {t.statusLabels.resolved}
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">{item.summary}</p>

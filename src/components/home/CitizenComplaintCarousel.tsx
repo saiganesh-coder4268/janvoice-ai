@@ -15,6 +15,7 @@ import { Complaint, ComplaintCategory, ComplaintStatus } from "@/types";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { isDemoMode } from "@/lib/demo/demoData";
 import { getJanVoiceMarkerStyle } from "./LiveHeroMap";
+import { CivicCardGraphic } from "./CivicCardGraphic";
 import {
   CivicArrowRightGlyph,
   CivicChevronLeftGlyph,
@@ -24,16 +25,6 @@ import {
   CivicPlayGlyph,
   CivicVerifiedSeal,
 } from "@/components/icons/CivicIcons";
-
-const CATEGORY_ARTWORK_PATHS: Record<ComplaintCategory, string> = {
-  roads: "/category-art/roads.jpg",
-  water: "/category-art/water.jpg",
-  sanitation: "/category-art/sanitation.jpg",
-  electricity: "/category-art/electricity.jpg",
-  health: "/category-art/health.jpg",
-  safety: "/category-art/safety.jpg",
-  other: "/category-art/other.jpg",
-};
 
 const ORDERED_PRIORITY_CATEGORIES: ComplaintCategory[] = [
   "sanitation",
@@ -177,9 +168,22 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
       selectedCategory === "all"
         ? complaints
         : complaints.filter((c) => c.category === selectedCategory);
-    return [...base].sort(
-      (a, b) => (Number(b.priorityScore) || 0) - (Number(a.priorityScore) || 0)
-    );
+    const sorted = [...base].sort((a, b) => {
+      const aHasPhoto = a.imageURLs?.[0] ? 1 : 0;
+      const bHasPhoto = b.imageURLs?.[0] ? 1 : 0;
+      if (aHasPhoto !== bHasPhoto) return bHasPhoto - aHasPhoto;
+      return (Number(b.priorityScore) || 0) - (Number(a.priorityScore) || 0);
+    });
+    // Interleave adjacent identical categories so carousel never shows consecutive duplicates
+    if (selectedCategory !== "all" || sorted.length <= 2) return sorted;
+    const result: Complaint[] = [];
+    const pool = [...sorted];
+    while (pool.length > 0) {
+      const prevCat = result[result.length - 1]?.category;
+      const nextIdx = pool.findIndex((item) => item.category !== prevCat);
+      result.push(pool.splice(nextIdx >= 0 ? nextIdx : 0, 1)[0]);
+    }
+    return result;
   }, [complaints, selectedCategory]);
 
   const totalSlides = filteredComplaints.length;
@@ -340,12 +344,8 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
 
             const id = complaint.id || complaint.title;
             const uploadedImg = complaint.imageURLs?.[0];
-            const fallbackArt =
-              CATEGORY_ARTWORK_PATHS[complaint.category as ComplaintCategory] ||
-              CATEGORY_ARTWORK_PATHS.other;
-            const imgSrc =
-              uploadedImg && !brokenUrls[id] ? uploadedImg : fallbackArt;
-            const isRemote = imgSrc.startsWith("http");
+            const hasRealPhoto = Boolean(uploadedImg && !brokenUrls[id]);
+            const isRemote = hasRealPhoto && uploadedImg!.startsWith("http");
 
             const marker = getJanVoiceMarkerStyle(
               complaint.priorityScore,
@@ -435,20 +435,26 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
                     : "border-white/15 shadow-[0_18px_42px_-14px_rgba(15,23,42,0.3)] cursor-pointer"
                 }`}
               >
-                {/* Atmospheric Documentary Photo / Citizen Evidence Photo */}
-                <Image
-                  src={imgSrc}
-                  alt={complaint.title}
-                  fill
-                  unoptimized={isRemote}
-                  sizes="(max-width: 640px) 290px, 370px"
-                  onError={() => {
-                    if (uploadedImg) {
+                {/* Authentic Citizen Photo or Restrained Architectural Category Backing */}
+                {hasRealPhoto ? (
+                  <Image
+                    src={uploadedImg!}
+                    alt={complaint.title}
+                    fill
+                    unoptimized={isRemote}
+                    sizes="(max-width: 640px) 290px, 370px"
+                    onError={() => {
                       setBrokenUrls((prev) => ({ ...prev, [id]: true }));
-                    }
-                  }}
-                  className="object-cover select-none pointer-events-none"
-                />
+                    }}
+                    className="object-cover select-none pointer-events-none"
+                  />
+                ) : (
+                  <CivicCardGraphic
+                    category={complaint.category as ComplaintCategory}
+                    markerColor={marker.bg}
+                    ward={complaint.location?.ward}
+                  />
+                )}
 
                 {/* Dimming veil subtly separates background wing cards from featured center */}
                 {!isCentered && (

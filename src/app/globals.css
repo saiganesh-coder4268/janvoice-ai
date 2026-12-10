@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
 
 @theme inline {
   --color-background: hsl(var(--background));
@@ -48,36 +48,36 @@
 }
 
 :root {
-  --background: 210 25% 98.5%;
+  --background: 210 20% 98.5%;
   --foreground: 222 47% 11%;
   --card: 0 0% 100%;
   --card-foreground: 222 47% 11%;
-  --muted: 214 24% 95%;
-  --muted-foreground: 215 16% 44%;
-  --border: 214 26% 89%;
-  --input: 214 26% 89%;
+  --muted: 214 24% 94.5%;
+  --muted-foreground: 215 17% 40%;
+  --border: 214 26% 88.5%;
+  --input: 214 26% 88.5%;
   --accent-primary: 221 83% 53%;
-  --accent-secondary: 173 80% 40%;
-  --destructive: 0 84% 60%;
-  --success: 152 69% 38%;
-  --warning: 38 92% 48%;
+  --accent-secondary: 173 80% 38%;
+  --destructive: 0 84% 58%;
+  --success: 152 69% 36%;
+  --warning: 38 92% 46%;
   --radius: 0.625rem;
 }
 
 [data-theme="dark"] {
-  --background: 222 44% 7%;
-  --foreground: 210 22% 96%;
-  --card: 222 39% 11%;
-  --card-foreground: 210 22% 96%;
-  --muted: 220 30% 15.5%;
-  --muted-foreground: 215 18% 66%;
-  --border: 219 28% 19%;
-  --input: 219 28% 19%;
-  --accent-primary: 217 91% 65%;
-  --accent-secondary: 173 70% 50%;
-  --destructive: 0 72% 55%;
-  --success: 152 60% 50%;
-  --warning: 38 85% 60%;
+  --background: 222 39% 7.5%;
+  --foreground: 210 24% 96%;
+  --card: 222 33% 11%;
+  --card-foreground: 210 24% 96%;
+  --muted: 220 27% 15.5%;
+  --muted-foreground: 215 18% 68%;
+  --border: 219 25% 20%;
+  --input: 219 25% 20%;
+  --accent-primary: 217 91% 62%;
+  --accent-secondary: 173 68% 48%;
+  --destructive: 0 74% 58%;
+  --success: 152 60% 48%;
+  --warning: 38 86% 58%;
 }
 
 /* Accent Theming */

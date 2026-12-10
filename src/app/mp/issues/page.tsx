@@ -37,7 +37,7 @@ export default function IssuesPage() {
   const getSeverityBadge = (severity: string, status: string) => {
     if (status === "resolved") {
       return (
-        <span className="px-2.5 py-1 text-xs font-semibold rounded-sm bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 flex items-center gap-1 w-fit">
+        <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 flex items-center gap-1 w-fit">
           <CivicVerifiedSeal className="h-3.5 w-3.5" /> {t.statusLabels.resolved}
         </span>
       );
@@ -45,31 +45,31 @@ export default function IssuesPage() {
     switch (severity) {
       case "critical":
         return (
-          <span className="px-2.5 py-1 text-xs font-semibold rounded-sm bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/25">
+          <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-red-500/12 text-red-700 dark:text-red-300 border border-red-500/25">
             {t.severityLabels.critical}
           </span>
         );
       case "high":
         return (
-          <span className="px-2.5 py-1 text-xs font-semibold rounded-sm bg-orange-500/15 text-orange-700 dark:text-orange-300 border border-orange-500/25">
+          <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-orange-500/12 text-orange-700 dark:text-orange-300 border border-orange-500/25">
             {t.severityLabels.high}
           </span>
         );
       case "medium":
         return (
-          <span className="px-2.5 py-1 text-xs font-semibold rounded-sm bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25">
+          <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/25">
             {t.severityLabels.medium}
           </span>
         );
       case "low":
         return (
-          <span className="px-2.5 py-1 text-xs font-semibold rounded-sm bg-muted text-muted-foreground border border-border">
+          <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-muted text-muted-foreground border border-border">
             {t.severityLabels.low}
           </span>
         );
       default:
         return (
-          <span className="px-2.5 py-1 text-xs font-semibold rounded-sm bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/25">
+          <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-blue-500/12 text-blue-700 dark:text-blue-300 border border-blue-500/25">
             {t.severityLabels.unknown}
           </span>
         );
@@ -82,7 +82,7 @@ export default function IssuesPage() {
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-3xl font-semibold text-foreground tracking-[-0.025em]">{t.mp.issues.title}</h1>
+              <h1 className="text-3xl sm:text-4xl font-semibold text-foreground tracking-[-0.028em]">{t.mp.issues.title}</h1>
               {isDemoMode() && (
                 <span className="text-xs bg-blue-500/15 text-blue-700 dark:text-blue-300 font-mono font-medium px-2 py-0.5 rounded-sm border border-blue-500/25">
                   {t.mp.issues.demoActive}
@@ -103,7 +103,7 @@ export default function IssuesPage() {
           </div>
         </div>
 
-        <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
+        <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
           {loading ? (
             <div className="p-8 flex flex-col space-y-4">
               {[1, 2, 3, 4, 5].map((i) => (

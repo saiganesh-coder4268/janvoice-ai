@@ -73,7 +73,11 @@ export function StoryHeaderV3({
 
             <Link
               href="/"
-              className="flex min-h-[44px] items-center rounded-md px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+              className={`flex min-h-[38px] items-center rounded-xl border px-2.5 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${
+                isLightSurface
+                  ? "border-slate-300/75 bg-white/85 shadow-xs"
+                  : "border-white/12 bg-white/95 shadow-sm"
+              }`}
             >
               <Image
                 src="/janvoice-logo-sticker.png"
@@ -81,7 +85,7 @@ export function StoryHeaderV3({
                 width={132}
                 height={36}
                 preload
-                className="h-6 w-auto object-contain sm:h-7"
+                className="h-5 w-auto object-contain sm:h-6"
               />
             </Link>
           </div>
@@ -100,7 +104,7 @@ export function StoryHeaderV3({
                   onClick={() => onSelectChapter(idx)}
                   aria-label={`${ch.num} ${ch.shortTitle}`}
                   aria-current={isActive ? "step" : undefined}
-                  className={`flex h-8 w-8 items-center justify-center rounded-full transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${
+                  className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${
                     isActive
                       ? isLightSurface
                         ? "bg-slate-900"

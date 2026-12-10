@@ -95,11 +95,11 @@ export default function ReportsPage() {
       <div className="max-w-5xl mx-auto space-y-8">
         <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-foreground tracking-tight">{t.mp.reports.title}</h1>
+            <h1 className="text-3xl sm:text-4xl font-semibold text-foreground tracking-[-0.028em]">{t.mp.reports.title}</h1>
             <p className="text-muted-foreground mt-1">{t.mp.reports.subtitle}</p>
           </div>
           {exportNotice && (
-            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-semibold border border-emerald-200 dark:border-emerald-800">
+            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-xs font-semibold border border-emerald-500/25">
               <CheckCircle2 className="w-4 h-4" />
               <span>{exportNotice}</span>
             </div>
@@ -108,7 +108,7 @@ export default function ReportsPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 no-print">
           {/* Standard Reports */}
-          <div className="md:col-span-2 bg-card border border-border rounded-xl shadow-sm overflow-hidden">
+          <div className="md:col-span-2 bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
             <div className="p-6 border-b border-border bg-muted/50">
               <h2 className="text-xl font-bold text-foreground">{t.mp.reports.standardReports}</h2>
             </div>
@@ -156,7 +156,7 @@ export default function ReportsPage() {
           </div>
 
           {/* Custom Report Builder */}
-          <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden h-fit">
+          <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden h-fit">
             <div className="p-6 border-b border-border bg-muted/50">
               <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
                 <Filter className="h-5 w-5" /> {t.mp.reports.customReport}
@@ -222,7 +222,7 @@ export default function ReportsPage() {
         </div>
 
         {/* Printable Live Filtered Table */}
-        <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
+        <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
           <div className="px-6 py-4 border-b border-border bg-muted/40 flex items-center justify-between">
             <h3 className="font-semibold text-foreground">{t.mp.reports.livePreviewTitle}</h3>
             <span className="font-mono text-xs text-muted-foreground">

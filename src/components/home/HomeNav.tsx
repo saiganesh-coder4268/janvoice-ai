@@ -12,6 +12,7 @@ import { DestinationDock } from "@/components/nav/DestinationDock";
 import { getPrimaryNavItems } from "@/components/nav/primaryNav";
 import { DynamicUtilityIsland } from "@/components/nav/DynamicUtilityIsland";
 import ProfilePanel from "@/components/profile/ProfilePanel";
+import { prewarmLivingCityStory } from "@/components/how-it-works/living-city/livingCityPreload";
 
 export function HomeNav() {
   const pathname = usePathname();
@@ -80,7 +81,10 @@ export function HomeNav() {
               layoutPrefix="home-utility"
               showMobileMenuTrigger
               mobileMenuOpen={mobileOpen}
-              onToggleMobileMenu={() => setMobileOpen((prev) => !prev)}
+              onToggleMobileMenu={() => {
+                prewarmLivingCityStory();
+                setMobileOpen((prev) => !prev);
+              }}
             />
           </div>
         </motion.div>

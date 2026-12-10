@@ -26,6 +26,7 @@ import { getJanVoiceMarkerStyle } from "./LiveHeroMap";
 import {
   CivicArrowRightGlyph,
   CivicCameraGlyph,
+  CivicCategoryArtwork,
   CivicDashboardGlyph,
   CivicGalleryGlyph,
   CivicPinGlyph,
@@ -78,16 +79,6 @@ const SPEECH_LANG_MAP: Record<VoiceLang, string> = {
   en: "en-IN",
   te: "te-IN",
   hi: "hi-IN",
-};
-
-const CATEGORY_ARTWORK_PATHS: Record<ComplaintCategory, string> = {
-  roads: "/category-art/roads.jpg",
-  water: "/category-art/water.jpg",
-  sanitation: "/category-art/sanitation.jpg",
-  electricity: "/category-art/electricity.jpg",
-  health: "/category-art/health.jpg",
-  safety: "/category-art/safety.jpg",
-  other: "/category-art/other.jpg",
 };
 
 const RESOLUTION_PAIR_IMAGES: Record<string, { before: string; after: string }> = {
@@ -462,10 +453,7 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
 
   const draftHref = `/citizen/new?draft=${encodeURIComponent(effectiveDraftDescription)}`;
 
-  const activeIssueArtwork =
-    activeIssue?.imageURLs?.[0] ||
-    CATEGORY_ARTWORK_PATHS[activeIssue?.category || "other"] ||
-    CATEGORY_ARTWORK_PATHS.other;
+  const activeIssuePhoto = activeIssue?.imageURLs?.[0] || null;
 
   return (
     <div className="space-y-10 lg:space-y-12">
@@ -555,34 +543,7 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
       </div>
 
       {/* Interactive Live Product Studio Surface */}
-      <div className="rounded-3xl border border-border bg-card shadow-[0_24px_70px_-28px_rgba(15,23,42,0.14)] dark:shadow-[0_28px_72px_-28px_rgba(0,0,0,0.65)] overflow-hidden">
-        {/* Flat Workspace Header Bar */}
-        <div className="px-5 sm:px-8 py-3.5 border-b border-border/80 bg-muted/30 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-            <span className="h-2 w-2 rounded-full bg-blue-600 animate-pulse" />
-            <span>
-              {currentStage.number} · {currentStage.label}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3 text-[11px] font-mono text-muted-foreground">
-            {activeStage === "report" && (
-              <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
-                <CivicPinGlyph className="w-3.5 h-3.5" />
-                <span>{journey.photoGpsTag}</span>
-              </span>
-            )}
-            {activeStage === "understand" && (
-              <span>{t.home.howItWorks.prioritizeStatus}</span>
-            )}
-            {activeStage === "action" && (
-              <span className="text-emerald-700 dark:text-emerald-400">
-                {t.home.howItWorks.verifyStatus}
-              </span>
-            )}
-          </div>
-        </div>
-
+      <div className="rounded-3xl border border-border bg-card shadow-[0_24px_70px_-28px_rgba(15,23,42,0.12)] dark:shadow-[0_28px_72px_-28px_rgba(0,0,0,0.65)] overflow-hidden">
         <AnimatePresence mode="wait">
           {/* ==============================================================
               STAGE 01 — LIVE MULTIMODAL REPORTER WORKSPACE
@@ -808,29 +769,37 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
                     <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
                       {t.home.howItWorks.voiceTag}
                     </span>
-                    <span className="font-mono text-[11px] font-semibold text-blue-600 dark:text-blue-400">
-                      LIVE ANALYSIS READY
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                      <CivicPinGlyph className="w-3 h-3" />
+                      <span>{journey.photoGpsTag}</span>
                     </span>
                   </div>
 
-                  {/* Symbolic Category Artwork Preview Thumbnail + Metadata */}
+                  {/* Category Emblem or Submitted Field Photo Thumbnail */}
                   <div className="flex items-center gap-4">
-                    <div className="relative w-16 h-16 rounded-xl overflow-hidden shrink-0 border border-border">
-                      <Image
-                        src={
-                          inputMode === "photo"
-                            ? uploadedPreview ||
-                              (samplePhotoKey === "garbage"
-                                ? "/before-garbage.jpg"
-                                : "/before-pothole.jpg")
-                            : CATEGORY_ARTWORK_PATHS[liveDraftPrediction.category]
-                        }
-                        alt={t.categoryLabels[liveDraftPrediction.category]}
-                        fill
-                        unoptimized
-                        className="object-cover"
-                      />
-                    </div>
+                    {inputMode === "photo" ? (
+                      <div className="relative w-16 h-16 rounded-xl overflow-hidden shrink-0 border border-border">
+                        <Image
+                          src={
+                            uploadedPreview ||
+                            (samplePhotoKey === "garbage"
+                              ? "/before-garbage.jpg"
+                              : "/before-pothole.jpg")
+                          }
+                          alt={t.categoryLabels[liveDraftPrediction.category]}
+                          fill
+                          unoptimized
+                          className="object-cover"
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-14 h-14 rounded-xl shrink-0 border border-border bg-muted/60 flex items-center justify-center text-blue-600 dark:text-blue-400">
+                        <CivicCategoryArtwork
+                          category={liveDraftPrediction.category}
+                          className="w-7 h-7"
+                        />
+                      </div>
+                    )}
                     <div className="min-w-0 space-y-1">
                       <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground block">
                         {t.categoryLabels[liveDraftPrediction.category]}
@@ -889,7 +858,7 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
                       setInspectIdx(0);
                       setActiveStage("understand");
                     }}
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-foreground hover:opacity-90 text-background text-sm font-semibold transition-opacity cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors cursor-pointer"
                   >
                     <span>Inspect AI Analysis &amp; Matches</span>
                     <CivicArrowRightGlyph className="w-4 h-4" />
@@ -897,9 +866,9 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
 
                   <Link
                     href={draftHref}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-border bg-card hover:bg-muted text-foreground text-xs font-semibold transition-colors"
                   >
-                    <CivicReportGlyph className="w-3.5 h-3.5" />
+                    <CivicReportGlyph className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                     <span>{journey.openReporterCta}</span>
                   </Link>
                 </div>
@@ -956,15 +925,24 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
                 <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-border/80">
                   <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 space-y-6">
                     <div className="flex items-start gap-4">
-                      <div className="relative w-20 h-24 rounded-2xl overflow-hidden shrink-0 border border-border shadow-xs">
-                        <Image
-                          src={activeIssueArtwork}
-                          alt={activeIssue.title}
-                          fill
-                          unoptimized
-                          className="object-cover"
-                        />
-                      </div>
+                      {activeIssuePhoto ? (
+                        <div className="relative w-20 h-20 rounded-2xl overflow-hidden shrink-0 border border-border shadow-xs">
+                          <Image
+                            src={activeIssuePhoto}
+                            alt={activeIssue.title}
+                            fill
+                            unoptimized
+                            className="object-cover"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-16 h-16 rounded-2xl shrink-0 border border-border bg-muted/55 flex items-center justify-center text-blue-600 dark:text-blue-400">
+                          <CivicCategoryArtwork
+                            category={activeIssue.category as ComplaintCategory}
+                            className="w-8 h-8"
+                          />
+                        </div>
+                      )}
 
                       <div className="space-y-2 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">

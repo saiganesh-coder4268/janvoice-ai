@@ -39,9 +39,9 @@ export function LivingCityView() {
   const directorRef = useRef<DirectorType | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
   const copyRef = useRef(t.howItWorksV3);
+  const scrollProgressRef = useRef(0);
 
   const [ready, setReady] = useState(false);
-  const [loadPct, setLoadPct] = useState(0);
   const [contextLost, setContextLost] = useState(false);
   const [activeChapterIdx, setActiveChapterIdx] = useState(0);
   const [isLightSurface, setIsLightSurface] = useState(false);
@@ -78,7 +78,6 @@ export function LivingCityView() {
       if (disposed) return;
       instance = new LivingCityDirector(host, copyRef.current, {
         reducedMotion,
-        onProgressLoad: (pct) => setLoadPct(pct),
         onReady: () => setReady(true),
         onChapterChange: (idx) => setActiveChapterIdx(idx),
         onLightSurfaceChange: (light) => setIsLightSurface(light),
@@ -92,6 +91,9 @@ export function LivingCityView() {
       });
       directorRef.current = instance;
       await instance.startAsync();
+      if (!disposed && scrollProgressRef.current > 0.001) {
+        instance.setTargetProgress(scrollProgressRef.current, true);
+      }
     };
 
     void init().catch((err) => {
@@ -115,6 +117,7 @@ export function LivingCityView() {
     const applyScrollProgress = () => {
       const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       const p = Math.max(0, Math.min(1, window.scrollY / maxS));
+      scrollProgressRef.current = p;
       setIsPlaying((cur) => (cur ? false : cur));
       if (hairlineRef.current) {
         hairlineRef.current.style.transform = `scaleX(${p})`;
@@ -204,7 +207,7 @@ export function LivingCityView() {
       data-chapter={activeChapterIdx + 1}
       data-finale={isFinaleOpen ? "true" : "false"}
       className={`relative min-h-screen w-full overflow-x-clip transition-colors duration-700 ${
-        isLightSurface ? "bg-[#cbe1f6]" : "bg-[#142133]"
+        isLightSurface ? "bg-[#c4ddf4]" : "bg-[#0f1b2e]"
       }`}
     >
       <style>{`
@@ -214,10 +217,28 @@ export function LivingCityView() {
         }
       `}</style>
 
+      {/* Instant opening visual plate matching Frame 0 (zero wait screen or duplicate glitch) */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none fixed inset-0 z-0 transition-opacity duration-500 ${
+          ready ? "opacity-0" : "opacity-100"
+        }`}
+      >
+        <Image
+          src="/how-it-works/city-opening-frame.webp"
+          alt=""
+          fill
+          priority
+          unoptimized
+          sizes="100vw"
+          className="object-cover object-center"
+        />
+      </div>
+
       <div
         ref={stageRef}
         aria-hidden="true"
-        className={`pointer-events-none fixed inset-0 z-0 transition-opacity duration-300 ${
+        className={`pointer-events-none fixed inset-0 z-0 transition-opacity duration-500 ${
           ready ? "opacity-100" : "opacity-0"
         }`}
       />
@@ -225,22 +246,6 @@ export function LivingCityView() {
       <div className="pointer-events-none fixed top-0 left-0 right-0 z-[55] h-[2px] bg-white/10">
         <div ref={hairlineRef} className="h-full origin-left bg-[#2563EB]" style={{ transform: "scaleX(0)" }} />
       </div>
-
-      {!ready && !contextLost && (
-        <div
-          aria-live="polite"
-          className="pointer-events-none fixed right-4 bottom-6 z-40 rounded-full border border-white/12 bg-[#0b1222]/85 px-3.5 py-2 text-sky-200 shadow-lg backdrop-blur-sm md:right-10"
-        >
-          <div className="flex items-center gap-2.5">
-            <span className="font-mono text-[10px] uppercase tracking-[0.18em]">
-              Initializing scene
-            </span>
-            <span className="h-1 w-14 overflow-hidden rounded-full bg-white/15">
-              <span className="block h-full bg-[#2563EB] transition-all duration-200" style={{ width: `${loadPct}%` }} />
-            </span>
-          </div>
-        </div>
-      )}
 
       {contextLost && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/95 p-6 text-center text-white">
@@ -407,13 +412,15 @@ export function LivingCityView() {
         </section>
       )}
 
-      <div
-        ref={scrollCueRef}
-        className="pointer-events-none fixed right-6 bottom-8 z-20 hidden items-center gap-2 rounded-full border border-white/15 bg-[#0b1222]/85 px-3.5 py-2 text-xs font-medium text-slate-200 transition-opacity duration-300 md:flex"
-      >
-        <span>{t.howItWorksV3.scrollHint}</span>
-        <ArrowDown className="h-3.5 w-3.5 text-sky-400" />
-      </div>
+      {!isFinaleOpen && (
+        <div
+          ref={scrollCueRef}
+          className="pointer-events-none fixed right-6 bottom-8 z-20 hidden items-center gap-2 rounded-full border border-white/15 bg-[#0b1222]/85 px-3.5 py-2 text-xs font-medium text-slate-200 transition-opacity duration-300 md:flex"
+        >
+          <span>{t.howItWorksV3.scrollHint}</span>
+          <ArrowDown className="h-3.5 w-3.5 text-sky-400" />
+        </div>
+      )}
 
       <main id="main-content" className="relative z-0">
         <article ref={trackRef} aria-label="JanVoice Living City six-chapter story journey">

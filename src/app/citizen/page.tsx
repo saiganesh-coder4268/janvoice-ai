@@ -212,7 +212,7 @@ function CitizenDashboardContent() {
               <div
                 key={id}
                 id={`complaint-card-${id}`}
-                className={`bg-card border rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between ${
+                className={`bg-card border rounded-2xl overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between ${
                   isFocused
                     ? "border-blue-600 ring-2 ring-blue-600/35 shadow-md"
                     : "border-border"
@@ -228,32 +228,32 @@ function CitizenDashboardContent() {
                   </div>
                 )}
 
-                <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-4">
                   <div>
                     <div className="flex justify-between items-start mb-3 gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-md bg-muted/80 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                        <span className="w-6 h-6 rounded-md bg-muted text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                           <CivicCategoryArtwork category={complaint.category} className="w-4 h-4" />
                         </span>
                         <span
-                          className={`px-2.5 py-1 text-xs font-semibold rounded-full ${
+                          className={`px-2.5 py-1 text-xs font-semibold rounded-full border ${
                             complaint.status === "resolved"
-                              ? "bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-300"
+                              ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
                               : complaint.status === "reported"
-                              ? "bg-yellow-100 text-yellow-700 dark:bg-yellow-950/40 dark:text-yellow-300"
+                              ? "bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-500/25"
                               : complaint.status === "under_review"
-                              ? "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"
-                              : "bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300"
+                              ? "bg-blue-500/12 text-blue-700 dark:text-blue-300 border-blue-500/25"
+                              : "bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 border-indigo-500/25"
                           }`}
                         >
                           {t.statusLabels[complaint.status] || complaint.status.replace("_", " ")}
                         </span>
                       </div>
-                      <span className="text-xs font-bold px-2 py-0.5 rounded bg-muted text-foreground">
+                      <span className="text-xs font-mono font-semibold px-2.5 py-0.5 rounded-md bg-muted text-foreground border border-border tabular-nums">
                         {t.common.score}: {complaint.priorityScore}
                       </span>
                     </div>
-                    <h3 className="font-bold text-lg text-foreground mb-2 line-clamp-2">{complaint.title}</h3>
+                    <h3 className="font-semibold text-lg tracking-tight text-foreground mb-2 line-clamp-2">{complaint.title}</h3>
                     <p className="text-sm text-muted-foreground mb-3 line-clamp-3">{complaint.description}</p>
                     <ComplaintTranslator
                       complaintId={complaint.id}

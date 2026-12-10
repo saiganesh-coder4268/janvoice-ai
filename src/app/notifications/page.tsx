@@ -36,14 +36,14 @@ export default function NotificationsPage() {
             <Bell className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-semibold text-foreground tracking-[-0.025em]">{t.notifications.title}</h1>
-            <p className="text-sm text-muted-foreground">{t.notifications.subtitle}</p>
+            <h1 className="text-3xl sm:text-4xl font-semibold text-foreground tracking-[-0.028em]">{t.notifications.title}</h1>
+            <p className="text-sm text-muted-foreground mt-1">{t.notifications.subtitle}</p>
           </div>
         </div>
 
         {loading ? (
           <div className="flex justify-center py-20">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600" />
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
           </div>
         ) : resolvedIssues.length > 0 ? (
           <div className="space-y-4">
@@ -53,7 +53,7 @@ export default function NotificationsPage() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.05 }}
                 key={issue.id}
-                className="bg-card rounded-xl shadow-sm border border-border overflow-hidden hover:shadow-md transition-shadow"
+                className="bg-card rounded-2xl shadow-xs border border-border overflow-hidden hover:shadow-md transition-shadow"
               >
                 <div className="p-5 sm:p-6 flex flex-col sm:flex-row gap-6">
                   {issue.imageURLs?.[0] && (

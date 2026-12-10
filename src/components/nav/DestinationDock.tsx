@@ -4,6 +4,7 @@ import { useState, type MouseEvent, type PointerEvent } from "react";
 import Link from "next/link";
 import { LayoutGroup, motion } from "framer-motion";
 import type { ComponentType } from "react";
+import { prewarmLivingCityStory } from "@/components/how-it-works/living-city/livingCityPreload";
 
 export interface DockNavItem {
   id: string;
@@ -73,9 +74,13 @@ export function DestinationDock({
                 onClick={item.onSelect}
                 onPointerEnter={(e) => {
                   if (e.pointerType !== "touch") setHoveredId(item.id);
+                  if (isCompass) prewarmLivingCityStory();
                 }}
                 onPointerMove={handlePointerMove}
-                onFocus={() => setHoveredId(item.id)}
+                onFocus={() => {
+                  setHoveredId(item.id);
+                  if (isCompass) prewarmLivingCityStory();
+                }}
                 onBlur={() => setHoveredId(null)}
                 aria-current={active ? "page" : undefined}
                 className={`group relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-[9.5px] px-2 lg:px-2.5 xl:px-3 py-1.5 text-xs xl:text-[13px] transition-all duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/60 ${

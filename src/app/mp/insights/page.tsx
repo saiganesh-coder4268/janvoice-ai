@@ -115,7 +115,7 @@ export default function InsightsPage() {
       <div className="max-w-4xl mx-auto space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-semibold text-foreground tracking-[-0.025em]">{t.mp.insights.title}</h1>
+            <h1 className="text-3xl sm:text-4xl font-semibold text-foreground tracking-[-0.028em]">{t.mp.insights.title}</h1>
             <p className="text-muted-foreground mt-1">{t.mp.insights.subtitle}</p>
           </div>
           <Button
@@ -130,15 +130,15 @@ export default function InsightsPage() {
         </div>
 
         {/* AI Recommendations Section */}
-        <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
-          <div className="p-6 border-b border-border bg-muted/50 flex items-center justify-between gap-3">
+        <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
+          <div className="p-6 border-b border-border bg-muted/40 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="bg-blue-100 dark:bg-blue-950/60 p-2 rounded-lg text-blue-600">
+              <div className="bg-blue-500/12 border border-blue-500/25 p-2 rounded-xl text-blue-600 dark:text-blue-400">
                 <Lightbulb className="h-5 w-5" />
               </div>
-              <h2 className="text-xl font-bold text-foreground">{t.mp.insights.activeRecs}</h2>
+              <h2 className="text-xl font-semibold tracking-tight text-foreground">{t.mp.insights.activeRecs}</h2>
             </div>
-            <span className="text-xs font-mono bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 px-2.5 py-1 rounded-full">
+            <span className="text-xs font-mono bg-blue-500/12 text-blue-700 dark:text-blue-300 border border-blue-500/25 px-2.5 py-1 rounded-full">
               {t.mp.dashboard.geminiBadge}
             </span>
           </div>
@@ -154,9 +154,9 @@ export default function InsightsPage() {
                 {recList.map((rec, i) => (
                   <div
                     key={i}
-                    className="p-4 rounded-xl border border-blue-200/70 dark:border-blue-900/60 bg-blue-50/50 dark:bg-blue-950/20 flex items-start gap-3"
+                    className="p-4 rounded-xl border border-border bg-muted/40 flex items-start gap-3"
                   >
-                    <Lightbulb className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
+                    <Lightbulb className="h-5 w-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
                     <p className="text-sm text-foreground leading-relaxed">{rec}</p>
                   </div>
                 ))}

@@ -322,23 +322,23 @@ export default function MPDashboard() {
         {/* Strategic Insights Panel */}
         <div className="p-6 border-b border-border">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold text-foreground">{t.mp.dashboard.insightsTitle}</h2>
-            <span className="text-[11px] bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 px-2 py-0.5 rounded font-semibold">
+            <h2 className="text-base font-semibold tracking-tight text-foreground">{t.mp.dashboard.insightsTitle}</h2>
+            <span className="font-mono text-[10px] uppercase tracking-wider bg-blue-500/12 text-blue-700 dark:text-blue-300 border border-blue-500/25 px-2.5 py-0.5 rounded-md font-semibold">
               {t.mp.dashboard.geminiBadge}
             </span>
           </div>
 
           {loadingInsights ? (
-            <div className="border border-border rounded-xl p-8 flex flex-col items-center justify-center text-center bg-muted">
-              <Lightbulb className="h-8 w-8 text-muted-foreground mb-2 animate-pulse" />
+            <div className="border border-border rounded-xl p-6 flex flex-col items-center justify-center text-center bg-muted/40">
+              <Lightbulb className="h-6 w-6 text-blue-600 dark:text-blue-400 mb-2 animate-pulse" />
               <p className="text-xs text-muted-foreground">{t.mp.dashboard.clustering}</p>
             </div>
           ) : insights && insights.length > 0 ? (
             <div className="space-y-3">
               {insights.map((insight, idx) => (
-                <div key={idx} className="bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900 rounded-lg p-3.5 text-xs text-foreground leading-relaxed">
+                <div key={idx} className="bg-muted/45 border border-border rounded-xl p-3.5 text-xs text-foreground leading-relaxed">
                   <div className="flex gap-2 items-start">
-                    <Lightbulb className="h-4 w-4 text-blue-600 mt-0.5 shrink-0" />
+                    <Lightbulb className="h-4 w-4 text-blue-600 dark:text-blue-400 mt-0.5 shrink-0" />
                     <span>{insight}</span>
                   </div>
                 </div>

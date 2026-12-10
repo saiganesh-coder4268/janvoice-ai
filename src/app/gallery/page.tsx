@@ -28,7 +28,6 @@ interface ResolutionCaseCardProps {
   before: string;
   after: string;
   ward: string;
-  confidence: number;
   category: ComplaintCategory;
   beforeLabel: string;
   afterLabel: string;
@@ -43,7 +42,6 @@ function InteractiveResolutionPair({
   before,
   after,
   ward,
-  confidence,
   category,
   beforeLabel,
   afterLabel,
@@ -105,9 +103,7 @@ function InteractiveResolutionPair({
 
         <div className="inline-flex items-center gap-1.5 bg-emerald-500/12 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 px-3 py-1 rounded-full text-xs font-mono font-semibold shrink-0">
           <CivicVerifiedSeal className="w-3.5 h-3.5" />
-          <span>
-            {confidence}% {verifiedLabel}
-          </span>
+          <span>{verifiedLabel}</span>
         </div>
       </div>
 
@@ -202,7 +198,6 @@ export default function GalleryPage() {
       before: "/before-pothole.jpg",
       after: "/after-pothole.jpg",
       ward: "2 · School Corridor",
-      confidence: 94,
     },
     {
       id: "2",
@@ -214,7 +209,6 @@ export default function GalleryPage() {
       before: "/before-garbage.jpg",
       after: "/after-garbage.jpg",
       ward: "1 · Market Corridor",
-      confidence: 88,
     },
   ];
 
@@ -260,7 +254,6 @@ export default function GalleryPage() {
               before={res.before}
               after={res.after}
               ward={res.ward}
-              confidence={res.confidence}
               category={res.category}
               beforeLabel={t.gallery.before}
               afterLabel={t.gallery.after}

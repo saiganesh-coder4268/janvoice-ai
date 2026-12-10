@@ -50,7 +50,7 @@ export default function MyComplaintsPage() {
       <TopBar />
       <main className="flex-1 container mx-auto px-4 py-8 max-w-4xl">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold tracking-tight mb-2">{t.myComplaints.title}</h1>
+          <h1 className="text-3xl sm:text-4xl font-semibold tracking-[-0.028em] text-foreground mb-2">{t.myComplaints.title}</h1>
           <p className="text-muted-foreground">{t.myComplaints.subtitle}</p>
         </div>
 
@@ -123,7 +123,7 @@ export default function MyComplaintsPage() {
                   >
                     <div className="flex flex-col md:flex-row gap-6">
                       {complaint.imageURLs && complaint.imageURLs.length > 0 ? (
-                        <div className="w-full md:w-48 flex justify-center items-center rounded-lg overflow-hidden shrink-0 border border-border bg-slate-50 dark:bg-slate-800/50">
+                        <div className="w-full md:w-48 flex justify-center items-center rounded-xl overflow-hidden shrink-0 border border-border bg-muted/50">
                           <img
                             src={complaint.imageURLs[0]}
                             alt={complaint.title}
@@ -131,8 +131,8 @@ export default function MyComplaintsPage() {
                           />
                         </div>
                       ) : (
-                        <div className="w-full md:w-48 h-32 rounded-lg bg-secondary flex items-center justify-center shrink-0 border border-border">
-                          <CivicPinGlyph className="w-8 h-8 text-blue-600/60" />
+                        <div className="w-full md:w-48 h-32 rounded-xl bg-muted/60 flex items-center justify-center shrink-0 border border-border">
+                          <CivicPinGlyph className="w-8 h-8 text-blue-600/70 dark:text-blue-400/70" />
                         </div>
                       )}
 

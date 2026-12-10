@@ -455,7 +455,7 @@ function NewComplaintContent() {
     <div className="max-w-2xl mx-auto pb-12">
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <h1 className="text-3xl font-bold text-foreground tracking-tight">{t.citizen.newForm.title}</h1>
+          <h1 className="text-3xl sm:text-4xl font-semibold text-foreground tracking-[-0.028em]">{t.citizen.newForm.title}</h1>
           <p className="text-muted-foreground mt-1">{t.citizen.newForm.subtitle}</p>
         </div>
         <div className="flex items-center gap-2">
@@ -466,8 +466,8 @@ function NewComplaintContent() {
       </div>
 
       {/* Voice Demo Quick-Fill Bar */}
-      <div className="mb-6 p-4 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/20">
-        <div className="flex items-center gap-2 mb-2 text-xs font-semibold text-blue-800 dark:text-blue-300 uppercase tracking-wider">
+      <div className="mb-6 p-4 rounded-2xl border border-border bg-muted/45">
+        <div className="flex items-center gap-2 mb-2.5 text-[11px] font-mono font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wider">
           <Volume2 className="h-4 w-4" /> {t.citizen.newForm.quickPresetsTitle}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -476,7 +476,7 @@ function NewComplaintContent() {
               key={idx}
               type="button"
               onClick={() => applyVoicePreset(p)}
-              className="text-xs bg-white dark:bg-slate-900 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-foreground px-3 py-1.5 rounded-lg border border-border shadow-sm transition-all cursor-pointer"
+              className="text-xs font-medium bg-card hover:bg-muted text-foreground px-3.5 py-2 rounded-xl border border-border shadow-xs transition-colors cursor-pointer"
             >
               {p.label}
             </button>
@@ -484,7 +484,7 @@ function NewComplaintContent() {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 bg-card p-6 md:p-8 rounded-xl shadow-sm border border-border">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 bg-card p-6 md:p-8 rounded-2xl shadow-sm border border-border">
         {/* Describe the issue / Voice input */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
