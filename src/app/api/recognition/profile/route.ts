@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { ACHIEVEMENTS_CATALOG } from "@/lib/recognition/badges";
 import { evaluateCivicContributions } from "@/lib/recognition/engine";
 import {
+  fetchAccessibleUserPrefsMap,
   fetchAuthenticatedUserDoc,
   fetchServerRecognitionInputs,
   patchAuthenticatedUserDoc,
   resolveVerifiedCaller,
 } from "@/lib/recognition/serverData";
-import { PublicProfilePreferences, RecognitionProfileResponse } from "@/lib/recognition/types";
+import { RecognitionProfileResponse } from "@/lib/recognition/types";
 import { GAME_AVATAR_IDS } from "@/components/profile/GameAvatar";
 import { Complaint } from "@/types";
 
@@ -25,26 +26,24 @@ async function handleProfileRead(
     const isOwnProfile = Boolean(caller && caller.uid === targetUid);
     const allowSandboxMerge = Boolean(caller?.isDemoCaller && isOwnProfile);
 
-    const [{ complaints, aiAnalyses, votes, dataSource }, callerDoc] =
-      await Promise.all([
-        fetchServerRecognitionInputs(
-          allowSandboxMerge ? demoComplaints : [],
-          allowSandboxMerge
-        ),
-        isOwnProfile && caller?.idToken
-          ? fetchAuthenticatedUserDoc(caller.uid, caller.idToken)
-          : Promise.resolve(null),
-      ]);
+    const { complaints, aiAnalyses, votes, dataSource } =
+      await fetchServerRecognitionInputs(
+        allowSandboxMerge ? demoComplaints : [],
+        allowSandboxMerge
+      );
 
-    const userPrefsMap: Record<string, PublicProfilePreferences> = {};
-    if (isOwnProfile && callerDoc) {
-      userPrefsMap[targetUid] = {
-        displayName: callerDoc.displayName || caller?.displayName,
-        publicUsername: callerDoc.publicUsername,
-        avatarId: callerDoc.avatarId,
-        isPublicProfile: callerDoc.isPublicProfile,
-        showActivityPublic: callerDoc.showActivityPublic,
-      };
+    const userPrefsMap = await fetchAccessibleUserPrefsMap(complaints, caller);
+    if (!isOwnProfile && caller?.idToken && !userPrefsMap[targetUid]) {
+      const targetDoc = await fetchAuthenticatedUserDoc(targetUid, caller.idToken);
+      if (targetDoc) {
+        userPrefsMap[targetUid] = {
+          displayName: targetDoc.displayName,
+          publicUsername: targetDoc.publicUsername,
+          avatarId: targetDoc.avatarId,
+          isPublicProfile: targetDoc.isPublicProfile,
+          showActivityPublic: targetDoc.showActivityPublic,
+        };
+      }
     }
 
     const evaluation = evaluateCivicContributions({

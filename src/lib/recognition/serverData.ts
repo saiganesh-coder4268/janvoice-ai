@@ -199,6 +199,53 @@ export async function fetchAuthenticatedUserDoc(
   }
 }
 
+export async function fetchAccessibleUserPrefsMap(
+  complaints: Complaint[],
+  caller: VerifiedCallerIdentity | null
+): Promise<Record<string, PublicProfilePreferences>> {
+  const userPrefsMap: Record<string, PublicProfilePreferences> = {};
+  if (!caller) return userPrefsMap;
+
+  const uniqueUids = new Set<string>();
+  uniqueUids.add(caller.uid);
+  for (const c of complaints) {
+    if (c.createdBy && !isSandboxDemoUid(c.createdBy)) {
+      uniqueUids.add(c.createdBy);
+    }
+    if (uniqueUids.size >= 25) break;
+  }
+
+  if (caller.idToken) {
+    const uidList = Array.from(uniqueUids);
+    const docs = await Promise.allSettled(
+      uidList.map((uid) => fetchAuthenticatedUserDoc(uid, caller.idToken))
+    );
+
+    docs.forEach((res, idx) => {
+      const uid = uidList[idx];
+      if (res.status === "fulfilled" && res.value) {
+        const docData = res.value;
+        userPrefsMap[uid] = {
+          displayName:
+            docData.displayName || (uid === caller.uid ? caller.displayName : undefined),
+          publicUsername: docData.publicUsername,
+          avatarId: docData.avatarId,
+          isPublicProfile: docData.isPublicProfile,
+          showActivityPublic: docData.showActivityPublic,
+        };
+      }
+    });
+  }
+
+  if (!userPrefsMap[caller.uid] && caller.displayName) {
+    userPrefsMap[caller.uid] = {
+      displayName: caller.displayName,
+    };
+  }
+
+  return userPrefsMap;
+}
+
 function encodeFsValue(val: unknown): Record<string, unknown> {
   if (typeof val === "string") return { stringValue: val };
   if (typeof val === "boolean") return { booleanValue: val };

@@ -250,7 +250,10 @@ function ProfilePageContent() {
   const contributor = data?.contributor;
   const isOwn = Boolean(data?.isOwnProfile);
   const effectiveAvatar = isOwn ? selectedAvatarId : contributor?.avatarId;
-  const effectiveName = contributor?.displayName || (isOwn && user?.name) || "Civic Contributor";
+  const effectiveName =
+    (isOwn && user?.name && user.name.trim()) ||
+    contributor?.displayName ||
+    "Anonymous Contributor";
   const effectiveHandle =
     contributor?.username || (isOwn && publicUsername ? publicUsername : null);
   const highestDef = contributor?.highestBadgeId
@@ -280,7 +283,11 @@ function ProfilePageContent() {
         <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-[11px] font-mono text-muted-foreground">
           <ShieldCheck className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
           <span>
-            {data?.dataSource === "firestore" ? "Verified Platform Record" : "Sandbox Evaluation"}
+            {contributor?.isDemoContributor || (isOwn && isDemo)
+              ? "Demo Sandbox Profile"
+              : data?.dataSource === "firestore"
+                ? "Verified Platform Record"
+                : "Demo Fixtures Active"}
           </span>
         </span>
       </div>
@@ -296,12 +303,17 @@ function ProfilePageContent() {
             />
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-serif text-2xl sm:text-3xl font-semibold tracking-tight text-foreground truncate">
+                <h1 className="font-serif text-2xl sm:text-3xl font-semibold tracking-tight text-foreground break-words">
                   {effectiveName}
                 </h1>
                 {isOwn && (
                   <span className="rounded-full border border-blue-600/30 bg-blue-600/10 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300">
                     Your Profile
+                  </span>
+                )}
+                {contributor?.isDemoContributor && (
+                  <span className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-[11px] font-mono text-muted-foreground">
+                    Demo Fixture
                   </span>
                 )}
               </div>
@@ -593,6 +605,7 @@ function ProfilePageContent() {
           </h2>
           <CommunityActivityFeed
             events={data?.timeline || []}
+            initialLimit={5}
             emptyMessage="No milestone events logged for this contributor yet."
           />
         </div>

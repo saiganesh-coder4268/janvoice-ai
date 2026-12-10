@@ -35,7 +35,7 @@ export default function CommunityPage() {
   const triggerReload = useCallback(() => {
     setLoading(true);
     setError(null);
-    setRefreshTick((t) => t + 1);
+    setRefreshTick((tick) => tick + 1);
   }, []);
 
   useEffect(() => {
@@ -87,19 +87,23 @@ export default function CommunityPage() {
     <div className="min-h-screen bg-background text-foreground flex flex-col">
       <TopBar />
 
-      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-7 lg:px-10 py-8 sm:py-10 space-y-8">
-        {/* Editorial Hero Header */}
-        <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b border-border/70 pb-7">
-          <div className="space-y-2.5 max-w-2xl">
+      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-7 lg:px-10 py-7 sm:py-9 space-y-7">
+        {/* Section 1: Civic Recognition Editorial Header */}
+        <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 border-b border-border/70 pb-6">
+          <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-[11px] font-mono uppercase tracking-[0.08em] text-muted-foreground">
               <ShieldCheck className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              <span>Verified Quality Scoring · Rule v{data?.ruleVersion || "1.0.0"}</span>
+              <span>
+                {data?.dataSource === "demo"
+                  ? "Development Fixtures Active · Rule v" + (data?.ruleVersion || "1.0.0")
+                  : "Verified Civic Standing · Rule v" + (data?.ruleVersion || "1.0.0")}
+              </span>
             </div>
 
-            <h1 className="font-serif text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">
+            <h1 className="font-serif text-3xl sm:text-[38px] leading-[1.12] font-semibold tracking-tight text-foreground">
               {t.recognition.leaderboardTitle}
             </h1>
-            <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
+            <p className="text-sm sm:text-[15px] text-muted-foreground leading-relaxed">
               {t.recognition.leaderboardSubtitle}
             </p>
           </div>
@@ -122,10 +126,9 @@ export default function CommunityPage() {
           </div>
         </section>
 
-        {/* Honest Filter Controls & Rubric Disclosure */}
-        <section className="space-y-4">
+        {/* Section 2: Leaderboard Controls */}
+        <section className="space-y-3.5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            {/* Scope & Ward Filter */}
             <div className="flex flex-wrap items-center gap-2">
               <div
                 role="tablist"
@@ -181,7 +184,6 @@ export default function CommunityPage() {
               )}
             </div>
 
-            {/* Time Window Filter & Rubric Toggle */}
             <div className="flex flex-wrap items-center gap-2">
               <div
                 role="group"
@@ -269,11 +271,11 @@ export default function CommunityPage() {
               {[0, 1, 2].map((i) => (
                 <div
                   key={i}
-                  className="h-52 rounded-2xl border border-border bg-card/70 animate-pulse"
+                  className="h-64 rounded-2xl border border-border bg-card/70 animate-pulse"
                 />
               ))}
             </div>
-            <div className="h-64 rounded-2xl border border-border bg-card/70 animate-pulse" />
+            <div className="h-56 rounded-2xl border border-border bg-card/70 animate-pulse" />
           </div>
         ) : error ? (
           <div className="rounded-2xl border border-red-500/30 bg-red-500/5 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -313,8 +315,8 @@ export default function CommunityPage() {
           </div>
         ) : data ? (
           <>
-            {/* Top Three Podium */}
-            <section aria-labelledby="podium-heading" className="space-y-4">
+            {/* Section 3: Featured Top Three Stepped Podium */}
+            <section aria-labelledby="podium-heading" className="space-y-3.5">
               <div className="flex items-center justify-between gap-3">
                 <h2
                   id="podium-heading"
@@ -331,16 +333,40 @@ export default function CommunityPage() {
               <PodiumTopThree contributors={data.topThree} />
             </section>
 
-            {/* Ledger + Activity Stream */}
+            {/* Section 4 & 5: Balanced Ledger (Left, Dominant) + Bounded Activity Stream (Right, Capped at 5) */}
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-              <div className="lg:col-span-7 space-y-3">
-                <h2 className="font-serif text-xl font-semibold tracking-tight text-foreground">
-                  {t.recognition.contributorsHeading}
-                </h2>
+              <div className="lg:col-span-7 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-serif text-xl font-semibold tracking-tight text-foreground">
+                    {t.recognition.contributorsHeading}
+                  </h2>
+                  <span className="text-xs font-mono text-muted-foreground">
+                    Ranked beyond Top 3
+                  </span>
+                </div>
+
                 <LeaderboardLedger
                   contributors={data.rankedList}
                   currentUserSummary={data.currentUserSummary}
                 />
+
+                {/* Balanced Civic Standards Reference Card inside Left Column */}
+                <div className="rounded-2xl border border-border/80 bg-card/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-semibold text-foreground">
+                      Recognition Honor Tiers
+                    </p>
+                    <p className="text-[11px] text-muted-foreground leading-relaxed">
+                      Earn Bronze, Silver, and Sovereign Gold civic medals through verified field evidence, corroboration, and resolved reports.
+                    </p>
+                  </div>
+                  <Link
+                    href="/profile"
+                    className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-xl border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+                  >
+                    Inspect All 8 Medals
+                  </Link>
+                </div>
               </div>
 
               <div className="lg:col-span-5 space-y-3">
@@ -349,10 +375,10 @@ export default function CommunityPage() {
                     {t.recognition.activityHeading}
                   </h2>
                   <span className="text-[11px] font-mono text-muted-foreground">
-                    Privacy-safe public stream
+                    Grouped milestones
                   </span>
                 </div>
-                <CommunityActivityFeed events={data.recentActivity} />
+                <CommunityActivityFeed events={data.recentActivity} initialLimit={5} />
               </div>
             </section>
           </>

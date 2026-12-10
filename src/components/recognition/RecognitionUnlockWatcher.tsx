@@ -21,6 +21,24 @@ export function RecognitionUnlockWatcher() {
   const pathname = usePathname();
   const { user, firebaseUser, isDemo, loading } = useAuth();
   const markAchievementsPresented = useUIStore((s) => s.markAchievementsPresented);
+  const setAvatar = useUIStore((s) => s.setAvatar);
+  const setPublicProfileSettings = useUIStore((s) => s.setPublicProfileSettings);
+
+  useEffect(() => {
+    if (!user) return;
+    if (user.avatarId) setAvatar(user.avatarId);
+    if (
+      user.publicUsername !== undefined ||
+      user.isPublicProfile !== undefined ||
+      user.showActivityPublic !== undefined
+    ) {
+      setPublicProfileSettings({
+        publicUsername: user.publicUsername,
+        isPublicProfile: user.isPublicProfile,
+        showActivityPublic: user.showActivityPublic,
+      });
+    }
+  }, [user, setAvatar, setPublicProfileSettings]);
 
   const [pendingQueue, setPendingQueue] = useState<EarnedAchievement[]>([]);
   const runningRef = useRef(false);

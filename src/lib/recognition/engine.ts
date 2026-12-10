@@ -151,22 +151,50 @@ function defaultAvatarForUid(uid: string): string {
   return GAME_AVATAR_IDS[idx] || "game-avatar-01";
 }
 
-function buildPrivacySafeDisplayName(
+function resolveDisplayIdentity(
   uid: string,
-  primaryWards: string[],
   pref?: PublicProfilePreferences
-): string {
+): {
+  displayName: string;
+  isAnonymousFallback: boolean;
+  isDemoContributor: boolean;
+} {
+  const isDemoAccount =
+    uid === "demo_user_vizag" ||
+    uid === "demo_mp_vizag" ||
+    uid === "demo_citizen" ||
+    uid.startsWith("demo_citizen_");
+
+  if (pref?.isPublicProfile === false) {
+    return {
+      displayName: "Anonymous Contributor",
+      isAnonymousFallback: true,
+      isDemoContributor: isDemoAccount,
+    };
+  }
+
   if (pref?.displayName && pref.displayName.trim().length >= 2) {
-    return pref.displayName.trim();
+    return {
+      displayName: pref.displayName.trim(),
+      isAnonymousFallback: false,
+      isDemoContributor: isDemoAccount,
+    };
   }
-  if (uid === "demo_user_vizag" || uid === "demo_citizen") return "Demo Citizen";
-  if (uid.startsWith("demo_citizen_")) {
-    const suffix = uid.replace("demo_citizen_", "");
-    return primaryWards[0] ? `Resident ${suffix} · Ward ${primaryWards[0]}` : `Resident ${suffix}`;
+
+  if (uid === "demo_user_vizag" || uid === "demo_citizen") {
+    return {
+      displayName: "Demo Citizen",
+      isAnonymousFallback: false,
+      isDemoContributor: true,
+    };
   }
-  const tag = deterministicHash(uid).toString(36).toUpperCase().slice(0, 4);
-  if (primaryWards[0]) return `${primaryWards[0]} Contributor #${tag}`;
-  return `Civic Contributor #${tag}`;
+
+  // Privacy-safe neutral fallback: never fabricate names, document hashes, or emails
+  return {
+    displayName: "Anonymous Contributor",
+    isAnonymousFallback: true,
+    isDemoContributor: isDemoAccount,
+  };
 }
 
 export function evaluateCivicContributions(params: {
@@ -431,11 +459,20 @@ export function evaluateCivicContributions(params: {
       .map(([cat]) => cat);
 
     const pref = userPrefsMap[uid];
-    const displayName = buildPrivacySafeDisplayName(uid, primaryWards, pref);
-    const avatarId = pref?.avatarId || defaultAvatarForUid(uid);
-    const username = pref?.publicUsername ? pref.publicUsername.replace(/^@+/, "") : null;
     const isPublicProfile = pref?.isPublicProfile !== false;
-    const showActivityPublic = pref?.showActivityPublic !== false;
+    const showActivityPublic = pref?.showActivityPublic !== false && isPublicProfile;
+    const identity = resolveDisplayIdentity(uid, pref);
+    const displayName =
+      uid === viewerUid && pref?.displayName && pref.displayName.trim().length >= 2
+        ? pref.displayName.trim()
+        : identity.displayName;
+    const avatarId =
+      pref?.avatarId && GAME_AVATAR_IDS.includes(pref.avatarId as (typeof GAME_AVATAR_IDS)[number])
+        ? pref.avatarId
+        : defaultAvatarForUid(uid);
+    const cleanHandle = pref?.publicUsername?.trim().replace(/^@+/, "");
+    const username =
+      isPublicProfile && cleanHandle && cleanHandle.length >= 2 ? `@${cleanHandle}` : null;
 
     // Deterministic idempotent achievement evaluation
     const eligibleItems = evaluatedList.filter((e) => e.eligible);
@@ -559,72 +596,22 @@ export function evaluateCivicContributions(params: {
       isPublicProfile,
       showActivityPublic,
       isCurrentUser: viewerUid ? uid === viewerUid : false,
+      isAnonymousFallback: identity.isAnonymousFallback && !(uid === viewerUid && pref?.displayName),
+      isDemoContributor: identity.isDemoContributor,
     };
 
     contributors.push(summary);
     evaluatedByUser.set(uid, evaluatedList);
 
-    // Derive genuine real activity events for this contributor
+    // Emit ONE grouped primary milestone event per complaint (avoiding repetitive duplicate feed rows)
     if (showActivityPublic || uid === viewerUid) {
       for (const item of eligibleItems) {
-        allTimelineEvents.push({
-          id: `evt-submit-${item.id}`,
-          type: "report_submitted",
-          actorId: uid,
-          actorName: displayName,
-          actorAvatarId: avatarId,
-          actorHandle: username,
-          ward: item.ward,
-          category: item.category,
-          status: item.status,
-          title: item.title,
-          summary: `Submitted ${item.category} report${item.ward ? ` in Ward ${item.ward}` : ""}.`,
-          complaintId: item.id,
-          badgeId: null,
-          timestamp: item.createdAtIso,
-        });
-
-        if (item.hasEvidence) {
-          allTimelineEvents.push({
-            id: `evt-evidence-${item.id}`,
-            type: "evidence_added",
-            actorId: uid,
-            actorName: displayName,
-            actorAvatarId: avatarId,
-            actorHandle: username,
-            ward: item.ward,
-            category: item.category,
-            status: item.status,
-            title: item.title,
-            summary: `Attached supporting evidence for "${item.title}".`,
-            complaintId: item.id,
-            badgeId: null,
-            timestamp: item.createdAtIso,
-          });
-        }
-
-        if (item.corroborated) {
-          allTimelineEvents.push({
-            id: `evt-corroborated-${item.id}`,
-            type: "corroboration_received",
-            actorId: uid,
-            actorName: displayName,
-            actorAvatarId: avatarId,
-            actorHandle: username,
-            ward: item.ward,
-            category: item.category,
-            status: item.status,
-            title: item.title,
-            summary: `Received independent community corroboration on "${item.title}".`,
-            complaintId: item.id,
-            badgeId: null,
-            timestamp: item.updatedAtIso,
-          });
-        }
+        const evidenceNote = item.hasEvidence ? " · Evidence attached" : "";
+        const wardNote = item.ward ? ` in ${item.ward}` : "";
 
         if (item.status === "resolved") {
           allTimelineEvents.push({
-            id: `evt-resolved-${item.id}`,
+            id: `evt-milestone-${item.id}`,
             type: "resolution_confirmed",
             actorId: uid,
             actorName: displayName,
@@ -634,14 +621,14 @@ export function evaluateCivicContributions(params: {
             category: item.category,
             status: "resolved",
             title: item.title,
-            summary: `Issue updated to Resolved by reviewing authorities.`,
+            summary: `Verified resolved${wardNote}${evidenceNote}.`,
             complaintId: item.id,
             badgeId: null,
             timestamp: item.updatedAtIso,
           });
         } else if (item.status === "under_review" || item.status === "assigned") {
           allTimelineEvents.push({
-            id: `evt-progress-${item.id}`,
+            id: `evt-milestone-${item.id}`,
             type: "status_progressed",
             actorId: uid,
             actorName: displayName,
@@ -651,17 +638,70 @@ export function evaluateCivicContributions(params: {
             category: item.category,
             status: item.status,
             title: item.title,
-            summary: `Report progressed to ${item.status.replace("_", " ")}.`,
+            summary: `Moved to ${item.status.replace("_", " ")}${wardNote}${evidenceNote}.`,
             complaintId: item.id,
             badgeId: null,
             timestamp: item.updatedAtIso,
           });
+        } else if (item.corroborated) {
+          allTimelineEvents.push({
+            id: `evt-milestone-${item.id}`,
+            type: "corroboration_received",
+            actorId: uid,
+            actorName: displayName,
+            actorAvatarId: avatarId,
+            actorHandle: username,
+            ward: item.ward,
+            category: item.category,
+            status: item.status,
+            title: item.title,
+            summary: `Corroborated by community${wardNote}${evidenceNote}.`,
+            complaintId: item.id,
+            badgeId: null,
+            timestamp: item.updatedAtIso,
+          });
+        } else if (item.hasEvidence) {
+          allTimelineEvents.push({
+            id: `evt-milestone-${item.id}`,
+            type: "evidence_added",
+            actorId: uid,
+            actorName: displayName,
+            actorAvatarId: avatarId,
+            actorHandle: username,
+            ward: item.ward,
+            category: item.category,
+            status: item.status,
+            title: item.title,
+            summary: `Submitted ${item.category} report with photo/voice evidence${wardNote}.`,
+            complaintId: item.id,
+            badgeId: null,
+            timestamp: item.createdAtIso,
+          });
+        } else {
+          allTimelineEvents.push({
+            id: `evt-milestone-${item.id}`,
+            type: "report_submitted",
+            actorId: uid,
+            actorName: displayName,
+            actorAvatarId: avatarId,
+            actorHandle: username,
+            ward: item.ward,
+            category: item.category,
+            status: item.status,
+            title: item.title,
+            summary: `Submitted ${item.category} report${wardNote}.`,
+            complaintId: item.id,
+            badgeId: null,
+            timestamp: item.createdAtIso,
+          });
         }
       }
 
-      for (const badge of earnedBadges) {
+      // Include most recent earned badge per contributor in public stream so badges feel special without flooding
+      const newestBadge = earnedBadges[earnedBadges.length - 1];
+      if (newestBadge) {
         allTimelineEvents.push({
-          id: `evt-award-${badge.awardId}`,
+          id: `evt-award-${newestBadge.awardId}`,
           type: "achievement_earned",
           actorId: uid,
           actorName: displayName,
@@ -670,11 +710,11 @@ export function evaluateCivicContributions(params: {
           ward: primaryWards[0] || null,
           category: null,
           status: null,
-          title: badge.title,
-          summary: badge.reason,
-          complaintId: badge.qualifyingComplaintId,
-          badgeId: badge.badgeId,
-          timestamp: badge.earnedAt,
+          title: `${newestBadge.title} Medal`,
+          summary: newestBadge.reason,
+          complaintId: newestBadge.qualifyingComplaintId,
+          badgeId: newestBadge.badgeId,
+          timestamp: newestBadge.earnedAt,
         });
       }
     }
@@ -716,7 +756,7 @@ export function evaluateCivicContributions(params: {
     currentUserSummary: viewerUid
       ? publicContributors.find((c) => c.uid === viewerUid) || null
       : null,
-    recentActivity: allTimelineEvents.slice(0, 24),
+    recentActivity: allTimelineEvents.slice(0, 12),
     evaluatedByUser,
     catalogCount: ACHIEVEMENTS_CATALOG.length,
   };

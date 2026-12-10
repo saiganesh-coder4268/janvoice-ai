@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { SCORING_WEIGHTS, evaluateCivicContributions } from "@/lib/recognition/engine";
 import {
-  fetchAuthenticatedUserDoc,
+  fetchAccessibleUserPrefsMap,
   fetchServerRecognitionInputs,
   resolveVerifiedCaller,
 } from "@/lib/recognition/serverData";
-import { PublicProfilePreferences, RecognitionLeaderboardResponse } from "@/lib/recognition/types";
+import { RecognitionLeaderboardResponse } from "@/lib/recognition/types";
 
 export async function GET(req: Request) {
   try {
@@ -23,24 +23,10 @@ export async function GET(req: Request) {
     const caller = await resolveVerifiedCaller(req, viewerDemoUid);
     const viewerUid = caller?.uid || null;
 
-    const [{ complaints, aiAnalyses, votes, dataSource }, callerDoc] =
-      await Promise.all([
-        fetchServerRecognitionInputs(),
-        caller && caller.idToken
-          ? fetchAuthenticatedUserDoc(caller.uid, caller.idToken)
-          : Promise.resolve(null),
-      ]);
+    const { complaints, aiAnalyses, votes, dataSource } =
+      await fetchServerRecognitionInputs();
 
-    const userPrefsMap: Record<string, PublicProfilePreferences> = {};
-    if (viewerUid && callerDoc) {
-      userPrefsMap[viewerUid] = {
-        displayName: callerDoc.displayName || caller?.displayName,
-        publicUsername: callerDoc.publicUsername,
-        avatarId: callerDoc.avatarId,
-        isPublicProfile: callerDoc.isPublicProfile,
-        showActivityPublic: callerDoc.showActivityPublic,
-      };
-    }
+    const userPrefsMap = await fetchAccessibleUserPrefsMap(complaints, caller);
 
     const result = evaluateCivicContributions({
       complaints,

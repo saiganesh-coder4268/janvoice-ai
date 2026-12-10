@@ -72,6 +72,8 @@ export interface ContributorSummary {
   isPublicProfile: boolean;
   showActivityPublic: boolean;
   isCurrentUser?: boolean;
+  isAnonymousFallback?: boolean;
+  isDemoContributor?: boolean;
 }
 
 export type CivicActivityType =

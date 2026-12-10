@@ -129,6 +129,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                   name: fbUser.displayName || "Citizen",
                   email: fbUser.email || "",
                   role: "citizen",
+                  isPublicProfile: true,
+                  showActivityPublic: true,
                   createdAt: new Date(),
                 };
                 await setDoc(userDocRef, newUser).catch(() => {});

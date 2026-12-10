@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ACHIEVEMENT_BY_ID } from "@/lib/recognition/badges";
 import { ContributorSummary } from "@/lib/recognition/types";
 import { CivicMedal } from "./CivicMedal";
@@ -12,69 +13,83 @@ interface LeaderboardLedgerProps {
   currentUserSummary: ContributorSummary | null;
 }
 
+const PAGE_SIZE = 6;
+
 export function LeaderboardLedger({
   contributors,
   currentUserSummary,
 }: LeaderboardLedgerProps) {
-  const currentUserInList =
+  const [page, setPage] = useState(0);
+
+  const totalPages = Math.max(1, Math.ceil(contributors.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const visibleSlice = contributors.slice(
+    safePage * PAGE_SIZE,
+    (safePage + 1) * PAGE_SIZE
+  );
+
+  const currentUserInVisible =
     currentUserSummary &&
-    contributors.some((c) => c.uid === currentUserSummary.uid);
+    visibleSlice.some((c) => c.uid === currentUserSummary.uid);
 
   if (contributors.length === 0 && !currentUserSummary) {
     return (
-      <div className="rounded-2xl border border-dashed border-border bg-card/50 px-6 py-10 text-center">
+      <div className="rounded-2xl border border-dashed border-border bg-card/50 px-6 py-8 text-center">
         <p className="text-sm font-medium text-foreground">
           No additional ranked contributors for this filter.
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Switch to All Time or All Wards above to inspect the full city ledger.
+          Switch to All Time or All Contributors above to view more rankings.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-2.5">
-      {/* Pinned personal summary strip if current user sits outside visible top 3 / slice */}
-      {currentUserSummary && currentUserSummary.rank > 3 && !currentUserInList && (
-        <Link
-          href="/profile"
-          className="flex items-center justify-between gap-3 rounded-xl border border-blue-600/35 bg-blue-600/[0.05] px-4 py-3 transition-colors hover:bg-blue-600/[0.09]"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="w-7 text-xs font-mono font-semibold text-blue-700 dark:text-blue-300">
-              #{currentUserSummary.rank}
-            </span>
-            <ContributorAvatar
-              avatarId={currentUserSummary.avatarId}
-              name={currentUserSummary.displayName}
-              size="sm"
-            />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-foreground">
-                {currentUserSummary.displayName} (You)
-              </p>
-              <p className="truncate text-xs text-muted-foreground">
-                {currentUserSummary.level} · {currentUserSummary.earnedBadges.length} medals
-              </p>
+    <div className="space-y-3">
+      {/* Pinned personal summary strip if current user is ranked outside Top 3 & current page */}
+      {currentUserSummary &&
+        currentUserSummary.rank > 3 &&
+        !currentUserInVisible && (
+          <Link
+            href="/profile"
+            className="flex items-center justify-between gap-3 rounded-xl border border-blue-600/35 bg-blue-600/[0.05] px-4 py-3 transition-colors hover:bg-blue-600/[0.09]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-7 text-xs font-mono font-semibold text-blue-700 dark:text-blue-300">
+                #{String(currentUserSummary.rank).padStart(2, "0")}
+              </span>
+              <ContributorAvatar
+                avatarId={currentUserSummary.avatarId}
+                name={currentUserSummary.displayName}
+                size="sm"
+              />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-foreground">
+                  {currentUserSummary.displayName} (You)
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {currentUserSummary.level} · {currentUserSummary.earnedBadges.length}{" "}
+                  {currentUserSummary.earnedBadges.length === 1 ? "medal" : "medals"}
+                </p>
+              </div>
             </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="font-mono text-sm font-semibold text-foreground tabular-nums">
-              {currentUserSummary.score} pts
-            </span>
-            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          </div>
-        </Link>
-      )}
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="font-mono text-sm font-semibold text-foreground tabular-nums">
+                {currentUserSummary.score} pts
+              </span>
+              <ChevronRight className="h-4 w-4 text-muted-foreground" />
+            </div>
+          </Link>
+        )}
 
       <div className="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border bg-card">
         {contributors.length === 0 ? (
-          <div className="px-5 py-8 text-center text-xs text-muted-foreground">
-            All qualifying contributors in this view are featured on the Top 3 Podium above.
+          <div className="px-5 py-7 text-center text-xs text-muted-foreground">
+            All qualifying contributors in this view are featured on the podium above.
           </div>
         ) : (
-          contributors.map((person) => {
+          visibleSlice.map((person) => {
             const highest = person.highestBadgeId
               ? ACHIEVEMENT_BY_ID[person.highestBadgeId]
               : null;
@@ -108,11 +123,16 @@ export function LeaderboardLedger({
                           You
                         </span>
                       )}
+                      {person.isDemoContributor && (
+                        <span className="shrink-0 rounded-full border border-border bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
+                          Demo
+                        </span>
+                      )}
                     </div>
                     <p className="truncate text-xs text-muted-foreground">
                       {person.level}
                       {person.primaryWards.length > 0
-                        ? ` · ${/^\d+$/.test(person.primaryWards[0]) ? `Ward ${person.primaryWards[0]}` : person.primaryWards[0]}`
+                        ? ` · ${person.primaryWards[0]}`
                         : ""}
                     </p>
                   </div>
@@ -139,7 +159,7 @@ export function LeaderboardLedger({
                       />
                     </div>
                   )}
-                  <div className="text-right min-w-[58px]">
+                  <div className="text-right min-w-[54px]">
                     <span className="block font-mono text-sm font-semibold text-foreground tabular-nums">
                       {person.score}
                     </span>
@@ -152,6 +172,37 @@ export function LeaderboardLedger({
               </Link>
             );
           })
+        )}
+
+        {/* Pagination footer when contributors exceed PAGE_SIZE */}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between gap-3 bg-muted/25 px-4 py-2.5 text-xs text-muted-foreground">
+            <span className="font-mono">
+              Showing {safePage * PAGE_SIZE + 1}–
+              {Math.min((safePage + 1) * PAGE_SIZE, contributors.length)} of{" "}
+              {contributors.length}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage === 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+                aria-label="Previous page"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={safePage >= totalPages - 1}
+                onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+                aria-label="Next page"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-foreground hover:bg-muted disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
         )}
       </div>
     </div>
