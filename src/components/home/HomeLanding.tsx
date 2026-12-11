@@ -21,7 +21,7 @@ import {
 
 export function HomeLanding() {
   const { complaints, source, loading } = useLiveComplaints();
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
 
   const { scopedComplaints, stats } = computeLivePlatformStats(complaints, {
     allowDemoIds: source === "demo",
@@ -81,13 +81,19 @@ export function HomeLanding() {
 
             {/* Foreground Editorial Statement & Preserved Three Primary Actions */}
             <div className="relative z-20 pointer-events-none flex-1 w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 pt-24 pb-8 lg:pt-28 lg:pb-12 flex flex-col justify-between">
-              <div className="max-w-xl xl:max-w-[610px] space-y-6 my-auto pointer-events-auto">
+              <div className="max-w-lg xl:max-w-[590px] space-y-6 my-auto pointer-events-auto">
                 <div className="flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                   <span aria-hidden="true" className="h-px w-4 bg-blue-600/80 inline-block" />
                   <span>{t.home.hero.eyebrow}</span>
                 </div>
 
-                <h1 className="text-4xl sm:text-5xl xl:text-[62px] font-semibold tracking-[-0.035em] leading-[1.03] text-foreground max-w-lg xl:max-w-xl">
+                <h1
+                  className={`font-semibold text-foreground max-w-lg xl:max-w-xl ${
+                    locale === "en"
+                      ? "text-4xl sm:text-5xl xl:text-[62px] tracking-[-0.035em] leading-[1.03]"
+                      : "text-[31px] sm:text-[42px] xl:text-[50px] tracking-normal leading-[1.24]"
+                  }`}
+                >
                   {t.home.hero.titleStart}{" "}
                   <span className="font-editorial italic font-normal text-foreground">
                     {t.home.hero.titleEmphasis}
@@ -105,16 +111,16 @@ export function HomeLanding() {
                     href="/citizen"
                     className="inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[13.5px] px-4.5 py-2.5 rounded-lg shadow-[0_8px_22px_-6px_rgba(37,99,235,0.48)] transition-all group"
                   >
-                    <CivicReportGlyph className="w-4 h-4" />
+                    <CivicReportGlyph className="w-4 h-4 shrink-0" />
                     <span>{t.home.hero.ctaReport}</span>
-                    <CivicArrowRightGlyph className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+                    <CivicArrowRightGlyph className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
                   </Link>
 
                   <Link
                     href="/map"
                     className="inline-flex items-center justify-center gap-2 bg-card/95 hover:bg-muted text-foreground border border-border hover:border-foreground/40 font-medium text-[13.5px] px-4 py-2.5 rounded-lg shadow-xs transition-all"
                   >
-                    <CivicMapGlyph className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                    <CivicMapGlyph className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400" />
                     <span>{t.home.hero.ctaMap}</span>
                   </Link>
 
@@ -122,14 +128,14 @@ export function HomeLanding() {
                     href="/mp"
                     className="inline-flex items-center justify-center gap-2 bg-card/95 hover:bg-muted text-foreground border border-border hover:border-foreground/40 font-medium text-[13.5px] px-4 py-2.5 rounded-lg shadow-xs transition-all"
                   >
-                    <CivicDashboardGlyph className="w-4 h-4 text-muted-foreground" />
+                    <CivicDashboardGlyph className="w-4 h-4 shrink-0 text-muted-foreground" />
                     <span>{t.home.hero.ctaDashboard}</span>
                   </Link>
                 </div>
               </div>
 
               {/* Grounded Bottom Telemetry Line */}
-              <div className="pt-8 mt-8 max-w-md flex flex-wrap items-center justify-between gap-4 text-xs font-mono text-muted-foreground pointer-events-auto">
+              <div className="pt-6 mt-6 w-full max-w-[560px] flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs font-mono text-muted-foreground pointer-events-auto">
                 <span className="tabular-nums">
                   {loading ? "—" : openCount} {t.home.hero.activeSignals.toUpperCase()} ·{" "}
                   {loading ? "—" : wardCount} {t.home.spotlight.metricWards.toUpperCase()}

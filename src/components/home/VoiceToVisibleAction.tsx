@@ -18,33 +18,11 @@ import { CivicArrowRightGlyph } from "@/components/icons/CivicIcons";
 const DESKTOP_PIN_BREAKPOINT = 1024;
 const STAGE_HOLD_FRACTIONS = [0.09, 0.37, 0.63, 0.89] as const;
 
-let cachedGrainTileUrl: string | null = null;
+const SVG_FILM_GRAIN_URL =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E";
+
 function getCachedFilmGrainTile(): string | null {
-  if (cachedGrainTileUrl) return cachedGrainTileUrl;
-  if (typeof document === "undefined") return null;
-  try {
-    const size = 96;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    const img = ctx.createImageData(size, size);
-    let seed = 1337;
-    for (let i = 0; i < img.data.length; i += 4) {
-      seed = (seed * 16807) % 2147483647;
-      const v = (seed & 0xff) > 128 ? 255 : 0;
-      img.data[i] = v;
-      img.data[i + 1] = v;
-      img.data[i + 2] = v;
-      img.data[i + 3] = 255;
-    }
-    ctx.putImageData(img, 0, 0);
-    cachedGrainTileUrl = canvas.toDataURL("image/png");
-    return cachedGrainTileUrl;
-  } catch {
-    return null;
-  }
+  return SVG_FILM_GRAIN_URL;
 }
 
 function subscribeReducedMotion(cb: () => void) {
@@ -547,7 +525,7 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
 
       {/* Screen-Reader Discrete Stage Live Announcer */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
-        {`Stage ${activeStageIdx + 1} of 4: ${stagesMeta[activeStageIdx].headline} ${stagesMeta[activeStageIdx].body}`}
+        {`${s3.stageBadgePrefix} ${activeStageIdx + 1} / 4: ${stagesMeta[activeStageIdx].headline} ${stagesMeta[activeStageIdx].body}`}
       </div>
 
       {/* ================================================================
@@ -643,7 +621,7 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
                   >
                     <div className="inline-flex items-center gap-2.5">
                       <span className="inline-flex h-6 items-center rounded-full border border-blue-600/25 bg-blue-600/8 px-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-700 dark:text-blue-300 tabular-nums">
-                        Stage {stage.num} / 04
+                        {s3.stageBadgePrefix} {stage.num} / 04
                       </span>
                       <span className="h-px w-8 bg-border" aria-hidden="true" />
                     </div>
@@ -731,7 +709,7 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
                 <div className="space-y-4 max-w-2xl">
                   <div className="flex items-center gap-3">
                     <span className="inline-flex h-6 items-center rounded-full border border-blue-600/25 bg-blue-600/8 px-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-700 dark:text-blue-300">
-                      Stage {stage.num} / 04
+                      {s3.stageBadgePrefix} {stage.num} / 04
                     </span>
                     <span className="h-px flex-1 max-w-[100px] bg-border" />
                   </div>

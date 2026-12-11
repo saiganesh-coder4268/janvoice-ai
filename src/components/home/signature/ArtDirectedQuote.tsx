@@ -105,7 +105,7 @@ export function ArtDirectedQuote({ progress, staticMode = false }: ArtDirectedQu
         className="font-editorial tracking-[-0.022em] leading-[1.2] sm:leading-[1.16]"
         style={{ fontSize: "clamp(1.5rem, 3.2vw, 3.15rem)" }}
       >
-        <span className="block overflow-hidden pb-1.5">
+        <span className="block overflow-hidden pb-2.5">
           <span
             data-quote-line="1"
             className="block font-normal nature-editorial-ink will-change-transform"
@@ -118,7 +118,7 @@ export function ArtDirectedQuote({ progress, staticMode = false }: ArtDirectedQu
           </span>
         </span>
 
-        <span className="block overflow-hidden pb-1.5">
+        <span className="block overflow-hidden pb-2.5">
           <span
             data-quote-line="2"
             className="block italic font-normal nature-editorial-botanical will-change-transform"
@@ -131,7 +131,7 @@ export function ArtDirectedQuote({ progress, staticMode = false }: ArtDirectedQu
           </span>
         </span>
 
-        <span className="block overflow-hidden pb-2">
+        <span className="block overflow-hidden pb-2.5">
           <span
             data-quote-line="3"
             className="block font-medium nature-editorial-ink will-change-transform"

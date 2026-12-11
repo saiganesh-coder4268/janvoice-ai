@@ -236,6 +236,7 @@ export interface TranslationDictionary {
     };
     section3: {
       eyebrow: string;
+      stageBadgePrefix: string;
       spokenHeadline: string;
       spokenBody: string;
       spokenCardMode: string;

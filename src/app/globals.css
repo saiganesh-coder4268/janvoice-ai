@@ -288,12 +288,22 @@ html[data-accent="cinematic"] {
   }
 }
 
-/* Prevent Indic vowel-mark clipping in tight headlines */
-:lang(te) h1,
-:lang(te) h2,
-:lang(hi) h1,
-:lang(hi) h2 {
-  line-height: 1.2;
+/* Prevent Indic vowel-mark clipping and broken conjuncts across tight headings & labels */
+html[lang="te"] h1,
+html[lang="te"] h2,
+html[lang="te"] h3,
+html[lang="te"] blockquote,
+html[lang="hi"] h1,
+html[lang="hi"] h2,
+html[lang="hi"] h3,
+html[lang="hi"] blockquote {
+  letter-spacing: 0 !important;
+  line-height: 1.24 !important;
+}
+
+html[lang="te"] [class*="tracking-["],
+html[lang="hi"] [class*="tracking-["] {
+  letter-spacing: 0.02em;
 }
 
 @media print {
