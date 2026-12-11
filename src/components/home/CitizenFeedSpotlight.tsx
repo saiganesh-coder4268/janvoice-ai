@@ -52,8 +52,8 @@ export function CitizenFeedSpotlight({ complaints }: { complaints: Complaint[] }
       {/* Left-Aligned Swiss Editorial Header + Underline Filter Tabs */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b border-border pb-6">
         <div className="space-y-3 max-w-2xl">
-          <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
-            <span className="h-1.5 w-1.5 bg-blue-600 inline-block" />
+          <div className="flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            <span aria-hidden="true" className="h-px w-4 bg-blue-600/80 inline-block" />
             <span>{t.home.spotlight.eyebrow}</span>
           </div>
           <h2 className="text-3xl sm:text-4xl lg:text-[44px] font-semibold tracking-[-0.03em] leading-[1.08] text-foreground">
@@ -76,7 +76,7 @@ export function CitizenFeedSpotlight({ complaints }: { complaints: Complaint[] }
                 key={cat}
                 type="button"
                 onClick={() => handleSelectCategory(cat)}
-                className={`pb-2 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors cursor-pointer ${
+                className={`pb-2 text-xs font-semibold tracking-wide border-b-2 transition-colors cursor-pointer ${
                   isSelected
                     ? "border-blue-600 text-foreground font-semibold"
                     : "border-transparent text-muted-foreground hover:text-foreground"

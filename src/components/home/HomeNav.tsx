@@ -14,6 +14,7 @@ import { DynamicUtilityIsland } from "@/components/nav/DynamicUtilityIsland";
 import { LanguageIsland } from "@/components/nav/LanguageIsland";
 import ProfilePanel from "@/components/profile/ProfilePanel";
 import { prewarmLivingCityStory } from "@/components/how-it-works/living-city/livingCityPreload";
+import { prefetchRouteOnce } from "@/lib/nav/prefetchOnce";
 
 export function HomeNav() {
   const pathname = usePathname();
@@ -33,6 +34,13 @@ export function HomeNav() {
   }, []);
 
   const navItems = getPrimaryNavItems(pathname, t);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      prefetchRouteOnce(router, "/");
+    }, 300);
+    return () => window.clearTimeout(id);
+  }, [pathname, router]);
 
   const handleMobileSearch = (e: FormEvent) => {
     e.preventDefault();
@@ -56,6 +64,8 @@ export function HomeNav() {
           <div className="pointer-events-auto justify-self-start flex items-center gap-2 shrink-0">
             <Link
               href="/"
+              prefetch={true}
+              onPointerEnter={() => prefetchRouteOnce(router, "/")}
               className="group relative flex h-11 items-center shrink-0 rounded-[14px] px-3 janvoice-dock-surface transition-transform duration-200 hover:-translate-y-px"
             >
               <Image

@@ -166,7 +166,7 @@ function ProfilePageContent() {
     return (
       <main className="flex-1 w-full max-w-[920px] mx-auto px-4 sm:px-7 py-14">
         <div className="rounded-2xl border border-border bg-card p-8 sm:p-10 text-center space-y-4">
-          <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-blue-600 dark:text-blue-400 font-semibold">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-600 dark:text-blue-400">
             Civic Contributor Profile
           </p>
           <h1 className="font-serif text-3xl font-semibold text-foreground">
@@ -336,7 +336,7 @@ function ProfilePageContent() {
           {/* Key Quantitative Standing + Highest Medal */}
           <div className="flex items-center gap-5 shrink-0 border-t md:border-t-0 md:border-l border-border/70 pt-4 md:pt-0 md:pl-6">
             <div>
-              <p className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
+              <p className="text-xs font-medium text-muted-foreground">
                 Quality Score
               </p>
               <p className="font-serif text-3xl font-semibold text-foreground tabular-nums">

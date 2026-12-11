@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { APIProvider, Map, AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
 import { ArrowUpRight, Info, MapPin, X } from "lucide-react";
@@ -86,6 +86,14 @@ export function getJanVoiceMarkerStyle(score: number | string, status: string) {
   return { bg: "#A855F7", glow: "0 0 6px rgba(168,85,247,0.5)", blink: true };
 }
 
+const subscribeDesktopViewport = (cb: () => void) => {
+  const mq = window.matchMedia("(min-width: 1024px)");
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+};
+const getDesktopViewportSnapshot = () => window.matchMedia("(min-width: 1024px)").matches;
+const getDesktopViewportServerSnapshot = () => true;
+
 export function LiveHeroMap({
   complaints,
   source,
@@ -95,10 +103,20 @@ export function LiveHeroMap({
   source: "firestore" | "demo";
   fullBleed?: boolean;
 }) {
+  const isDesktop = useSyncExternalStore(
+    subscribeDesktopViewport,
+    getDesktopViewportSnapshot,
+    getDesktopViewportServerSnapshot
+  );
   const { t } = useI18n();
   const [activeComplaint, setActiveComplaint] = useState<Complaint | null>(null);
   const [globalZoom, setGlobalZoom] = useState(13);
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
+
+  // Never mount two hidden/visible Google Maps instances simultaneously on `/`
+  if (fullBleed ? !isDesktop : isDesktop) {
+    return null;
+  }
 
   const sortedComplaints = [...complaints].sort((a, b) => {
     if (a.status === "resolved" && b.status !== "resolved") return 1;
@@ -165,19 +183,12 @@ export function LiveHeroMap({
                   onClick={() => setActiveComplaint(complaint)}
                 >
                   <div
-                    className={`${markerSize} rounded-full border-white shadow-lg cursor-pointer hover:scale-110 transition-all relative`}
+                    className={`${markerSize} rounded-full border-white shadow-lg cursor-pointer hover:scale-110 transition-transform duration-150 relative`}
                     style={{
                       backgroundColor: style.bg,
                       boxShadow: style.glow,
                     }}
-                  >
-                    {style.blink && (
-                      <div
-                        className="absolute inset-0 rounded-full animate-ping opacity-30"
-                        style={{ backgroundColor: style.bg, animationDuration: "2s" }}
-                      />
-                    )}
-                  </div>
+                  />
                 </AdvancedMarker>
               );
             })}
@@ -197,14 +208,18 @@ export function LiveHeroMap({
           fullBleed ? "top-20 lg:top-24" : "top-4"
         }`}
       >
-        <div className="flex items-center gap-2.5 bg-card border border-border px-3 py-1.5 rounded-md shadow-sm">
-          <span className="h-2 w-2 rounded-full bg-emerald-500" />
-          <span className="font-mono text-[11px] font-medium text-foreground tabular-nums">
+        <div className="flex items-center gap-2.5 bg-card/95 border border-border px-3 py-1.5 rounded-lg shadow-xs">
+          <span
+            aria-hidden="true"
+            className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"
+          />
+          <span className="text-[12px] font-medium text-foreground tabular-nums">
             {complaints.length} {source === "firestore" ? t.home.hero.liveSignals : t.home.hero.activeSignals}
           </span>
           <Link
             href="/map"
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline border-l border-border pl-2.5"
+            prefetch={true}
+            className="inline-flex items-center gap-1 text-[12px] font-semibold text-blue-600 dark:text-blue-400 hover:underline border-l border-border pl-2.5"
           >
             <span>{t.home.hero.fullMap}</span>
             <ArrowUpRight className="w-3 h-3" />

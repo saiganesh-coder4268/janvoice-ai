@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -14,6 +14,7 @@ import { getPrimaryNavItems } from "@/components/nav/primaryNav";
 import { DynamicUtilityIsland } from "@/components/nav/DynamicUtilityIsland";
 import { LanguageIsland } from "@/components/nav/LanguageIsland";
 import ProfilePanel from "../profile/ProfilePanel";
+import { prefetchRouteOnce } from "@/lib/nav/prefetchOnce";
 import {
   CivicDashboardGlyph,
   CivicFeedGlyph,
@@ -41,6 +42,13 @@ export default function TopBar({ tabs = [] }: TopBarProps) {
   const [mobileQuery, setMobileQuery] = useState("");
 
   const primaryItems = getPrimaryNavItems(pathname, t);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      prefetchRouteOnce(router, "/");
+    }, 220);
+    return () => window.clearTimeout(id);
+  }, [pathname, router]);
 
   const subTabs = tabs.map((tab) => {
     const isRootSegment = tab.href === "/mp" || tab.href === "/citizen";
@@ -89,6 +97,8 @@ export default function TopBar({ tabs = [] }: TopBarProps) {
           <div className="pointer-events-auto justify-self-start flex items-center gap-2 shrink-0">
             <Link
               href="/"
+              prefetch={true}
+              onPointerEnter={() => prefetchRouteOnce(router, "/")}
               className={`flex items-center shrink-0 transition-transform duration-200 hover:-translate-y-px ${
                 subTabs.length > 0
                   ? "h-11 rounded-[12px] px-1.5"

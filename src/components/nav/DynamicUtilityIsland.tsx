@@ -390,7 +390,7 @@ export function DynamicUtilityIsland({
               role="listbox"
               aria-label={t.language.switchLanguage}
             >
-              <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-[0.18em] text-muted-foreground">
+              <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                 {t.language.switchLanguage}
               </div>
               {SUPPORTED_LOCALES.map((item) => {
@@ -430,7 +430,7 @@ export function DynamicUtilityIsland({
               className="hidden sm:block absolute right-0 top-[calc(100%+8px)] w-80 rounded-[14px] border border-border bg-card shadow-[0_14px_36px_-8px_rgba(15,23,42,0.18)] overflow-hidden z-[95]"
             >
               <div className="px-3.5 py-2.5 border-b border-border/70 flex items-center justify-between">
-                <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                   {t.searchPage.title}
                 </span>
                 <Link
@@ -497,7 +497,7 @@ export function DynamicUtilityIsland({
               <div className="px-3.5 py-2.5 border-b border-border/70 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-foreground">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-foreground">
                     {t.notifications.title}
                   </span>
                 </div>

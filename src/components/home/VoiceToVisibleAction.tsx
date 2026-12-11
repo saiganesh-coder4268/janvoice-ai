@@ -112,9 +112,14 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
   useEffect(() => {
     const id = requestAnimationFrame(() => {
       setMounted(true);
-      setGrainTileUrl(getCachedFilmGrainTile());
     });
-    return () => cancelAnimationFrame(id);
+    const grainTimer = window.setTimeout(() => {
+      setGrainTileUrl(getCachedFilmGrainTile());
+    }, 850);
+    return () => {
+      cancelAnimationFrame(id);
+      window.clearTimeout(grainTimer);
+    };
   }, []);
 
   const story = useMemo(() => selectSection3Story(complaints), [complaints]);
@@ -124,6 +129,7 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
 
   // Refs for zero-rerender GSAP choreography
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const pinTrackRef = useRef<HTMLDivElement>(null);
   const pinStageRef = useRef<HTMLDivElement>(null);
   const scrollTriggerRef = useRef<{ start: number; end: number } | null>(null);
   const ribbonPathRef = useRef<SVGPathElement>(null);
@@ -174,8 +180,9 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
     }
 
     const wrapper = wrapperRef.current;
+    const trackEl = pinTrackRef.current;
     const stageEl = pinStageRef.current;
-    if (!wrapper || !stageEl) return;
+    if (!wrapper || !trackEl || !stageEl) return;
 
     let disposed = false;
     let ctxRevert: (() => void) | null = null;
@@ -186,7 +193,7 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
         import("gsap"),
         import("gsap/ScrollTrigger"),
       ]);
-      if (disposed || !wrapperRef.current || !pinStageRef.current) return;
+      if (disposed || !wrapperRef.current || !pinTrackRef.current || !pinStageRef.current) return;
 
       const gsap = gsapMod.default;
       const ScrollTrigger = stMod.ScrollTrigger;
@@ -237,12 +244,10 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
         const tl = gsap.timeline({
           defaults: { ease: "power3.inOut" },
           scrollTrigger: {
-            trigger: stageEl,
+            trigger: trackEl,
             start: "top top",
-            end: () => `+=${Math.round(window.innerHeight * 3)}`,
-            pin: stageEl,
+            end: "bottom bottom",
             scrub: 0.65,
-            anticipatePin: 1,
             invalidateOnRefresh: true,
             onUpdate: (self) => {
               scrollTriggerRef.current = {
@@ -442,6 +447,14 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
   }, [useDesktopPinned, story]);
 
   const jumpToStage = useCallback((idx: 0 | 1 | 2 | 3) => {
+    const trackEl = pinTrackRef.current;
+    if (trackEl && trackEl.offsetHeight > window.innerHeight + 20) {
+      const trackTop = trackEl.getBoundingClientRect().top + window.scrollY;
+      const scrollable = Math.max(1, trackEl.offsetHeight - window.innerHeight);
+      const targetY = trackTop + scrollable * STAGE_HOLD_FRACTIONS[idx];
+      window.scrollTo({ top: Math.round(targetY), behavior: "smooth" });
+      return;
+    }
     const stBounds = scrollTriggerRef.current;
     if (stBounds && stBounds.end > stBounds.start) {
       const targetY =
@@ -538,19 +551,23 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
       </div>
 
       {/* ================================================================
-          DESKTOP PINNED CINEMATIC NARRATIVE (>= 1024px & motion-safe)
+          DESKTOP STICKY CINEMATIC TRACK (>= 1024px & motion-safe)
+          Fixed 400dvh outer track prevents post-hydration layout shifts (CLS = 0)
          ================================================================ */}
-      {useDesktopPinned ? (
+      <div
+        ref={pinTrackRef}
+        className="hidden lg:block motion-reduce:hidden relative h-[400dvh]"
+      >
         <div
           ref={pinStageRef}
-          className="relative w-full min-h-[100dvh] flex flex-col justify-between pt-20 pb-7 px-5 sm:px-8 lg:px-12 overflow-x-clip"
+          className="sticky top-0 w-full h-[100dvh] flex flex-col justify-between pt-20 pb-7 px-5 sm:px-8 lg:px-12 overflow-x-clip"
         >
           <div className="max-w-[1440px] w-full mx-auto flex-1 flex flex-col justify-between gap-4">
             {/* Top Editorial Progression Rail + Brand-Blue Connecting Ribbon */}
             <div className="relative pt-1 pb-3.5 border-b border-white/10 flex items-center justify-between gap-6">
               <div className="flex items-center gap-3">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#2563EB]" />
-                <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#CBD5E1]">
+                <span aria-hidden="true" className="h-px w-5 bg-blue-500/80" />
+                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#CBD5E1]">
                   {s3.eyebrow}
                 </span>
               </div>
@@ -612,9 +629,11 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
                     ref={(el) => {
                       headlineRefs.current[stage.idx] = el;
                     }}
-                    className="[grid-area:1/1] space-y-6 pb-2"
+                    className={`[grid-area:1/1] space-y-6 pb-2 ${
+                      stage.idx === 0 ? "opacity-100" : "opacity-0 pointer-events-none"
+                    }`}
                   >
-                    <p className="font-mono text-xs uppercase tracking-[0.22em] text-blue-400">
+                    <p className="font-mono text-xs uppercase tracking-[0.2em] text-blue-400 tabular-nums">
                       {stage.num} / 04
                     </p>
 
@@ -666,19 +685,20 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
             <div className="pt-3 border-t border-white/10">{footerFootnote}</div>
           </div>
         </div>
-      ) : (
-        /* ================================================================
-           TABLET / MOBILE & REDUCED MOTION STACKED STAGES
-           ================================================================ */
-        <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 pb-12 space-y-6">
-          {/* Top Eyebrow */}
-          <div className="pt-8 pb-5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#2563EB]" />
-              <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#CBD5E1]">
-                {s3.eyebrow}
-              </span>
-            </div>
+      </div>
+
+      {/* ================================================================
+          TABLET / MOBILE & REDUCED MOTION STACKED STAGES
+         ================================================================ */}
+      <div className="lg:hidden motion-reduce:block max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 pb-12 space-y-6">
+        {/* Top Eyebrow */}
+        <div className="pt-8 pb-5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span aria-hidden="true" className="h-px w-5 bg-blue-500/80" />
+            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#CBD5E1]">
+              {s3.eyebrow}
+            </span>
+          </div>
             {story.aggregateStats && (
               <span className="font-mono text-xs tabular-nums text-[#CBD5E1]">
                 {story.aggregateStats.resolvedCount} / {story.aggregateStats.totalCount}{" "}
@@ -750,7 +770,6 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
 
           <div className="pt-4 border-t border-white/10">{footerFootnote}</div>
         </div>
-      )}
 
       {/* Eased Bottom Edge Blend out of #0B1220 into Next Band */}
       <div

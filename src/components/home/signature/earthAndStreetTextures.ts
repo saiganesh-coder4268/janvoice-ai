@@ -92,8 +92,8 @@ const CONTINENT_POLYGONS: Array<Array<[number, number]>> = [
 ];
 
 function buildMotherEarthMaps() {
-  const W = 1536;
-  const H = 768;
+  const W = 512;
+  const H = 256;
 
   // Step 1: Rasterize clean land silhouette mask using geographic coordinates
   const maskCanvas = document.createElement("canvas");
@@ -122,7 +122,7 @@ function buildMotherEarthMaps() {
   const blurCtx = blurCanvas.getContext("2d");
   let maskData: Uint8ClampedArray;
   if (blurCtx) {
-    blurCtx.filter = "blur(4px)";
+    blurCtx.filter = "blur(2px)";
     blurCtx.drawImage(maskCanvas, 0, 0);
     maskData = blurCtx.getImageData(0, 0, W, H).data;
   } else {
@@ -237,21 +237,23 @@ function buildMotherEarthMaps() {
   rCtx.putImageData(rImg, 0, 0);
   bCtx.putImageData(bImg, 0, 0);
 
-  // Wispy faint high-altitude cloud shimmer texture
+  // Wispy faint high-altitude cloud shimmer texture (384x192 for instant frame-budget generation)
+  const CW = 384;
+  const CH = 192;
   const cloudCanvas = document.createElement("canvas");
-  cloudCanvas.width = 768;
-  cloudCanvas.height = 384;
+  cloudCanvas.width = CW;
+  cloudCanvas.height = CH;
   const cCtx = cloudCanvas.getContext("2d")!;
-  const cImg = cCtx.createImageData(768, 384);
-  for (let y = 0; y < 384; y++) {
-    const cNy = y / 384;
-    for (let x = 0; x < 768; x++) {
-      const idx = (y * 768 + x) * 4;
-      const cLon = (x / 768) * Math.PI * 2;
+  const cImg = cCtx.createImageData(CW, CH);
+  for (let y = 0; y < CH; y++) {
+    const cNy = y / CH;
+    for (let x = 0; x < CW; x++) {
+      const idx = (y * CW + x) * 4;
+      const cLon = (x / CW) * Math.PI * 2;
       const wisp = fbm2D(
         Math.cos(cLon) * 4.1 + Math.sin(cLon) * 1.7 + 1.3,
         cNy * 7.2 + Math.sin(cLon) * 3.1 + 2.1,
-        4
+        3
       );
       const alpha = Math.max(0, (wisp - 0.56) / 0.26) * 125;
       cImg.data[idx] = 250;
@@ -488,24 +490,27 @@ function buildDioramaSurfaceMaps() {
   };
 }
 
+let cachedWorldBundle: EarthAndStreetTextures | null = null;
+
+/**
+ * Generates or returns module-cached 2D canvas textures for Section 4 Earth & street diorama.
+ * Keeping CPU-backed CanvasTextures cached ensures SPA return to `/` is instant (~0ms).
+ */
+export function warmEarthAndStreetTextures(): void {
+  if (typeof document === "undefined" || cachedWorldBundle) return;
+  createEarthAndStreetTextures();
+}
+
 export function createEarthAndStreetTextures(): EarthAndStreetTextures {
+  if (cachedWorldBundle) return cachedWorldBundle;
   const earth = buildMotherEarthMaps();
   const street = buildDioramaSurfaceMaps();
 
-  return {
+  cachedWorldBundle = {
     ...earth,
     ...street,
-    dispose: () => {
-      earth.earthColorMap.dispose();
-      earth.earthRoughnessMap.dispose();
-      earth.earthBumpMap.dispose();
-      earth.earthHaloCloudsMap.dispose();
-      street.roadAlbedoMap.dispose();
-      street.kerbAlbedoMap.dispose();
-      street.pavementAlbedoMap.dispose();
-      street.facadeMaps.forEach((f) => f.dispose());
-      street.softMistSprite.dispose();
-      street.cloudPuffSprite.dispose();
-    },
+    // Intentionally retain cached CanvasTexture backing across SPA navigations
+    dispose: () => {},
   };
+  return cachedWorldBundle;
 }

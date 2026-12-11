@@ -323,7 +323,7 @@ export default function MPDashboard() {
         <div className="p-6 border-b border-border">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-base font-semibold tracking-tight text-foreground">{t.mp.dashboard.insightsTitle}</h2>
-            <span className="font-mono text-[10px] uppercase tracking-wider bg-blue-500/12 text-blue-700 dark:text-blue-300 border border-blue-500/25 px-2.5 py-0.5 rounded-md font-semibold">
+            <span className="text-[11px] tracking-wide bg-blue-500/12 text-blue-700 dark:text-blue-300 border border-blue-500/25 px-2.5 py-0.5 rounded-md font-semibold">
               {t.mp.dashboard.geminiBadge}
             </span>
           </div>

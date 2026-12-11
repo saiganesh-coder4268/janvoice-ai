@@ -81,8 +81,8 @@ export function attachLivingCityPhoneRig(
 
   phoneGroup.add(chassis, display, camBump);
 
-  // Elevated up palm (y=10.6, z=3.35) so bottom clears sleeve cuff & screen clears curled knuckles
-  phoneGroup.position.set(-0.25, 10.6, 3.35);
+  // Seated cleanly in palm (+Z = 5.25 so back casing rests behind all curled fingertips & front OLED glass stays 100% clear in Ch2 & Ch6)
+  phoneGroup.position.set(-0.25, 10.6, 5.25);
   phoneGroup.rotation.set(0.16, 0.06, -0.04);
   phoneGroup.visible = false;
 
@@ -103,6 +103,7 @@ export function attachLivingCityPhoneRig(
 
   const distalUncurlBones = [
     "righthandindex2",
+    "righthandindex3",
     "righthandmiddle2",
     "righthandmiddle3",
     "righthandring2",

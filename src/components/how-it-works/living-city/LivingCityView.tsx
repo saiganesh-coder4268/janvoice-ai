@@ -118,7 +118,9 @@ export function LivingCityView() {
       const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       const p = Math.max(0, Math.min(1, window.scrollY / maxS));
       scrollProgressRef.current = p;
-      setIsPlaying((cur) => (cur ? false : cur));
+      if (directorRef.current?.isAutoPlaying()) {
+        setIsPlaying(false);
+      }
       if (hairlineRef.current) {
         hairlineRef.current.style.transform = `scaleX(${p})`;
       }
@@ -132,9 +134,9 @@ export function LivingCityView() {
     let lenis: Lenis | null = null;
     if (!reducedMotion) {
       lenis = new Lenis({
-        lerp: 0.11,
+        lerp: 0.14,
         smoothWheel: true,
-        wheelMultiplier: 0.92,
+        wheelMultiplier: 0.96,
         touchMultiplier: 1.25,
       });
       lenisRef.current = lenis;
@@ -144,13 +146,16 @@ export function LivingCityView() {
         rafId = requestAnimationFrame(raf);
       };
       rafId = requestAnimationFrame(raf);
+    } else {
+      window.addEventListener("scroll", applyScrollProgress, { passive: true });
     }
 
-    window.addEventListener("scroll", applyScrollProgress, { passive: true });
     applyScrollProgress();
 
     return () => {
-      window.removeEventListener("scroll", applyScrollProgress);
+      if (reducedMotion) {
+        window.removeEventListener("scroll", applyScrollProgress);
+      }
       if (rafId) cancelAnimationFrame(rafId);
       if (lenis) {
         lenis.destroy();
@@ -331,7 +336,7 @@ export function LivingCityView() {
         >
           <div className="pointer-events-auto space-y-2 md:space-y-2.5">
             <div
-              className={`font-mono text-[10px] font-semibold uppercase tracking-[0.22em] ${
+              className={`text-[11px] font-semibold uppercase tracking-[0.16em] tabular-nums ${
                 isLightSurface ? "text-blue-700" : "text-sky-300"
               }`}
             >
@@ -373,7 +378,7 @@ export function LivingCityView() {
               <Image src="/janvoice-logo-sticker.png" alt={t.common.appName} width={160} height={44} className="h-7 w-auto object-contain sm:h-8" />
             </div>
 
-            <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.26em] text-emerald-700">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700 tabular-nums">
               {activeChapter.num} · {activeChapter.shortTitle}
             </div>
 
@@ -384,6 +389,7 @@ export function LivingCityView() {
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <Link
                 href="/citizen/new"
+                prefetch={true}
                 onClick={handleExitStory}
                 className="inline-flex items-center gap-2 rounded-full bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white shadow-md transition-colors hover:bg-blue-700"
               >
@@ -393,6 +399,7 @@ export function LivingCityView() {
 
               <Link
                 href="/map"
+                prefetch={true}
                 onClick={handleExitStory}
                 className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white/95 px-6 py-2.5 text-sm font-semibold text-slate-900 shadow-xs transition-colors hover:bg-white"
               >
@@ -403,6 +410,7 @@ export function LivingCityView() {
 
               <Link
                 href="/"
+                prefetch={true}
                 onClick={handleExitStory}
                 className="inline-flex items-center gap-1 rounded-full border border-slate-300/80 bg-white/90 px-4 py-2.5 text-sm font-medium text-slate-800 transition-colors hover:bg-white hover:text-slate-950"
               >
@@ -412,7 +420,7 @@ export function LivingCityView() {
           </div>
 
           <div className="px-4 pb-2 text-center">
-            <span className="inline-block rounded-full border border-slate-200/80 bg-white/92 px-4 py-1.5 font-mono text-[11px] text-slate-700 shadow-xs">
+            <span className="inline-block rounded-full border border-slate-200/80 bg-white/92 px-4 py-1.5 text-[11px] font-medium text-slate-700 shadow-xs">
               {t.howItWorksV3.humanSupportsNote}
             </span>
           </div>

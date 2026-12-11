@@ -220,7 +220,7 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
       {/* Editorial Section Heading & Controlled Category Filters */}
       <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 text-center space-y-5">
         <div className="space-y-3 max-w-2xl mx-auto">
-          <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-muted-foreground">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             {t.home.spotlight.eyebrow}
           </p>
 

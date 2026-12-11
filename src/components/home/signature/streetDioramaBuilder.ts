@@ -105,7 +105,7 @@ export function createStreetDiorama(
     // Sidewalk deck
     addOutlinedBox(2.4, 0.12, 15.4, pavMat, side * 3.45, 0.06, -1.6, 0.24, false, true);
     // Individual raised kerb stone edge bordering asphalt
-    addOutlinedBox(0.18, 0.15, 15.4, kerbMat, side * 2.24, 0.075, -1.6, 0.34, true, true);
+    addOutlinedBox(0.18, 0.15, 15.4, kerbMat, side * 2.24, 0.075, -1.6, 0.34, false, true);
   }
 
   // Storm drain grates tucked neatly along road gutter
@@ -199,23 +199,18 @@ export function createStreetDiorama(
         h + 0.2,
         spec.z,
         0.34,
-        true,
+        false,
         true
       );
 
-      // Concrete chajja window-hood ledge mid-facade overlooking street
-      addOutlinedBox(
-        0.24,
-        0.06,
-        spec.d * 0.78,
-        chajjaMat,
-        roadFacingX - side * 0.11,
-        h * 0.62 + 0.12,
-        spec.z,
-        0.26,
-        true,
-        true
-      );
+      // Concrete chajja window-hood ledge mid-facade overlooking street (clean solid box without extra draw-call outline)
+      const chajjaGeo = new THREE.BoxGeometry(0.24, 0.06, spec.d * 0.78);
+      geometries.push(chajjaGeo);
+      const chajjaMesh = new THREE.Mesh(chajjaGeo, chajjaMat);
+      chajjaMesh.position.set(roadFacingX - side * 0.11, h * 0.62 + 0.12, spec.z);
+      chajjaMesh.castShadow = false;
+      chajjaMesh.receiveShadow = true;
+      group.add(chajjaMesh);
 
       // Ground-floor tilted corrugated storefront awning over shop shutter
       const awningGeo = new THREE.BoxGeometry(0.46, 0.045, spec.d * 0.84);
@@ -223,7 +218,7 @@ export function createStreetDiorama(
       const awningMesh = new THREE.Mesh(awningGeo, awningMats[fIdx % awningMats.length]);
       awningMesh.position.set(roadFacingX - side * 0.2, 0.92, spec.z);
       awningMesh.rotation.z = side * 0.28;
-      awningMesh.castShadow = true;
+      awningMesh.castShadow = false;
       awningMesh.receiveShadow = true;
       group.add(awningMesh);
 
@@ -231,7 +226,7 @@ export function createStreetDiorama(
       if ((bIdx + (side > 0 ? 0 : 1)) % 2 === 0) {
         const tank = new THREE.Mesh(tankGeo, tankMat);
         tank.position.set(xCenter + side * 0.22, h + 0.42, spec.z - 0.35);
-        tank.castShadow = true;
+        tank.castShadow = false;
         group.add(tank);
       }
     }
@@ -242,7 +237,7 @@ export function createStreetDiorama(
     for (const side of [-1, 1]) {
       const bollard = new THREE.Mesh(bollardGeo, bollardMat);
       bollard.position.set(side * 2.24, 0.32, zPos);
-      bollard.castShadow = true;
+      bollard.castShadow = false;
       group.add(bollard);
     }
   }
@@ -282,12 +277,12 @@ export function createStreetDiorama(
       const poleGeo = new THREE.TubeGeometry(armCurve, 18, 0.024, 8, false);
       geometries.push(poleGeo);
       const pole = new THREE.Mesh(poleGeo, lampMetalMat);
-      pole.castShadow = true;
+      pole.castShadow = false;
       group.add(pole);
 
       const base = new THREE.Mesh(lampBaseGeo, lampMetalMat);
       base.position.set(xPole, 0.21, zPos);
-      base.castShadow = true;
+      base.castShadow = false;
       group.add(base);
 
       const bulb = new THREE.Mesh(lampBulbGeo, lampBulbMat);

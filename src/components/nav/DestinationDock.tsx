@@ -1,11 +1,13 @@
 "use client";
 
-import { useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useState, type MouseEvent, type PointerEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { LayoutGroup, motion } from "framer-motion";
 import type { ComponentType } from "react";
 import { prewarmLivingCityStory } from "@/components/how-it-works/living-city/livingCityPreload";
 import { prewarmLeaderboardData } from "@/lib/recognition/client";
+import { prefetchRouteOnce } from "@/lib/nav/prefetchOnce";
 
 export interface DockNavItem {
   id: string;
@@ -41,8 +43,19 @@ export function DestinationDock({
   ariaLabel = "Primary navigation",
   className = "",
 }: DestinationDockProps) {
+  const router = useRouter();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [sheen, setSheen] = useState({ x: 50, y: 50 });
+  const hrefKey = items.map((i) => i.href).join("|");
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      hrefKey.split("|").forEach((href) => {
+        if (href) prefetchRouteOnce(router, href);
+      });
+    }, 320);
+    return () => window.clearTimeout(id);
+  }, [hrefKey, router]);
 
   if (items.length === 0) return null;
 
@@ -73,15 +86,18 @@ export function DestinationDock({
               <Link
                 key={item.id}
                 href={item.href}
+                prefetch={true}
                 onClick={item.onSelect}
                 onPointerEnter={(e) => {
                   if (e.pointerType !== "touch") setHoveredId(item.id);
+                  prefetchRouteOnce(router, item.href);
                   if (isCompass) prewarmLivingCityStory();
                   if (isCommunity) prewarmLeaderboardData();
                 }}
                 onPointerMove={handlePointerMove}
                 onFocus={() => {
                   setHoveredId(item.id);
+                  prefetchRouteOnce(router, item.href);
                   if (isCompass) prewarmLivingCityStory();
                   if (isCommunity) prewarmLeaderboardData();
                 }}

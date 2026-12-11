@@ -467,7 +467,7 @@ function NewComplaintContent() {
 
       {/* Voice Demo Quick-Fill Bar */}
       <div className="mb-6 p-4 rounded-2xl border border-border bg-muted/45">
-        <div className="flex items-center gap-2 mb-2.5 text-[11px] font-mono font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wider">
+        <div className="flex items-center gap-2 mb-2.5 text-xs font-semibold text-blue-600 dark:text-blue-400 tracking-wide">
           <Volume2 className="h-4 w-4" /> {t.citizen.newForm.quickPresetsTitle}
         </div>
         <div className="flex flex-wrap gap-2">

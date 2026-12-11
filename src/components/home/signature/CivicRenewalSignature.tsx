@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { ArchitecturalBackdrop } from "./ArchitecturalBackdrop";
-import { ArtDirectedQuote } from "./ArtDirectedQuote";
+import { ArtDirectedQuote, updateQuoteDomProgress } from "./ArtDirectedQuote";
 import { RenewalFallbackView } from "./RenewalFallbackView";
 import type { CivicRenewalScene as CivicRenewalSceneType } from "./CivicRenewalScene";
 
@@ -36,6 +36,9 @@ export function CivicRenewalSignature() {
   const { t } = useI18n();
   const sectionRef = useRef<HTMLElement>(null);
   const canvasHostRef = useRef<HTMLDivElement>(null);
+  const backdropHostRef = useRef<HTMLDivElement>(null);
+  const quoteHostRef = useRef<HTMLDivElement>(null);
+  const scrollHintRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<CivicRenewalSceneType | null>(null);
   const progressBarRef = useRef<HTMLDivElement>(null);
 
@@ -45,7 +48,8 @@ export function CivicRenewalSignature() {
     getServerFalse
   );
 
-  const [scrollProgress, setScrollProgress] = useState(0);
+  // Quantized discrete stage state (max 5 React updates across full Band 4 scroll -> zero RAF React churn)
+  const [stageIdx, setStageIdx] = useState(0);
 
   useEffect(() => {
     const section = sectionRef.current;
@@ -79,11 +83,25 @@ export function CivicRenewalSignature() {
       const ScrollTrigger = stMod.ScrollTrigger;
       gsap.registerPlugin(ScrollTrigger);
 
+      let lastStage = 0;
       const newEngine = new CivicRenewalScene(canvasHostRef.current, getIsDark(), (p) => {
         if (progressBarRef.current) {
           progressBarRef.current.style.transform = `scaleX(${p.toFixed(4)})`;
         }
-        setScrollProgress(p);
+        if (backdropHostRef.current) {
+          backdropHostRef.current.style.opacity = String(1 - smoothstep(0.74, 0.92, p));
+        }
+        if (scrollHintRef.current) {
+          scrollHintRef.current.style.opacity = p < 0.08 ? "1" : "0";
+        }
+        updateQuoteDomProgress(quoteHostRef.current, smoothstep(0.76, 0.93, p));
+
+        const nextStage =
+          p < 0.13 ? 0 : p < 0.36 ? 1 : p < 0.56 ? 2 : p < 0.78 ? 3 : 4;
+        if (nextStage !== lastStage) {
+          lastStage = nextStage;
+          setStageIdx(nextStage);
+        }
       });
       engine = newEngine;
       sceneRef.current = newEngine;
@@ -115,7 +133,21 @@ export function CivicRenewalSignature() {
       });
     };
 
-    // Defer Three.js + WebGL context creation on `/` until visitor approaches bottom Band 4
+    // Warm CPU textures quietly in idle slice, then boot WebGL comfortably ahead of Section 4
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const warmCpuMaps = () => {
+      void import("./earthAndStreetTextures").then((m) => m.warmEarthAndStreetTextures()).catch(() => {});
+      void import("./wasteTextures").then((m) => m.warmWasteSurfaceMaps()).catch(() => {});
+      void import("./CivicRenewalScene").catch(() => {});
+    };
+    const idleTimer =
+      typeof win.requestIdleCallback === "function"
+        ? win.requestIdleCallback(warmCpuMaps, { timeout: 1400 })
+        : window.setTimeout(warmCpuMaps, 1000);
+
     const proximityIo = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
@@ -123,12 +155,17 @@ export function CivicRenewalSignature() {
           void bootBand4();
         }
       },
-      { rootMargin: "420px 0px" }
+      { rootMargin: "750px 0px" }
     );
     proximityIo.observe(section);
 
     return () => {
       disposed = true;
+      if (typeof win.requestIdleCallback === "function" && typeof win.cancelIdleCallback === "function") {
+        win.cancelIdleCallback(idleTimer);
+      } else {
+        window.clearTimeout(idleTimer);
+      }
       proximityIo.disconnect();
       st?.kill();
       visIo?.disconnect();
@@ -149,20 +186,8 @@ export function CivicRenewalSignature() {
     );
   }
 
-  const stageIdx =
-    scrollProgress < 0.13
-      ? 0
-      : scrollProgress < 0.36
-      ? 1
-      : scrollProgress < 0.56
-      ? 2
-      : scrollProgress < 0.78
-      ? 3
-      : 4;
-
   const chapters = t.home.signature.chapters;
   const activeLabel = chapters[stageIdx]?.label || chapters[0]?.label;
-  const quoteReveal = smoothstep(0.76, 0.93, scrollProgress);
 
   return (
     <section
@@ -172,8 +197,14 @@ export function CivicRenewalSignature() {
     >
       {/* Continuous Unified Stage Immediately Before Footer */}
       <div className="sticky top-0 h-[100dvh] w-full overflow-hidden flex items-center justify-center bg-background">
-        {/* Layer 1: Subtle Illustrated Drafting Contour Ground */}
-        <ArchitecturalBackdrop progress={scrollProgress} />
+        {/* Layer 1: Subtle Illustrated Drafting Contour Ground (imperative opacity updates) */}
+        <div
+          ref={backdropHostRef}
+          className="absolute inset-0 pointer-events-none"
+          aria-hidden="true"
+        >
+          <ArchitecturalBackdrop progress={0} />
+        </div>
 
         {/* Layer 2: Continuous 3D Miniature Street + Waste Sphere + Mother Earth + Soft Clouds */}
         <div
@@ -183,25 +214,26 @@ export function CivicRenewalSignature() {
         />
 
         {/* Layer 3: Editorial Conclusion Emerges Smoothly Out of Earth & Cloud Dissolve */}
-        <div className="relative z-10 w-full pointer-events-none">
-          <ArtDirectedQuote progress={quoteReveal} />
+        <div ref={quoteHostRef} className="relative z-10 w-full pointer-events-none">
+          <ArtDirectedQuote progress={0} />
         </div>
 
-        {/* Fine Bottom-Left Stage Indicator */}
-        <div className="absolute bottom-6 left-5 sm:left-10 z-20 pointer-events-none inline-flex items-center gap-2.5 bg-background/85 backdrop-blur-sm border border-border/60 px-2.5 py-1 rounded-sm">
-          <span className="h-1.5 w-1.5 bg-blue-600 inline-block" />
-          <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-foreground/85">
+        {/* Fine Bottom-Left Stage Indicator (solid high-contrast surface -> zero backdrop blur over WebGL) */}
+        <div className="absolute bottom-6 left-5 sm:left-10 z-20 pointer-events-none inline-flex items-center gap-2.5 bg-background/95 border border-border/75 px-3 py-1 rounded-md shadow-xs">
+          <span aria-hidden="true" className="h-px w-3.5 bg-blue-600 inline-block" />
+          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-foreground/85">
             {activeLabel}
           </span>
         </div>
 
         {/* Subtle Entrance Scroll Instruction */}
         <div
+          ref={scrollHintRef}
           aria-hidden="true"
-          className="absolute bottom-6 right-5 sm:right-10 z-20 pointer-events-none transition-opacity duration-300 bg-background/85 backdrop-blur-sm border border-border/60 px-2.5 py-1 rounded-sm"
-          style={{ opacity: scrollProgress < 0.08 ? 1 : 0 }}
+          className="absolute bottom-6 right-5 sm:right-10 z-20 pointer-events-none transition-opacity duration-300 bg-background/95 border border-border/75 px-3 py-1 rounded-md shadow-xs"
+          style={{ opacity: 1 }}
         >
-          <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-foreground/80">
+          <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-foreground/80">
             {t.home.signature.scrollHint}
           </span>
         </div>

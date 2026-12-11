@@ -86,6 +86,10 @@ export class CivicRenewalScene {
   private isVisible = true;
   private onProgressSync?: (p: number) => void;
   private lastSyncedProgress = -1;
+  private lastShadowProgress = -1;
+  private activeDpr = 1;
+  private slowFrameCount = 0;
+  private lastRafTime = 0;
 
   private disposables: Array<{ dispose: () => void }> = [];
 
@@ -105,13 +109,24 @@ export class CivicRenewalScene {
       alpha: true,
       powerPreference: "high-performance",
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    let isSoftwareGl = false;
+    try {
+      const gl = this.renderer.getContext();
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      if (dbg) {
+        const ren = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "");
+        isSoftwareGl = /swiftshader|llvmpipe|softpipe|mesa/i.test(ren);
+      }
+    } catch {}
+    this.activeDpr = isSoftwareGl ? 0.72 : Math.min(window.devicePixelRatio || 1, 1.5);
+    this.renderer.setPixelRatio(this.activeDpr);
     this.renderer.setSize(width, height);
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = !isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.domElement.style.display = "block";
     this.renderer.domElement.style.width = "100%";
     this.renderer.domElement.style.height = "100%";
@@ -135,7 +150,7 @@ export class CivicRenewalScene {
     this.keyLight = new THREE.DirectionalLight("#fffaf0", initialDark ? 2.15 : 1.95);
     this.keyLight.position.set(5.2, 8.6, 5.8);
     this.keyLight.castShadow = true;
-    this.keyLight.shadow.mapSize.set(1024, 1024);
+    this.keyLight.shadow.mapSize.set(512, 512);
     this.keyLight.shadow.camera.near = 1;
     this.keyLight.shadow.camera.far = 26;
     this.keyLight.shadow.camera.left = -6.5;
@@ -179,8 +194,36 @@ export class CivicRenewalScene {
     this.buildScatteredWasteActors();
     this.bindEvents();
 
+    // Warm initial Street + Waste shaders now; compile Earth & Clouds quietly on next frame so scroll never stalls >400ms
+    this.updateFrame(0, 0.016);
+    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.compile(this.scene, this.camera);
+
     this.clock.start();
+    this.lastRafTime = performance.now();
     this.animate();
+
+    requestAnimationFrame(() => {
+      if (this.disposed) return;
+      const prevEarth = this.earthRig.earthGroup.visible;
+      const prevMist = this.earthRig.dissolvePoints.visible;
+      const prevCloudVis = this.earthRig.clouds.map((c) => c.group.visible);
+      this.earthRig.earthGroup.visible = true;
+      this.earthRig.dissolvePoints.visible = true;
+      this.earthRig.clouds.forEach((c) => {
+        c.group.visible = true;
+      });
+      this.renderer.compile(this.earthRig.earthGroup, this.camera, this.scene);
+      this.earthRig.clouds.forEach((c) => {
+        this.renderer.compile(c.group, this.camera, this.scene);
+      });
+      this.renderer.compile(this.earthRig.dissolvePoints, this.camera, this.scene);
+      this.earthRig.earthGroup.visible = prevEarth;
+      this.earthRig.dissolvePoints.visible = prevMist;
+      this.earthRig.clouds.forEach((c, idx) => {
+        c.group.visible = prevCloudVis[idx] ?? false;
+      });
+    });
   }
 
   public setDarkTheme(isDark: boolean) {
@@ -237,16 +280,13 @@ export class CivicRenewalScene {
       ...foilGeos
     );
 
-    const baseBottleMat = new THREE.MeshPhysicalMaterial({
+    const baseBottleMat = new THREE.MeshStandardMaterial({
       color: "#d4e8f4",
-      roughness: 0.09,
-      metalness: 0.02,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
-      ior: 1.49,
+      roughness: 0.14,
+      metalness: 0.08,
       transparent: true,
-      opacity: 0.64,
-      envMapIntensity: 1.85,
+      opacity: 0.68,
+      envMapIntensity: 1.65,
     });
     const baseCapMat = new THREE.MeshStandardMaterial({ color: "#1d5b8f", roughness: 0.36 });
     const baseLabelMat = new THREE.MeshStandardMaterial({
@@ -305,7 +345,7 @@ export class CivicRenewalScene {
       baseFoilMat
     );
 
-    const count = 42;
+    const count = 22;
     const kinds = [
       "bottle",
       "can",
@@ -366,50 +406,44 @@ export class CivicRenewalScene {
         const cMat = reg(baseCapMat, 1);
         const lMat = reg(baseLabelMat, 1);
         const body = new THREE.Mesh(kind === "bottle" ? bottleGeo : dentedBottleGeo, bMat);
-        body.castShadow = true;
+        body.castShadow = i % 2 === 0;
         const cap = new THREE.Mesh(bottleCapGeo, cMat);
         cap.position.y = 0.51;
-        cap.castShadow = true;
         const lbl = new THREE.Mesh(bottleLabelGeo, lMat);
         lbl.position.y = 0.22;
         actorGroup.add(body, cap, lbl);
       } else if (kind === "can") {
         const canMat = reg(baseCanMats[i % baseCanMats.length], 1);
         const mesh = new THREE.Mesh(canGeos[i % canGeos.length], canMat);
-        mesh.castShadow = true;
+        mesh.castShadow = i % 2 === 0;
         actorGroup.add(mesh);
       } else if (kind === "cardboard") {
         const kMat = reg(baseKraftMat, 1);
         const mesh = new THREE.Mesh(cardboardGeos[i % cardboardGeos.length], kMat);
-        mesh.castShadow = true;
+        mesh.castShadow = i % 2 === 0;
         actorGroup.add(mesh);
       } else if (kind === "paperSheet") {
         const pMat = reg(baseNewsMat, 1);
         const mesh = new THREE.Mesh(paperSheetGeos[i % paperSheetGeos.length], pMat);
-        mesh.castShadow = true;
         actorGroup.add(mesh);
       } else if (kind === "paperWad") {
         const pMat = reg(baseNewsMat, 1);
         const mesh = new THREE.Mesh(paperWadGeos[i % paperWadGeos.length], pMat);
-        mesh.castShadow = true;
         actorGroup.add(mesh);
       } else if (kind === "cup") {
         const cupMat = reg(baseCupMat, 1);
         const lidMat = reg(baseLidMat, 1);
         const cup = new THREE.Mesh(cupGeo, cupMat);
-        cup.castShadow = true;
         const lid = new THREE.Mesh(cupLidGeo, lidMat);
         lid.position.y = 0.312;
-        lid.castShadow = true;
         actorGroup.add(cup, lid);
       } else {
         const fMat = reg(baseFoilMat, 1);
         const mesh = new THREE.Mesh(foilGeos[i % foilGeos.length], fMat);
-        mesh.castShadow = true;
         actorGroup.add(mesh);
       }
 
-      const baseScale = 0.72 + rand() * 0.34;
+      const baseScale = 0.8 + rand() * 0.36;
       actorGroup.scale.setScalar(baseScale);
 
       // Scatter onto road, gutter, and raised sidewalks (between x = ±2.8, z = -3.8..+4.2)
@@ -640,16 +674,52 @@ export class CivicRenewalScene {
       this.lastSyncedProgress = p;
       this.onProgressSync(p);
     }
+
+    // Re-rasterize shadows only during diorama/waste movement phases and significant scroll delta
+    if (p < 0.62 && (this.lastShadowProgress < 0 || Math.abs(p - this.lastShadowProgress) >= 0.015)) {
+      this.lastShadowProgress = p;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
   }
 
   private animate = () => {
     if (this.disposed) return;
     this.rafId = requestAnimationFrame(this.animate);
+    const now = performance.now();
+    const rawDelta = now - this.lastRafTime;
+    this.lastRafTime = now;
+
     if (!this.isVisible) {
       this.clock.getDelta();
       return;
     }
+
+    // Automatically back off shadow map & pixel ratio on slow/software GPUs so scrolling stays smooth
+    if (rawDelta > 45) {
+      this.slowFrameCount++;
+      if (this.slowFrameCount >= 3) {
+        if (this.renderer.shadowMap.enabled) {
+          this.renderer.shadowMap.enabled = false;
+        }
+        if (this.activeDpr > 0.7) {
+          this.activeDpr = Math.max(0.7, this.activeDpr * 0.72);
+          this.renderer.setPixelRatio(this.activeDpr);
+        }
+        this.slowFrameCount = 0;
+      }
+    } else if (rawDelta < 28) {
+      this.slowFrameCount = Math.max(0, this.slowFrameCount - 1);
+    }
+
     const dt = Math.min(this.clock.getDelta(), 0.05) || 0.016;
+    const isQuoteSettled =
+      this.smoothProgress >= 0.94 &&
+      Math.abs(this.targetProgress - this.smoothProgress) < 0.0004 &&
+      Math.abs(this.pointerX - this.smoothPointerX) < 0.004;
+    if (isQuoteSettled) {
+      return;
+    }
+
     this.simElapsed += dt;
     this.updateFrame(this.simElapsed, dt);
     this.renderer.render(this.scene, this.camera);

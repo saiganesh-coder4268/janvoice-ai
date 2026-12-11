@@ -28,31 +28,31 @@ export interface WasteTextureBundle {
  */
 function buildStudioEnvMap(renderer: THREE.WebGLRenderer): THREE.Texture {
   const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 256;
+  c.width = 128;
+  c.height = 64;
   const ctx = c.getContext("2d")!;
 
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  const grad = ctx.createLinearGradient(0, 0, 0, 64);
   grad.addColorStop(0.0, "#eef3f8");
   grad.addColorStop(0.45, "#f7f4ec");
   grad.addColorStop(0.55, "#c5ccd4");
   grad.addColorStop(1.0, "#505760");
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillRect(0, 0, 128, 64);
 
   // Clean architectural softbox key specular highlights
-  const softbox1 = ctx.createRadialGradient(148, 82, 6, 148, 82, 92);
+  const softbox1 = ctx.createRadialGradient(37, 20, 2, 37, 20, 23);
   softbox1.addColorStop(0, "rgba(255, 255, 255, 0.98)");
   softbox1.addColorStop(0.45, "rgba(255, 252, 244, 0.45)");
   softbox1.addColorStop(1, "rgba(255, 255, 255, 0)");
   ctx.fillStyle = softbox1;
-  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillRect(0, 0, 128, 64);
 
-  const softbox2 = ctx.createRadialGradient(388, 106, 4, 388, 106, 68);
+  const softbox2 = ctx.createRadialGradient(97, 26, 1, 97, 26, 17);
   softbox2.addColorStop(0, "rgba(220, 236, 255, 0.85)");
   softbox2.addColorStop(1, "rgba(220, 236, 255, 0)");
   ctx.fillStyle = softbox2;
-  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillRect(0, 0, 128, 64);
 
   const equirect = new THREE.CanvasTexture(c);
   equirect.mapping = THREE.EquirectangularReflectionMapping;
@@ -310,34 +310,40 @@ function buildSelectiveLeafSet() {
   return { leafMap, leafRoughness };
 }
 
-export function createWasteTextureBundle(renderer: THREE.WebGLRenderer): WasteTextureBundle {
-  const envMap = buildStudioEnvMap(renderer);
+let cachedWasteSurfaceMaps: Omit<WasteTextureBundle, "envMap" | "dispose"> | null = null;
+
+function getWasteSurfaceMaps(): Omit<WasteTextureBundle, "envMap" | "dispose"> {
+  if (cachedWasteSurfaceMaps) return cachedWasteSurfaceMaps;
   const news = buildNewsprintSet();
   const kraft = buildKraftSet();
   const cans = buildCanSet();
   const packaging = buildFoilAndPackagingMaps();
   const leaves = buildSelectiveLeafSet();
-
-  return {
-    envMap,
+  cachedWasteSurfaceMaps = {
     ...news,
     ...kraft,
     ...cans,
     ...packaging,
     ...leaves,
+  };
+  return cachedWasteSurfaceMaps;
+}
+
+export function warmWasteSurfaceMaps(): void {
+  if (typeof document === "undefined" || cachedWasteSurfaceMaps) return;
+  getWasteSurfaceMaps();
+}
+
+export function createWasteTextureBundle(renderer: THREE.WebGLRenderer): WasteTextureBundle {
+  const envMap = buildStudioEnvMap(renderer);
+  const surfaces = getWasteSurfaceMaps();
+
+  return {
+    envMap,
+    ...surfaces,
+    // Dispose per-renderer PMREM envMap only; cached CanvasTextures persist cleanly across routes
     dispose: () => {
       envMap.dispose();
-      news.newsprintMap.dispose();
-      news.newsprintBump.dispose();
-      kraft.kraftMap.dispose();
-      kraft.kraftBump.dispose();
-      cans.canMaps.forEach((t) => t.dispose());
-      cans.canRoughness.dispose();
-      packaging.foilMap.dispose();
-      packaging.cupSleeveMap.dispose();
-      packaging.bottleLabelMap.dispose();
-      leaves.leafMap.dispose();
-      leaves.leafRoughness.dispose();
     },
   };
 }

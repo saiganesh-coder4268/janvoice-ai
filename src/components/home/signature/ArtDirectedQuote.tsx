@@ -22,6 +22,44 @@ function easeOutCubic(t: number) {
  * Uses fine botanical leaf-vein internal ink shading and delicate herbarium line framing
  * with verified WCAG high contrast across both light paper and dark obsidian canvases.
  */
+export function updateQuoteDomProgress(root: HTMLElement | null, progress: number) {
+  if (!root) return;
+  const p = clamp01(progress);
+  const line1P = easeOutCubic(p / 0.42);
+  const line2P = easeOutCubic((p - 0.14) / 0.44);
+  const line3P = easeOutCubic((p - 0.28) / 0.46);
+  const metaP = easeOutCubic((p - 0.46) / 0.36);
+  const containerOpacity = clamp01(p * 3.4);
+
+  const qRoot = root.querySelector<HTMLElement>("[data-quote-root]");
+  if (qRoot) qRoot.style.opacity = containerOpacity.toFixed(4);
+  const qHeader = root.querySelector<HTMLElement>("[data-quote-header]");
+  if (qHeader) {
+    qHeader.style.opacity = line1P.toFixed(4);
+    qHeader.style.transform = `translate3d(0, ${((1 - line1P) * 12).toFixed(2)}px, 0)`;
+  }
+  const l1 = root.querySelector<HTMLElement>("[data-quote-line='1']");
+  if (l1) {
+    l1.style.opacity = line1P.toFixed(4);
+    l1.style.transform = `translate3d(0, ${((1 - line1P) * 26).toFixed(2)}px, 0)`;
+  }
+  const l2 = root.querySelector<HTMLElement>("[data-quote-line='2']");
+  if (l2) {
+    l2.style.opacity = line2P.toFixed(4);
+    l2.style.transform = `translate3d(0, ${((1 - line2P) * 26).toFixed(2)}px, 0)`;
+  }
+  const l3 = root.querySelector<HTMLElement>("[data-quote-line='3']");
+  if (l3) {
+    l3.style.opacity = line3P.toFixed(4);
+    l3.style.transform = `translate3d(0, ${((1 - line3P) * 26).toFixed(2)}px, 0)`;
+  }
+  const qMeta = root.querySelector<HTMLElement>("[data-quote-meta]");
+  if (qMeta) {
+    qMeta.style.opacity = metaP.toFixed(4);
+    qMeta.style.transform = `translate3d(0, ${((1 - metaP) * 14).toFixed(2)}px, 0)`;
+  }
+}
+
 export function ArtDirectedQuote({ progress, staticMode = false }: ArtDirectedQuoteProps) {
   const { t } = useI18n();
   const p = staticMode ? 1 : clamp01(progress);
@@ -35,11 +73,13 @@ export function ArtDirectedQuote({ progress, staticMode = false }: ArtDirectedQu
 
   return (
     <div
+      data-quote-root
       className="relative max-w-5xl mx-auto px-6 sm:px-14 py-8 text-center select-none"
       style={{ opacity: containerOpacity }}
     >
       {/* Minimal Nature Herbarium Emblem & Aligned Horizon Rules */}
       <div
+        data-quote-header
         className="flex flex-col items-center gap-3 mb-5 sm:mb-7"
         style={{
           opacity: line1P,
@@ -72,7 +112,7 @@ export function ArtDirectedQuote({ progress, staticMode = false }: ArtDirectedQu
 
         <div className="flex items-center justify-center gap-3.5">
           <span className="h-px w-10 sm:w-14 bg-emerald-800/25 dark:bg-emerald-300/25" />
-          <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.26em] text-muted-foreground">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
             {t.common.appName}
           </span>
           <span className="h-px w-10 sm:w-14 bg-emerald-800/25 dark:bg-emerald-300/25" />
@@ -87,6 +127,7 @@ export function ArtDirectedQuote({ progress, staticMode = false }: ArtDirectedQu
       >
         <span className="block overflow-hidden pb-1.5">
           <span
+            data-quote-line="1"
             className="block font-normal nature-editorial-ink will-change-transform"
             style={{
               opacity: line1P,
@@ -99,6 +140,7 @@ export function ArtDirectedQuote({ progress, staticMode = false }: ArtDirectedQu
 
         <span className="block overflow-hidden pb-1.5">
           <span
+            data-quote-line="2"
             className="block italic font-normal nature-editorial-botanical will-change-transform"
             style={{
               opacity: line2P,
@@ -111,6 +153,7 @@ export function ArtDirectedQuote({ progress, staticMode = false }: ArtDirectedQu
 
         <span className="block overflow-hidden pb-2">
           <span
+            data-quote-line="3"
             className="block font-medium nature-editorial-ink will-change-transform"
             style={{
               opacity: line3P,
@@ -124,6 +167,7 @@ export function ArtDirectedQuote({ progress, staticMode = false }: ArtDirectedQu
 
       {/* Botanical Attribution Divider */}
       <div
+        data-quote-meta
         className="mt-7 sm:mt-9 flex flex-col items-center gap-3 will-change-transform"
         style={{
           opacity: metaP,
@@ -141,7 +185,7 @@ export function ArtDirectedQuote({ progress, staticMode = false }: ArtDirectedQu
             style={{ transform: `scaleX(${metaP})` }}
           />
         </div>
-        <p className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.24em] text-muted-foreground">
+        <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
           {t.home.signature.attribution}
         </p>
       </div>

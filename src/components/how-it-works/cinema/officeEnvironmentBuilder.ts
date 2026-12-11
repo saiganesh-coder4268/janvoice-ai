@@ -196,6 +196,9 @@ export function createOfficeEnvironment(
   let officer: MixamoActorRig | null = null;
 
   const loadOfficeAsync = async () => {
+    const yieldFrame = () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
     const [fDiff, fNor, fRough, fAo] = await Promise.all([
       loadPbrTexture("/story/assets/textures/office_floor_diff.webp", { isColor: true, repeatX: 4, repeatY: 4, maxAnisotropy }),
       loadPbrTexture("/story/assets/textures/office_floor_nor.webp", { repeatX: 4, repeatY: 4, maxAnisotropy }),
@@ -211,31 +214,14 @@ export function createOfficeEnvironment(
     floorMat.color.set("#ffffff");
     floorMat.needsUpdate = true;
 
-    const [
-      deskAsset,
-      chairAsset,
-      lampAsset,
-      cabinetAsset,
-      drawerAsset,
-      booksAsset,
-      binderAsset,
-      plantAsset,
-      ceilingAsset,
-      clockAsset,
-      leonardRig,
-    ] = await Promise.all([
-      loadNormalizedEnvAsset("/story/assets/env/office_desk.glb", { targetHeightMeters: 0.76, maxAnisotropy }),
-      loadNormalizedEnvAsset("/story/assets/env/office_chair.glb", { targetHeightMeters: 0.94, maxAnisotropy }),
-      loadNormalizedEnvAsset("/story/assets/env/desk_lamp.glb", { targetHeightMeters: 0.46, maxAnisotropy }),
-      loadNormalizedEnvAsset("/story/assets/env/wood_cabinet.glb", { targetHeightMeters: 1.52, maxAnisotropy }),
-      loadNormalizedEnvAsset("/story/assets/env/drawer_cabinet.glb", { targetHeightMeters: 0.7, maxAnisotropy }),
-      loadNormalizedEnvAsset("/story/assets/env/books_set.glb", { targetHeightMeters: 0.28, maxAnisotropy }),
-      loadNormalizedEnvAsset("/story/assets/env/binder_notebook.glb", { targetHeightMeters: 0.018, maxAnisotropy }),
-      loadNormalizedEnvAsset("/story/assets/env/potted_plant.glb", { targetHeightMeters: 1.38, maxAnisotropy }),
-      loadNormalizedEnvAsset("/story/assets/env/ceiling_lamp.glb", { targetHeightMeters: 0.34, maxAnisotropy }),
-      loadNormalizedEnvAsset("/story/assets/env/wall_clock.glb", { targetHeightMeters: 0.38, maxAnisotropy }),
+    // Batch 1: Core hero furniture + officer actor (needed immediately when approaching window)
+    const [deskAsset, chairAsset, leonardRig] = await Promise.all([
+      loadNormalizedEnvAsset("/story/assets/env/office_desk.glb", { targetHeightMeters: 0.76, maxAnisotropy, castShadow: false }),
+      loadNormalizedEnvAsset("/story/assets/env/office_chair.glb", { targetHeightMeters: 0.94, maxAnisotropy, castShadow: false }),
       loadMixamoActor("/story/assets/characters/authority_leonard.glb", 1.76),
     ]);
+
+    await leonardRig.loadClip("typing", "/story/assets/clips/typing.json", { loop: false });
 
     // Desk rotated cleanly so wide side faces window (-X); tone down bright white laminate hotspot
     deskAsset.group.traverse((obj) => {
@@ -255,6 +241,32 @@ export function createOfficeEnvironment(
     chairAsset.group.rotation.y = -Math.PI / 2;
     root.add(chairAsset.group);
 
+    // Ground seated Leonard cleanly onto chair bolster (`y = 4.04m`, feet at floor `4.00m`, thighs clear of desk `4.73m`)
+    leonardRig.root.position.set(origin.x + 0.72, origin.y + 0.04, origin.z);
+    leonardRig.root.rotation.y = -Math.PI / 2;
+    root.add(leonardRig.root);
+    officer = leonardRig;
+
+    // Yield one frame before hydrating secondary interior props to keep scroll input responsive
+    await yieldFrame();
+
+    // Batch 2: Secondary office props (`castShadow: false` -> interior pointLight handles room illumination)
+    const [
+      lampAsset,
+      cabinetAsset,
+      drawerAsset,
+      binderAsset,
+      ceilingAsset,
+      clockAsset,
+    ] = await Promise.all([
+      loadNormalizedEnvAsset("/story/assets/env/desk_lamp.glb", { targetHeightMeters: 0.46, maxAnisotropy, castShadow: false }),
+      loadNormalizedEnvAsset("/story/assets/env/wood_cabinet.glb", { targetHeightMeters: 1.52, maxAnisotropy, castShadow: false }),
+      loadNormalizedEnvAsset("/story/assets/env/drawer_cabinet.glb", { targetHeightMeters: 0.7, maxAnisotropy, castShadow: false }),
+      loadNormalizedEnvAsset("/story/assets/env/binder_notebook.glb", { targetHeightMeters: 0.018, maxAnisotropy, castShadow: false }),
+      loadNormalizedEnvAsset("/story/assets/env/ceiling_lamp.glb", { targetHeightMeters: 0.34, maxAnisotropy, castShadow: false, receiveShadow: false }),
+      loadNormalizedEnvAsset("/story/assets/env/wall_clock.glb", { targetHeightMeters: 0.38, maxAnisotropy, castShadow: false, receiveShadow: false }),
+    ]);
+
     lampAsset.group.position.set(22.02, 4.76, -34.92);
     lampAsset.group.rotation.y = Math.PI * 0.24;
     root.add(lampAsset.group);
@@ -262,9 +274,6 @@ export function createOfficeEnvironment(
     binderAsset.group.position.set(22.34, 4.76, -33.42);
     binderAsset.group.rotation.y = 0.22;
     root.add(binderAsset.group);
-
-    booksAsset.group.position.set(24.95, 5.52, -37.25);
-    root.add(booksAsset.group);
 
     cabinetAsset.group.position.set(25.1, 4.0, -37.25);
     cabinetAsset.group.rotation.y = 0;
@@ -274,24 +283,11 @@ export function createOfficeEnvironment(
     drawerAsset.group.rotation.y = -Math.PI / 2;
     root.add(drawerAsset.group);
 
-    plantAsset.group.position.set(20.1, 4.0, -37.05);
-    root.add(plantAsset.group);
-
     ceilingAsset.group.position.set(22.8, 7.01, -33.8);
     root.add(ceilingAsset.group);
 
     clockAsset.group.position.set(25.2, 6.08, -38.34);
     root.add(clockAsset.group);
-
-    await Promise.all([
-      leonardRig.loadClip("typing", "/story/assets/clips/typing.json", { loop: false }),
-    ]);
-
-    // Ground seated Leonard cleanly onto chair bolster (`y = 4.04m`, feet at floor `4.00m`, thighs clear of desk `4.73m`)
-    leonardRig.root.position.set(origin.x + 0.72, origin.y + 0.04, origin.z);
-    leonardRig.root.rotation.y = -Math.PI / 2;
-    root.add(leonardRig.root);
-    officer = leonardRig;
   };
 
   return {

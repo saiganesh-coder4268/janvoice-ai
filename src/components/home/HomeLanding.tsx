@@ -25,10 +25,19 @@ export function HomeLanding() {
   const wardCount = new Set(complaints.map((c) => c.location?.ward).filter(Boolean)).size;
 
   useEffect(() => {
-    // Only prewarm lightweight story JS chunk during idle window so landing remains instant
-    const id = window.setTimeout(() => {
+    // Prewarm the How It Works JS module only during an idle slice so landing paints & scrolling stay instant
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const runPrewarm = () => {
       void import("@/components/how-it-works/living-city/LivingCityDirector").catch(() => {});
-    }, 2400);
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      const idleId = win.requestIdleCallback(runPrewarm, { timeout: 4200 });
+      return () => win.cancelIdleCallback?.(idleId);
+    }
+    const id = window.setTimeout(runPrewarm, 2800);
     return () => window.clearTimeout(id);
   }, []);
 
@@ -62,8 +71,8 @@ export function HomeLanding() {
             {/* Foreground Editorial Statement & Preserved Three Primary Actions */}
             <div className="relative z-20 pointer-events-none flex-1 w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 pt-24 pb-8 lg:pt-28 lg:pb-12 flex flex-col justify-between">
               <div className="max-w-xl xl:max-w-[610px] space-y-6 my-auto pointer-events-auto">
-                <div className="flex items-center gap-2.5 text-[11px] font-mono uppercase tracking-[0.2em] text-muted-foreground">
-                  <span className="h-1.5 w-1.5 rounded-full bg-blue-600 inline-block" />
+                <div className="flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  <span aria-hidden="true" className="h-px w-4 bg-blue-600/80 inline-block" />
                   <span>{t.home.hero.eyebrow}</span>
                 </div>
 

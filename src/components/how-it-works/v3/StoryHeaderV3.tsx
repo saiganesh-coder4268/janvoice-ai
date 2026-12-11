@@ -1,10 +1,13 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { LanguageSwitcher } from "@/components/i18n/LanguageSwitcher";
+import { prefetchRouteOnce } from "@/lib/nav/prefetchOnce";
 
 export interface StoryHeaderChapterItem {
   id: string;
@@ -33,8 +36,18 @@ export function StoryHeaderV3({
   onSelectChapter,
   onExitHome,
 }: StoryHeaderV3Props) {
+  const router = useRouter();
   const { t } = useI18n();
   const clamped = Math.max(0, Math.min(1, scrollProgress));
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      prefetchRouteOnce(router, "/");
+      prefetchRouteOnce(router, "/map");
+      prefetchRouteOnce(router, "/citizen/new");
+    }, 180);
+    return () => window.clearTimeout(id);
+  }, [router]);
 
   return (
     <>
@@ -62,6 +75,8 @@ export function StoryHeaderV3({
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
             <Link
               href="/"
+              prefetch={true}
+              onPointerEnter={() => prefetchRouteOnce(router, "/")}
               onClick={() => onExitHome?.()}
               aria-label={t.howItWorksV3.backToHome}
               className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-medium tracking-wide focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${
@@ -76,6 +91,8 @@ export function StoryHeaderV3({
 
             <Link
               href="/"
+              prefetch={true}
+              onPointerEnter={() => prefetchRouteOnce(router, "/")}
               onClick={() => onExitHome?.()}
               className={`flex min-h-[38px] items-center rounded-xl border px-2.5 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${
                 isLightSurface

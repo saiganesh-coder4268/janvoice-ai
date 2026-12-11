@@ -85,7 +85,7 @@ export function LanguageIsland({ compactSurface = false }: LanguageIslandProps) 
             aria-label={t.language.switchLanguage}
             className="absolute left-0 top-[calc(100%+8px)] w-44 rounded-[14px] border border-border bg-card shadow-[0_14px_36px_-8px_rgba(15,23,42,0.18)] p-1.5 z-[95]"
           >
-            <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-[0.18em] text-muted-foreground">
+            <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
               {t.language.switchLanguage}
             </div>
             {SUPPORTED_LOCALES.map((item) => {

@@ -132,6 +132,8 @@ export async function createInstancedCityBatch(
       inst.setMatrixAt(idx, combined);
     });
     inst.instanceMatrix.needsUpdate = true;
+    inst.matrixAutoUpdate = false;
+    inst.updateMatrix();
     group.add(track(inst));
   }
 

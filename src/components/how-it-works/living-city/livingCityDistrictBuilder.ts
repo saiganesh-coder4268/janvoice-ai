@@ -211,6 +211,11 @@ export function buildLivingCityDistrict(
   };
 
   const root = new THREE.Group();
+  const southBlockGroup = new THREE.Group();
+  const northBlockGroup = new THREE.Group();
+  const avenuePropsGroup = new THREE.Group();
+  const coastHorizonGroup = new THREE.Group();
+  root.add(southBlockGroup, northBlockGroup, avenuePropsGroup, coastHorizonGroup);
   const puddlePos = new THREE.Vector3(-2.25, 0, 0.88);
   const contactTex = track(createSoftContactShadowTexture());
   const contactMat = track(
@@ -802,13 +807,13 @@ export function buildLivingCityDistrict(
   const seaMesh = new THREE.Mesh(track(new THREE.PlaneGeometry(420, 220)), seaMat);
   seaMesh.rotation.x = -Math.PI / 2;
   seaMesh.position.set(0, -0.35, -172);
-  root.add(seaMesh);
+  coastHorizonGroup.add(seaMesh);
 
   // Coastal basalt seawall concrete parapet along promenade (`z = -61.3`)
   const parapet = new THREE.Mesh(track(new THREE.BoxGeometry(92, 0.78, 0.36)), sidewalkMat);
   parapet.position.set(0, 0.55, -61.3);
   parapet.receiveShadow = true;
-  root.add(parapet);
+  coastHorizonGroup.add(parapet);
   // Coastal headland silhouette across bay (`calm horizon closure`)
   const headlandMat = track(new THREE.MeshStandardMaterial({ color: "#27374b", roughness: 0.95 }));
   const hillA = new THREE.Mesh(track(new THREE.ConeGeometry(42, 18, 9)), headlandMat);
@@ -817,7 +822,7 @@ export function buildLivingCityDistrict(
   const hillB = new THREE.Mesh(track(new THREE.ConeGeometry(54, 22, 9)), headlandMat);
   hillB.scale.set(2.5, 1, 1.2);
   hillB.position.set(68, 8.2, -225);
-  root.add(hillA, hillB);
+  coastHorizonGroup.add(hillA, hillB);
 
   // Overhead Practical Streetlights & Dusk-Dawn Lights (`single shadow map architecture -> 60 FPS`)
   const heroLampLight = new THREE.SpotLight("#ffbe76", 26, 22, Math.PI * 0.44, 0.65, 1.3);
@@ -851,9 +856,12 @@ export function buildLivingCityDistrict(
   let tukTuk: THREE.Group | null = null;
   let sedan: THREE.Group | null = null;
 
-  const commList: PlacementSpec[] = [];
-  const aptList: PlacementSpec[] = [];
-  const corniceList: PlacementSpec[] = [];
+  const commSouthList: PlacementSpec[] = [];
+  const commNorthList: PlacementSpec[] = [];
+  const aptSouthList: PlacementSpec[] = [];
+  const aptNorthList: PlacementSpec[] = [];
+  const corniceSouthList: PlacementSpec[] = [];
+  const corniceNorthList: PlacementSpec[] = [];
   const airconList: PlacementSpec[] = [];
   const secLightList: PlacementSpec[] = [];
 
@@ -861,33 +869,41 @@ export function buildLivingCityDistrict(
     const fx = side * 6.82;
     const rotY = side < 0 ? Math.PI / 2 : -Math.PI / 2;
     const zSlots = [
-      15.5, 12.5, 9.5, 6.5, 3.5, 0.5, -2.5, -5.5, -8.5, -11.5, -14.5,
+      9.5, 6.5, 3.5, 0.5, -2.5, -5.5, -8.5, -11.5, -14.5,
       -31.0, -34.0, -37.0, -40.0, -43.0, -46.0, -49.0,
     ];
     zSlots.forEach((bz, idx) => {
       if (side > 0 && bz <= -30.5 && bz >= -38.5) return;
       const pattern = (idx + (side > 0 ? 1 : 0)) % 2;
       const spec: PlacementSpec = { x: fx, y: 1.0, z: bz, rotY };
-      if (pattern === 0) commList.push(spec);
-      else aptList.push(spec);
+      const isSouth = bz > -18;
+      if (pattern === 0) {
+        if (isSouth) commSouthList.push(spec);
+        else commNorthList.push(spec);
+      } else {
+        if (isSouth) aptSouthList.push(spec);
+        else aptNorthList.push(spec);
+      }
 
-      corniceList.push({ x: fx + side * 0.04, y: 16.0, z: bz, rotY });
+      const cSpec = { x: fx + side * 0.04, y: 16.0, z: bz, rotY };
+      if (isSouth) corniceSouthList.push(cSpec);
+      else corniceNorthList.push(cSpec);
 
-      if (idx % 2 === 0) {
+      if (idx % 4 === 0 && bz >= -34 && bz <= 7) {
         airconList.push({ x: fx - side * 0.25, y: 4.35, z: bz + 0.85, rotY });
       }
-      if (pattern === 0) {
+      if (pattern === 0 && idx % 4 === 0 && bz >= -34 && bz <= 7) {
         secLightList.push({ x: fx - side * 0.18, y: 3.35, z: bz, rotY });
       }
     });
   }
 
-  for (const cx of [-20.5, -17.5, -14.5, -11.5, -8.5, 8.5, 11.5, 14.5, 17.5]) {
-    aptList.push({ x: cx, y: 1.0, z: -17.1, rotY: Math.PI });
-    corniceList.push({ x: cx, y: 16.0, z: -17.1, rotY: Math.PI });
+  for (const cx of [-14.5, -11.5, -8.5, 8.5, 11.5]) {
+    aptNorthList.push({ x: cx, y: 1.0, z: -17.1, rotY: Math.PI });
+    corniceNorthList.push({ x: cx, y: 16.0, z: -17.1, rotY: Math.PI });
     if (cx < 0) {
-      commList.push({ x: cx, y: 1.0, z: -28.9, rotY: 0 });
-      corniceList.push({ x: cx, y: 16.0, z: -28.9, rotY: 0 });
+      commNorthList.push({ x: cx, y: 1.0, z: -28.9, rotY: 0 });
+      corniceNorthList.push({ x: cx, y: 16.0, z: -28.9, rotY: 0 });
     }
   }
 
@@ -925,7 +941,6 @@ export function buildLivingCityDistrict(
   const jacarandaList: PlacementSpec[] = [
     { x: -5.4, y: 0.16, z: -13.5, rotY: -0.9 },
     { x: 5.4, y: 0.16, z: -3.8, rotY: 1.2 },
-    { x: 5.4, y: 0.16, z: -34.5, rotY: -0.5 },
   ];
 
   const manholeList: PlacementSpec[] = [
@@ -946,13 +961,13 @@ export function buildLivingCityDistrict(
   ];
 
   const boulderList: PlacementSpec[] = [];
-  for (let bx = -24; bx <= 24; bx += 4.2) {
+  for (let bx = -22.5; bx <= 22.5; bx += 7.5) {
     boulderList.push({
       x: bx + Math.sin(bx) * 0.6,
       y: -0.35,
       z: -63.0 - Math.abs(Math.cos(bx)) * 1.2,
       rotY: bx * 0.7,
-      scale: 1.4 + Math.abs(Math.sin(bx * 1.3)) * 0.8,
+      scale: 1.45 + Math.abs(Math.sin(bx * 1.3)) * 0.75,
     });
   }
 
@@ -1008,15 +1023,19 @@ export function buildLivingCityDistrict(
     sidewalkMat.needsUpdate = true;
 
     const [
-      commB, aptB, lamp1B, tukAsset,
+      commSouthB, commNorthB, aptSouthB, aptNorthB, lamp1B, tukAsset,
     ] = await Promise.all([
-      createInstancedCityBatch("/story/assets/city/bld_commercial_01.glb", 15.0, commList, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/city/bld_apartment_01.glb", 15.0, aptList, maxAnisotropy, track),
+      createInstancedCityBatch("/story/assets/city/bld_commercial_01.glb", 15.0, commSouthList, maxAnisotropy, track),
+      createInstancedCityBatch("/story/assets/city/bld_commercial_01.glb", 15.0, commNorthList, maxAnisotropy, track),
+      createInstancedCityBatch("/story/assets/city/bld_apartment_01.glb", 15.0, aptSouthList, maxAnisotropy, track),
+      createInstancedCityBatch("/story/assets/city/bld_apartment_01.glb", 15.0, aptNorthList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/env/street_lamp_01.glb", 4.9, lamp1List, maxAnisotropy, track, { castShadow: false }),
       loadNormalizedEnvAsset("/story/assets/env/tuk-tuk.glb", { targetHeightMeters: 1.78, maxAnisotropy, castShadow: false }),
     ]);
 
-    root.add(commB.group, aptB.group, lamp1B.group);
+    southBlockGroup.add(commSouthB.group, aptSouthB.group);
+    northBlockGroup.add(commNorthB.group, aptNorthB.group);
+    root.add(lamp1B.group);
 
     tukTuk = tukAsset.group;
     tukTuk.position.set(1.25, 0, 12.0);
@@ -1025,7 +1044,7 @@ export function buildLivingCityDistrict(
     tukShadow.rotation.x = -Math.PI / 2;
     tukShadow.position.y = 0.009;
     tukTuk.add(tukShadow);
-    root.add(tukTuk);
+    avenuePropsGroup.add(tukTuk);
   };
 
   // Wave 2A: critical skyline trim, barriers & trees without blocking first paint
@@ -1033,46 +1052,48 @@ export function buildLivingCityDistrict(
     if (stage2CriticalDone) return;
     stage2CriticalDone = true;
 
-    const [corniceB, jacB, barrierB] = await Promise.all([
-      createInstancedCityBatch("/story/assets/city/bld_cornice_cap.glb", 1.35, corniceList, maxAnisotropy, track),
+    const [corniceSouthB, corniceNorthB, jacB, barrierB] = await Promise.all([
+      createInstancedCityBatch("/story/assets/city/bld_cornice_cap.glb", 1.35, corniceSouthList, maxAnisotropy, track),
+      createInstancedCityBatch("/story/assets/city/bld_cornice_cap.glb", 1.35, corniceNorthList, maxAnisotropy, track),
       createInstancedCityBatch("/story/assets/city/jacaranda_tree.glb", 7.8, jacarandaList, maxAnisotropy, track, { castShadow: false }),
       createInstancedCityBatch("/story/assets/env/concrete_barrier.glb", 0.72, [
         { x: -2.25, y: 0, z: 2.35, rotY: Math.PI / 2 },
         { x: -3.1, y: 0, z: 0.85, rotY: 0.05 },
       ], maxAnisotropy, track, { castShadow: false }),
     ]);
-    root.add(corniceB.group, jacB.group);
+    southBlockGroup.add(corniceSouthB.group);
+    northBlockGroup.add(corniceNorthB.group);
+    avenuePropsGroup.add(jacB.group);
     ch5BarriersGroup.add(barrierB.group);
   };
 
-  // Wave 2B: secondary neighborhood props loaded asynchronously after story actors & workzone are live
+  // Wave 2B: secondary neighborhood props staggered across small async slices so scrolling stays jitter-free
   const prebuildStage2Async = async (maxAnisotropy: number) => {
     if (stage2Done) return;
     stage2Done = true;
 
-    const [
-      poleB, benchB, manholeB, pboxB,
-      hydrant, trashCan, trashBag,
-      airconB, secLightB,
-      lamp2B, planterB, pachiraB,
-      boulderB, coffeeCart, sedanAsset, parkedCar,
-    ] = await Promise.all([
-      createInstancedCityBatch("/story/assets/city/modular_electricity_poles.glb", 6.2, poleList, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/city/modular_street_seating.glb", 0.85, benchList, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/city/water_manhole_cover.glb", 0.06, manholeList, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/city/power_box_01.glb", 0.78, powerBoxList, maxAnisotropy, track),
-      loadNormalizedEnvAsset("/story/assets/env/fire_hydrant.glb", { targetHeightMeters: 0.72, includePattern: /_aged$/i, maxAnisotropy }),
-      loadNormalizedEnvAsset("/story/assets/env/metal_trash_can.glb", { targetHeightMeters: 0.84, includePattern: /^metal_trash_can(_handle|$)/i, excludePattern: /rust|lid/i, maxAnisotropy }),
-      loadNormalizedEnvAsset("/story/assets/city/trashbag.glb", { targetHeightMeters: 0.56, maxAnisotropy }),
-      createInstancedCityBatch("/story/assets/city/exterior_aircon_unit.glb", 0.72, airconList, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/city/security_light.glb", 0.45, secLightList, maxAnisotropy, track, { emissiveBoost: "#ffd296", emissiveIntensity: 1.2 }),
-      createInstancedCityBatch("/story/assets/city/street_lamp_02.glb", 3.6, lamp2List, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/city/planter_box_01.glb", 0.44, planterList, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/city/pachira_aquatica_01.glb", 0.72, planterList.map((p) => ({ ...p, y: 0.44 })), maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/city/boulder_01.glb", 1.8, boulderList, maxAnisotropy, track),
-      loadNormalizedEnvAsset("/story/assets/city/CoffeeCart_01.glb", { targetHeightMeters: 1.85, maxAnisotropy }),
-      loadNormalizedEnvAsset("/story/assets/env/sedan.glb", { targetHeightMeters: 1.48, maxAnisotropy }),
-      loadNormalizedEnvAsset("/story/assets/env/covered_car.glb", { targetHeightMeters: 1.45, maxAnisotropy }),
+    const pauseSlice = (ms = 65) =>
+      new Promise<void>((resolve) =>
+        setTimeout(() => requestAnimationFrame(() => resolve()), ms)
+      );
+
+    // Slice 1: Sidewalk utilities & drainage
+    const [poleB, benchB, manholeB, pboxB] = await Promise.all([
+      createInstancedCityBatch("/story/assets/city/modular_electricity_poles.glb", 6.2, poleList, maxAnisotropy, track, { castShadow: false }),
+      createInstancedCityBatch("/story/assets/city/modular_street_seating.glb", 0.85, benchList, maxAnisotropy, track, { castShadow: false }),
+      createInstancedCityBatch("/story/assets/city/water_manhole_cover.glb", 0.06, manholeList, maxAnisotropy, track, { castShadow: false }),
+      createInstancedCityBatch("/story/assets/city/power_box_01.glb", 0.78, powerBoxList, maxAnisotropy, track, { castShadow: false }),
+    ]);
+    avenuePropsGroup.add(poleB.group, benchB.group, manholeB.group, pboxB.group);
+    await pauseSlice(75);
+
+    // Slice 2: Street corner textures & architectural wall sconces
+    const [hydrant, trashCan, trashBag, airconB, secLightB] = await Promise.all([
+      loadNormalizedEnvAsset("/story/assets/env/fire_hydrant.glb", { targetHeightMeters: 0.72, includePattern: /_aged$/i, maxAnisotropy, castShadow: false }),
+      loadNormalizedEnvAsset("/story/assets/env/metal_trash_can.glb", { targetHeightMeters: 0.84, includePattern: /^metal_trash_can(_handle|$)/i, excludePattern: /rust|lid/i, maxAnisotropy, castShadow: false }),
+      loadNormalizedEnvAsset("/story/assets/city/trashbag.glb", { targetHeightMeters: 0.56, maxAnisotropy, castShadow: false }),
+      createInstancedCityBatch("/story/assets/city/exterior_aircon_unit.glb", 0.72, airconList, maxAnisotropy, track, { castShadow: false }),
+      createInstancedCityBatch("/story/assets/city/security_light.glb", 0.45, secLightList, maxAnisotropy, track, { castShadow: false, emissiveBoost: "#ffd296", emissiveIntensity: 1.2 }),
     ]);
 
     hydrant.group.position.set(-3.75, 0.16, -1.8);
@@ -1093,16 +1114,45 @@ export function buildLivingCityDistrict(
     });
     csInst.instanceMatrix.needsUpdate = true;
 
-    root.add(
-      poleB.group, benchB.group, manholeB.group, pboxB.group,
-      hydrant.group, trashCan.group, trashBag.group, csInst,
-      airconB.group, secLightB.group,
-      lamp2B.group, planterB.group, pachiraB.group, boulderB.group
-    );
+    avenuePropsGroup.add(hydrant.group, trashCan.group, trashBag.group, csInst, airconB.group, secLightB.group);
+    await pauseSlice(75);
+
+    // Slice 3: Coastal promenade lamps, planters & rock breakwater
+    const [lamp2B, planterB, pachiraB] = await Promise.all([
+      createInstancedCityBatch("/story/assets/city/street_lamp_02.glb", 3.6, lamp2List, maxAnisotropy, track, { castShadow: false }),
+      createInstancedCityBatch("/story/assets/city/planter_box_01.glb", 0.44, planterList, maxAnisotropy, track, { castShadow: false }),
+      createInstancedCityBatch("/story/assets/city/pachira_aquatica_01.glb", 0.72, planterList.map((p) => ({ ...p, y: 0.44 })), maxAnisotropy, track, { castShadow: false }),
+    ]);
+
+    const rockGeo = track(new THREE.IcosahedronGeometry(1.15, 1));
+    const rockMat = track(new THREE.MeshStandardMaterial({ color: "#363c44", roughness: 0.94, metalness: 0.04 }));
+    const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, boulderList.length);
+    boulderList.forEach((b, idx) => {
+      const m = new THREE.Matrix4()
+        .makeRotationY(b.rotY ?? 0)
+        .scale(new THREE.Vector3(b.scale ?? 1.5, (b.scale ?? 1.5) * 0.68, (b.scale ?? 1.5) * 0.85))
+        .setPosition(b.x, b.y ?? -0.35, b.z);
+      rockInst.setMatrixAt(idx, m);
+    });
+    rockInst.instanceMatrix.needsUpdate = true;
+    rockInst.matrixAutoUpdate = false;
+    rockInst.updateMatrix();
+    track(rockInst);
+
+    avenuePropsGroup.add(planterB.group, pachiraB.group);
+    coastHorizonGroup.add(lamp2B.group, rockInst);
+    await pauseSlice(75);
+
+    // Slice 4: Vehicles & neighborhood CoffeeCart
+    const [coffeeCart, sedanAsset, parkedCar] = await Promise.all([
+      loadNormalizedEnvAsset("/story/assets/city/CoffeeCart_01.glb", { targetHeightMeters: 1.85, maxAnisotropy, castShadow: false }),
+      loadNormalizedEnvAsset("/story/assets/env/sedan.glb", { targetHeightMeters: 1.48, maxAnisotropy, castShadow: false }),
+      loadNormalizedEnvAsset("/story/assets/env/covered_car.glb", { targetHeightMeters: 1.45, maxAnisotropy, castShadow: false }),
+    ]);
 
     coffeeCart.group.position.set(5.45, 0.16, -16.8);
     coffeeCart.group.rotation.y = -Math.PI * 0.44;
-    root.add(coffeeCart.group);
+    avenuePropsGroup.add(coffeeCart.group);
 
     sedanAsset.group.traverse((obj) => {
       const m = obj as THREE.Mesh;
@@ -1122,7 +1172,7 @@ export function buildLivingCityDistrict(
     const carShadow = new THREE.Mesh(track(new THREE.PlaneGeometry(2.3, 4.3)), contactMat);
     carShadow.rotation.x = -Math.PI / 2;
     carShadow.position.set(2.35, 0.009, -34.5);
-    root.add(parkedCar.group, carShadow);
+    coastHorizonGroup.add(parkedCar.group, carShadow);
 
     sedan = sedanAsset.group;
     sedan.position.set(-14.0, 0, -24.5);
@@ -1160,6 +1210,12 @@ export function buildLivingCityDistrict(
         const u = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
         return u * u * (3 - 2 * u);
       };
+      const inOfficeInterior = globalP >= 0.525 && globalP <= 0.66;
+      const inSouthWorkzone = globalP >= 0.68 && globalP <= 0.84;
+      southBlockGroup.visible = !inOfficeInterior;
+      northBlockGroup.visible = !inSouthWorkzone;
+      avenuePropsGroup.visible = !inOfficeInterior;
+      coastHorizonGroup.visible = globalP >= 0.34 && !inOfficeInterior && !inSouthWorkzone;
       potholeMaps.rippleNormalTex.offset.set(elapsed * 0.022, elapsed * 0.016);
       pulseTex.offset.x = -elapsed * 0.9;
 
