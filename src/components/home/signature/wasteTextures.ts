@@ -6,7 +6,6 @@ function hash2(x: number, y: number): number {
 }
 
 export interface WasteTextureBundle {
-  envMap: THREE.Texture;
   newsprintMap: THREE.CanvasTexture;
   newsprintBump: THREE.CanvasTexture;
   kraftMap: THREE.CanvasTexture;
@@ -21,53 +20,8 @@ export interface WasteTextureBundle {
   dispose: () => void;
 }
 
-/**
- * Neutral architectural daylight studio reflection map via PMREMGenerator so PET bottles,
- * brushed aluminum cans, crinkled foil wrappers, and ceramic/paper cups render authentic
- * specular highlights on both light and dark canvases.
- */
-function buildStudioEnvMap(renderer: THREE.WebGLRenderer): THREE.Texture {
-  const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 64;
-  const ctx = c.getContext("2d")!;
-
-  const grad = ctx.createLinearGradient(0, 0, 0, 64);
-  grad.addColorStop(0.0, "#eef3f8");
-  grad.addColorStop(0.45, "#f7f4ec");
-  grad.addColorStop(0.55, "#c5ccd4");
-  grad.addColorStop(1.0, "#505760");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 128, 64);
-
-  // Clean architectural softbox key specular highlights
-  const softbox1 = ctx.createRadialGradient(37, 20, 2, 37, 20, 23);
-  softbox1.addColorStop(0, "rgba(255, 255, 255, 0.98)");
-  softbox1.addColorStop(0.45, "rgba(255, 252, 244, 0.45)");
-  softbox1.addColorStop(1, "rgba(255, 255, 255, 0)");
-  ctx.fillStyle = softbox1;
-  ctx.fillRect(0, 0, 128, 64);
-
-  const softbox2 = ctx.createRadialGradient(97, 26, 1, 97, 26, 17);
-  softbox2.addColorStop(0, "rgba(220, 236, 255, 0.85)");
-  softbox2.addColorStop(1, "rgba(220, 236, 255, 0)");
-  ctx.fillStyle = softbox2;
-  ctx.fillRect(0, 0, 128, 64);
-
-  const equirect = new THREE.CanvasTexture(c);
-  equirect.mapping = THREE.EquirectangularReflectionMapping;
-  equirect.colorSpace = THREE.SRGBColorSpace;
-
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader();
-  const target = pmrem.fromEquirectangular(equirect);
-  equirect.dispose();
-  pmrem.dispose();
-  return target.texture;
-}
-
 function buildNewsprintSet() {
-  const size = 256;
+  const size = 512;
   const diff = document.createElement("canvas");
   const bump = document.createElement("canvas");
   diff.width = bump.width = size;
@@ -82,33 +36,33 @@ function buildNewsprintSet() {
   bCtx.fillRect(0, 0, size, size);
 
   // Paper fiber speckles & subtle fold weathering
-  for (let i = 0; i < 450; i++) {
+  for (let i = 0; i < 900; i++) {
     const x = hash2(i, 3) * size;
     const y = hash2(i, 7) * size;
-    const w = 1 + hash2(i, 11) * 2;
+    const w = 1 + hash2(i, 11) * 3;
     ctx.fillStyle = i % 3 === 0 ? "rgba(75, 68, 56, 0.08)" : "rgba(255, 252, 245, 0.14)";
-    ctx.fillRect(x, y, w, 1);
+    ctx.fillRect(x, y, w, 1.5);
     bCtx.fillStyle = i % 2 === 0 ? "rgba(220,220,220,0.22)" : "rgba(60,60,60,0.22)";
-    bCtx.fillRect(x, y, w * 1.2, 1.5);
+    bCtx.fillRect(x, y, w * 1.4, 2);
   }
 
   // Masthead bar & 3-column print layout (non-verbal abstract print rules)
   ctx.fillStyle = "#26282b";
-  ctx.fillRect(14, 16, size - 28, 13);
-  ctx.fillRect(14, 33, size - 28, 1);
+  ctx.fillRect(28, 32, size - 56, 26);
+  ctx.fillRect(28, 66, size - 56, 2);
 
   for (let col = 0; col < 3; col++) {
-    const x0 = 14 + col * 79;
+    const x0 = 28 + col * 158;
     ctx.fillStyle = col === 1 ? "rgba(44, 52, 62, 0.2)" : "rgba(38, 40, 44, 0.7)";
     if (col === 1) {
-      ctx.fillRect(x0, 42, 71, 54);
+      ctx.fillRect(x0, 84, 142, 108);
     }
     const startRow = col === 1 ? 8 : 0;
     for (let r = startRow; r < 24; r++) {
-      const y = 42 + r * 8;
-      const lineW = 52 + hash2(col * 31 + r, 5) * 18;
+      const y = 84 + r * 16;
+      const lineW = 104 + hash2(col * 31 + r, 5) * 36;
       ctx.fillStyle = "rgba(38, 40, 44, 0.65)";
-      ctx.fillRect(x0, y, lineW, 2.5);
+      ctx.fillRect(x0, y, lineW, 5);
     }
   }
 
@@ -119,7 +73,7 @@ function buildNewsprintSet() {
 }
 
 function buildKraftSet() {
-  const size = 256;
+  const size = 512;
   const diff = document.createElement("canvas");
   const bump = document.createElement("canvas");
   diff.width = bump.width = size;
@@ -132,24 +86,24 @@ function buildKraftSet() {
   bCtx.fillStyle = "#808080";
   bCtx.fillRect(0, 0, size, size);
 
-  for (let y = 0; y < size; y += 6) {
-    ctx.fillStyle = y % 12 === 0 ? "rgba(68, 44, 22, 0.08)" : "rgba(226, 198, 162, 0.07)";
-    ctx.fillRect(0, y, size, 3);
-    bCtx.fillStyle = y % 12 === 0 ? "#686868" : "#9c9c9c";
-    bCtx.fillRect(0, y, size, 3);
+  for (let y = 0; y < size; y += 10) {
+    ctx.fillStyle = y % 20 === 0 ? "rgba(68, 44, 22, 0.08)" : "rgba(226, 198, 162, 0.07)";
+    ctx.fillRect(0, y, size, 5);
+    bCtx.fillStyle = y % 20 === 0 ? "#686868" : "#9c9c9c";
+    bCtx.fillRect(0, y, size, 5);
   }
 
-  for (let i = 0; i < 320; i++) {
+  for (let i = 0; i < 600; i++) {
     ctx.fillStyle = i % 2 === 0 ? "rgba(56, 38, 22, 0.14)" : "rgba(224, 200, 170, 0.1)";
-    ctx.fillRect(hash2(i, 13) * size, hash2(i, 19) * size, 1.5, 1.5);
+    ctx.fillRect(hash2(i, 13) * size, hash2(i, 19) * size, 2, 2);
   }
 
   ctx.strokeStyle = "rgba(38, 30, 22, 0.45)";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(21, 23, 75, 46);
+  ctx.lineWidth = 4;
+  ctx.strokeRect(42, 46, 150, 92);
   ctx.fillStyle = "rgba(38, 30, 22, 0.5)";
-  ctx.fillRect(30, 37, 57, 4);
-  ctx.fillRect(30, 47, 39, 3);
+  ctx.fillRect(60, 74, 114, 8);
+  ctx.fillRect(60, 94, 78, 6);
 
   const kraftMap = new THREE.CanvasTexture(diff);
   kraftMap.colorSpace = THREE.SRGBColorSpace;
@@ -166,22 +120,22 @@ function buildCanSet() {
 
   const canMaps = variants.map((v) => {
     const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 256;
+    c.width = 512;
+    c.height = 512;
     const ctx = c.getContext("2d")!;
 
     ctx.fillStyle = v.top;
-    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillRect(0, 0, 512, 512);
     ctx.fillStyle = v.body;
-    ctx.fillRect(0, 31, 256, 194);
+    ctx.fillRect(0, 62, 512, 388);
     ctx.fillStyle = v.stripe;
-    ctx.fillRect(0, 78, 256, 24);
+    ctx.fillRect(0, 156, 512, 48);
     ctx.fillStyle = v.accent;
-    ctx.fillRect(0, 172, 256, 11);
+    ctx.fillRect(0, 344, 512, 22);
 
-    for (let y = 0; y < 256; y += 2) {
-      ctx.fillStyle = y % 4 === 0 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)";
-      ctx.fillRect(0, y, 256, 1);
+    for (let y = 0; y < 512; y += 3) {
+      ctx.fillStyle = y % 6 === 0 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)";
+      ctx.fillRect(0, y, 512, 1.5);
     }
 
     const tex = new THREE.CanvasTexture(c);
@@ -307,9 +261,10 @@ function buildSelectiveLeafSet() {
   return { leafMap, leafRoughness };
 }
 
-let cachedWasteSurfaceMaps: Omit<WasteTextureBundle, "envMap" | "dispose"> | null = null;
+let cachedWasteSurfaceMaps: Omit<WasteTextureBundle, "dispose"> | null = null;
+let wasteWarmPromise: Promise<void> | null = null;
 
-function getWasteSurfaceMaps(): Omit<WasteTextureBundle, "envMap" | "dispose"> {
+function getWasteSurfaceMaps(): Omit<WasteTextureBundle, "dispose"> {
   if (cachedWasteSurfaceMaps) return cachedWasteSurfaceMaps;
   const news = buildNewsprintSet();
   const kraft = buildKraftSet();
@@ -331,37 +286,38 @@ export function warmWasteSurfaceMaps(): void {
   getWasteSurfaceMaps();
 }
 
-export async function warmWasteSurfaceMapsAsync(): Promise<void> {
-  if (typeof document === "undefined" || cachedWasteSurfaceMaps) return;
-  const yieldSlice = () => new Promise<void>((r) => setTimeout(r, 0));
-  const news = buildNewsprintSet();
-  await yieldSlice();
-  if (cachedWasteSurfaceMaps) return;
-  const kraft = buildKraftSet();
-  await yieldSlice();
-  if (cachedWasteSurfaceMaps) return;
-  const cans = buildCanSet();
-  const packaging = buildFoilAndPackagingMaps();
-  const leaves = buildSelectiveLeafSet();
-  cachedWasteSurfaceMaps = {
-    ...news,
-    ...kraft,
-    ...cans,
-    ...packaging,
-    ...leaves,
-  };
+export function warmWasteSurfaceMapsAsync(): Promise<void> {
+  if (typeof document === "undefined" || cachedWasteSurfaceMaps) return Promise.resolve();
+  if (!wasteWarmPromise) {
+    wasteWarmPromise = (async () => {
+      const yieldSlice = () => new Promise<void>((r) => setTimeout(r, 0));
+      const news = buildNewsprintSet();
+      await yieldSlice();
+      if (cachedWasteSurfaceMaps) return;
+      const kraft = buildKraftSet();
+      await yieldSlice();
+      if (cachedWasteSurfaceMaps) return;
+      const cans = buildCanSet();
+      const packaging = buildFoilAndPackagingMaps();
+      const leaves = buildSelectiveLeafSet();
+      cachedWasteSurfaceMaps = {
+        ...news,
+        ...kraft,
+        ...cans,
+        ...packaging,
+        ...leaves,
+      };
+    })();
+  }
+  return wasteWarmPromise;
 }
 
-export function createWasteTextureBundle(renderer: THREE.WebGLRenderer): WasteTextureBundle {
-  const envMap = buildStudioEnvMap(renderer);
+export function createWasteTextureBundle(): WasteTextureBundle {
   const surfaces = getWasteSurfaceMaps();
 
   return {
-    envMap,
     ...surfaces,
-    // Dispose per-renderer PMREM envMap only; cached CanvasTextures persist cleanly across routes
-    dispose: () => {
-      envMap.dispose();
-    },
+    // Cached CanvasTextures persist across SPA routes (zero synchronous GPU PMREMGenerator stall)
+    dispose: () => {},
   };
 }

@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import type { TranslationDictionary } from "@/lib/i18n/types";
-import { createFastCityEnvMap, loadMixamoActor, loadNormalizedEnvAsset, MixamoActorRig } from "../cinema/mixamoAssetLoader";
+import { loadMixamoActor, loadNormalizedEnvAsset, MixamoActorRig } from "../cinema/mixamoAssetLoader";
 import { createStoryCanvasScreens, StoryCanvasScreensRig } from "../cinema/storyCanvasScreens";
 import { attachLivingCityPhoneRig, LivingCityPhoneRig } from "./livingCityPhoneRig";
 import { createOfficeEnvironment, OfficeEnvironmentRig } from "../cinema/officeEnvironmentBuilder";
@@ -211,8 +211,9 @@ export class LivingCityDirector {
   private lastPoseP = -1;
   private lastIdleRenderMs = 0;
   private lastActiveScrollMs = 0;
-
-  private duskEnv: { envTexture: THREE.Texture; dispose: () => void } | null = null;
+  private officeReady = false;
+  private warmedTextures = new WeakSet<THREE.Texture>();
+  private precompiledKeys = new Set<string>();
 
   private duskBg = new THREE.Color("#0f1b2e");
   private dawnBg = new THREE.Color("#c4ddf4");
@@ -356,8 +357,8 @@ export class LivingCityDirector {
 
     this.camera = new THREE.PerspectiveCamera(44, width / height, 0.12, 340);
 
-    this.hemiLight = new THREE.HemisphereLight(this.duskHemiSky, this.duskHemiGround, 0.9);
-    this.sunLight = new THREE.DirectionalLight(this.duskKeyColor, 1.9);
+    this.hemiLight = new THREE.HemisphereLight(this.duskHemiSky, this.duskHemiGround, 1.05);
+    this.sunLight = new THREE.DirectionalLight(this.duskKeyColor, 2.05);
     this.sunLight.position.set(16, 22, 18);
     this.sunLight.castShadow = true;
     const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
@@ -371,11 +372,15 @@ export class LivingCityDirector {
     this.sunLight.shadow.camera.bottom = -15;
     this.sunLight.shadow.bias = -0.0008;
     this.sunLight.shadow.normalBias = 0.025;
-    this.scene.add(this.hemiLight, this.sunLight);
+    // Cool twilight sky bounce fill replaces heavy 85KB PMREM cubemap shaders while keeping crisp wet/metal shading
+    const skyFillLight = new THREE.DirectionalLight("#8fb8ea", 0.58);
+    skyFillLight.position.set(-14, 16, -16);
+    this.scene.add(this.hemiLight, this.sunLight, skyFillLight);
 
     const maxAniso = Math.min(isMobile ? 2 : 4, this.renderer.capabilities.getMaxAnisotropy());
     this.screens = createStoryCanvasScreens(initialCopy);
     this.officeRig = createOfficeEnvironment(maxAniso, this.screens);
+    this.officeRig.root.visible = false;
     this.district = buildLivingCityDistrict(this.screens, this.officeRig.monitorAnchorWorldPos);
     this.scene.add(this.district.root, this.officeRig.root, this.officeRig.lightsGroup);
 
@@ -412,12 +417,7 @@ export class LivingCityDirector {
     const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
     const maxAniso = Math.min(isMobile ? 2 : 4, this.renderer.capabilities.getMaxAnisotropy());
 
-    // Stage 1 — Fast First-Frame Opening (Street + Procedural Twilight PMREM + Citizen Josh + Clips) -> instant interactive canvas
-    const fastEnv = createFastCityEnvMap(this.renderer);
-    this.duskEnv = fastEnv;
-    this.scene.environment = fastEnv.envTexture;
-    this.scene.environmentIntensity = 0.88;
-
+    // Stage 1 — Fast First-Frame Opening (Street + full road PBR + Citizen Josh & ALL 4 clips + Phone rig) -> instant Ch1+Ch2 readiness
     const [joshRig] = await Promise.all([
       loadMixamoActor("/story/assets/characters/citizen_josh.glb", 1.8),
       this.district.prebuildStage1Async(maxAniso),
@@ -431,6 +431,8 @@ export class LivingCityDirector {
     await Promise.all([
       joshRig.loadClip("walk", "/story/assets/clips/male_walk.json", { stripRootMotion: true, loop: true }),
       joshRig.loadClip("walk_stop", "/story/assets/clips/walk_stop.json", { stripRootMotion: true, loop: false }),
+      joshRig.loadClip("looking_down", "/story/assets/clips/looking_down.json", { loop: false }),
+      joshRig.loadClip("texting", "/story/assets/clips/texting_focused.json", { stripRootMotion: true, loop: false }),
     ]);
     if (this.disposed) {
       joshRig.dispose();
@@ -444,9 +446,9 @@ export class LivingCityDirector {
     this.citizen = joshRig;
 
     this.phoneRig = attachLivingCityPhoneRig(joshRig, this.screens.phoneTexture);
-    // Compile only the opening Ch1 corridor shaders upfront for fast time-to-interactive; Ch2–Ch5 warm smoothly across idle frames
-    this.district.setShaderWarmup(false);
-    this.phoneRig.phoneGroup.visible = false;
+    this.district.setShaderWarmup(true);
+    this.district.setForceAllVisible(false);
+    this.phoneRig.phoneGroup.visible = true;
     this.applySceneFrame(this.smoothProgress, 0, true);
     await this.renderer.compileAsync(this.scene, this.camera);
     if (this.disposed) return;
@@ -455,7 +457,22 @@ export class LivingCityDirector {
     this.renderer.initTexture(this.screens.understandingTexture);
     this.renderer.initTexture(this.screens.monitorTexture);
     this.renderer.initTexture(this.screens.resolutionTexture);
+
+    // Warm main-swapchain WebGLUniforms (`onFirstUse`) cleanly via 1x1 scissor without creating duplicate Linear RT shaders
+    await new Promise<void>((r) => setTimeout(r, 60));
+    if (this.disposed) return;
+    this.renderer.setScissorTest(true);
+    this.renderer.setScissor(0, 0, 1, 1);
     this.renderer.render(this.scene, this.camera);
+    this.renderer.setScissorTest(false);
+    if (this.disposed) return;
+
+    this.district.setShaderWarmup(false);
+    this.phoneRig.phoneGroup.visible = false;
+    this.applySceneFrame(this.smoothProgress, 0, true);
+    this.renderer.render(this.scene, this.camera);
+    this.markSceneTexturesWarmed(this.scene);
+    this.recordCompiledObjects(this.scene);
 
     this.onProgressLoad?.(100);
     this.lastNowMs = performance.now();
@@ -475,19 +492,28 @@ export class LivingCityDirector {
     this.onReady?.();
     this.startLoop();
 
-    // Stage 2 — Stream secondary blocks, Oversight Office, and Ch5 props across yielded frames
-    void this.loadStage2Async(maxAniso).catch((err) => {
-      if (!this.disposed) {
-        console.warn("[LivingCityDirector] Background stage-2 hydration warning:", err);
-      }
+    // Stage 2 — Yield one frame so curtain opens cleanly, then hydrate & compile Ch3–Ch6 in tiny micro-slices
+    requestAnimationFrame(() => {
+      if (this.disposed) return;
+      void this.loadStage2Async(maxAniso).catch((err) => {
+        if (!this.disposed) {
+          console.warn("[LivingCityDirector] Background stage-2 hydration warning:", err);
+        }
+      });
     });
   }
 
-  private async warmGroupTexturesAsync(
-    rootObj: THREE.Object3D,
-    yieldFrame: () => Promise<void>
-  ) {
-    const texSet = new Set<THREE.Texture>();
+  private getObjectMaterialKeys(obj: THREE.Object3D): string[] {
+    const m = (obj as THREE.Mesh).material;
+    if (!m) return [];
+    const mats = Array.isArray(m) ? m : [m];
+    const isInst = (obj as THREE.InstancedMesh).isInstancedMesh ? 1 : 0;
+    const isSkinned = (obj as THREE.SkinnedMesh).isSkinnedMesh ? 1 : 0;
+    const recv = obj.receiveShadow ? 1 : 0;
+    return mats.map((mat) => `${mat.uuid}:${recv}:${isInst}:${isSkinned}`);
+  }
+
+  private markSceneTexturesWarmed(rootObj: THREE.Object3D) {
     rootObj.traverse((obj) => {
       const m = (obj as THREE.Mesh).material;
       if (!m) return;
@@ -502,101 +528,215 @@ export class LivingCityDirector {
           std.bumpMap,
           std.emissiveMap,
         ]) {
-          if (t) texSet.add(t);
+          if (t) this.warmedTextures.add(t);
         }
       }
     });
-    let idx = 0;
-    for (const tex of texSet) {
+  }
+
+  private recordCompiledObjects(rootObj: THREE.Object3D) {
+    rootObj.traverse((obj) => {
+      const m = (obj as THREE.Mesh).material;
+      if (!m) return;
+      for (const key of this.getObjectMaterialKeys(obj)) {
+        this.precompiledKeys.add(key);
+      }
+    });
+  }
+
+  private async warmGroupTexturesAsync(rootObjs: THREE.Object3D | THREE.Object3D[]) {
+    const roots = Array.isArray(rootObjs) ? rootObjs : [rootObjs];
+    const yieldFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const toUpload: THREE.Texture[] = [];
+
+    for (const rootObj of roots) {
+      rootObj.traverse((obj) => {
+        const m = (obj as THREE.Mesh).material;
+        if (!m) return;
+        const mats = Array.isArray(m) ? m : [m];
+        for (const mat of mats) {
+          const std = mat as THREE.MeshStandardMaterial;
+          for (const t of [
+            std.map,
+            std.normalMap,
+            std.roughnessMap,
+            std.aoMap,
+            std.bumpMap,
+            std.emissiveMap,
+          ]) {
+            if (t && !this.warmedTextures.has(t)) {
+              this.warmedTextures.add(t);
+              toUpload.push(t);
+            }
+          }
+        }
+      });
+    }
+
+    for (let i = 0; i < toUpload.length; i++) {
       if (this.disposed) return;
-      this.renderer.initTexture(tex);
-      idx++;
-      if (idx % 3 === 0) {
+      this.renderer.initTexture(toUpload[i]);
+      if (i + 1 < toUpload.length) await yieldFrame();
+    }
+  }
+
+  private async compileAndScissorSliceAsync(
+    targets: THREE.Object3D[],
+    options: {
+      enableOffice?: boolean;
+      enableDistrictWarmup?: boolean;
+      revealOnComplete?: boolean;
+      settleMs?: number;
+    } = {}
+  ) {
+    if (this.disposed || targets.length === 0) return;
+    const yieldFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+    const allRenderables: THREE.Object3D[] = [];
+    const uncompiledReps: THREE.Object3D[] = [];
+
+    for (const rootObj of targets) {
+      rootObj.traverse((obj) => {
+        const m = obj as THREE.Mesh;
+        if (!(m.isMesh || (m as unknown as THREE.Points).isPoints || (m as unknown as THREE.Sprite).isSprite)) {
+          return;
+        }
+        allRenderables.push(obj);
+        const keys = this.getObjectMaterialKeys(obj);
+        const needsCompile = keys.some((k) => !this.precompiledKeys.has(k));
+        if (needsCompile) {
+          for (const k of keys) this.precompiledKeys.add(k);
+          uncompiledReps.push(obj);
+        }
+      });
+    }
+
+    if (uncompiledReps.length === 0) {
+      if (options.revealOnComplete) {
+        targets.forEach((t) => {
+          t.visible = true;
+        });
+      }
+      return;
+    }
+
+    // Compile 1 distinct shader per rAF, wait for ANGLE/D3D11 DXBC settle cleanly off-frame,
+    // then invoke 1x1 scissor `onFirstUse` on 1 shader at a time with all un-warmed sibling nodes kept hidden!
+    const batchSize = 1;
+    const waitMs = options.settleMs ?? 175;
+
+    for (let start = 0; start < uncompiledReps.length; start += batchSize) {
+      if (this.disposed) return;
+      const batch = uncompiledReps.slice(start, start + batchSize);
+
+      for (let j = 0; j < batch.length; j++) {
+        if (this.disposed) return;
+        await this.renderer.compileAsync(batch[j], this.camera, this.scene);
         await yieldFrame();
       }
+      if (this.disposed) return;
+
+      if (waitMs > 0) {
+        await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+      }
+      if (this.disposed) return;
+
+      const remainingKeys = new Set<string>();
+      for (let r = start + batchSize; r < uncompiledReps.length; r++) {
+        for (const k of this.getObjectMaterialKeys(uncompiledReps[r])) {
+          remainingKeys.add(k);
+        }
+      }
+
+      const prevTargetVis = targets.map((t) => t.visible);
+      const hiddenLater: Array<{ obj: THREE.Object3D; vis: boolean }> = [];
+      const restoredCull: THREE.Object3D[] = [];
+
+      targets.forEach((t) => {
+        t.visible = true;
+      });
+
+      for (const obj of allRenderables) {
+        const keys = this.getObjectMaterialKeys(obj);
+        const usesPending = keys.some((k) => remainingKeys.has(k));
+        if (usesPending) {
+          hiddenLater.push({ obj, vis: obj.visible });
+          obj.visible = false;
+        } else if (obj.frustumCulled) {
+          obj.frustumCulled = false;
+          restoredCull.push(obj);
+        }
+      }
+
+      if (options.enableDistrictWarmup) {
+        this.district.setShaderWarmup(true);
+        this.district.setForceAllVisible(true);
+      }
+      if (options.enableOffice) {
+        this.officeRig.root.visible = true;
+      }
+
+      this.renderer.setScissorTest(true);
+      this.renderer.setScissor(0, 0, 1, 1);
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.setScissorTest(false);
+
+      for (const obj of restoredCull) obj.frustumCulled = true;
+      for (const entry of hiddenLater) entry.obj.visible = entry.vis;
+      targets.forEach((t, idx) => {
+        t.visible = prevTargetVis[idx];
+      });
+      this.district.setShaderWarmup(false);
+      this.applySceneFrame(this.smoothProgress, this.simElapsed, true);
+
+      if (start + batchSize < uncompiledReps.length) {
+        await yieldFrame();
+      }
+    }
+
+    if (options.revealOnComplete) {
+      targets.forEach((t) => {
+        t.visible = true;
+      });
     }
   }
 
   private async loadStage2Async(maxAniso: number) {
     if (this.disposed) return;
-    const yieldFrame = () =>
-      new Promise<void>((resolve) => setTimeout(() => requestAnimationFrame(() => resolve()), 24));
+    const yieldFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-    await yieldFrame();
+    // Wave 1: Ch3 skyline cornices, trees & Ch5 road barriers (startHidden = true so `tick()` NEVER renders uncompiled nodes!)
+    const criticalNodes = await this.district.prebuildStage2CriticalAsync(maxAniso, true);
     if (this.disposed) return;
-
-    // Wave 2A — Preload Ch1/Ch2 remaining citizen clips + Ch3->Ch4 Oversight Office in short non-blocking slices
-    if (this.citizen) {
-      await Promise.all([
-        this.citizen.loadClip("looking_down", "/story/assets/clips/looking_down.json", { loop: false }),
-        this.citizen.loadClip("texting", "/story/assets/clips/texting_focused.json", { stripRootMotion: true, loop: false }),
-      ]);
-      if (this.disposed) return;
-      this.applySceneFrame(this.smoothProgress, this.simElapsed, true);
-    }
-
-    await yieldFrame();
-    const officePromise = this.officeRig.loadOfficeAsync();
-    await this.district.prebuildStage2CriticalAsync(maxAniso);
-    if (this.disposed) return;
-    await yieldFrame();
-    if (this.disposed) return;
-
-    // Warm Ch2 Phone + first Ch3 signal groups quickly while office loads in parallel
-    if (this.phoneRig) {
-      const prevPhone = this.phoneRig.phoneGroup.visible;
-      this.phoneRig.phoneGroup.visible = true;
-      await this.renderer.compileAsync(this.phoneRig.phoneGroup, this.camera, this.scene);
-      this.phoneRig.phoneGroup.visible = prevPhone;
-    }
-    if (this.disposed) return;
-    await yieldFrame();
-    this.district.setShaderWarmup(true);
-    for (const child of this.district.root.children.slice(0, 3)) {
-      if (this.disposed) return;
-      await this.renderer.compileAsync(child, this.camera, this.scene);
-      await yieldFrame();
-    }
-    this.district.setShaderWarmup(false);
-    this.applySceneFrame(this.smoothProgress, this.simElapsed, true);
+    await this.warmGroupTexturesAsync(criticalNodes);
+    await this.compileAndScissorSliceAsync(criticalNodes, { enableDistrictWarmup: true, revealOnComplete: true, settleMs: 155 });
     if (this.disposed) return;
     await yieldFrame();
 
-    await officePromise;
+    // Wave 2: Ch4 authority office + Leonard + laptop + clipboard
+    await this.officeRig.loadOfficeAsync();
     if (this.disposed) return;
-    await yieldFrame();
-
     const [laptopAsset, clipboardAsset] = await Promise.all([
-      loadNormalizedEnvAsset("/story/assets/city/classic_laptop.glb", { targetHeightMeters: 0.26, maxAnisotropy: maxAniso, castShadow: false }),
-      loadNormalizedEnvAsset("/story/assets/city/clipboard.glb", { targetHeightMeters: 0.025, maxAnisotropy: maxAniso, castShadow: false }),
+      loadNormalizedEnvAsset("/story/assets/city/classic_laptop.glb", { targetHeightMeters: 0.26, maxAnisotropy: maxAniso, castShadow: false, simplifyPbr: true }),
+      loadNormalizedEnvAsset("/story/assets/city/clipboard.glb", { targetHeightMeters: 0.025, maxAnisotropy: maxAniso, castShadow: false, simplifyPbr: true }),
     ]);
     if (this.disposed) return;
+
     laptopAsset.group.position.set(22.24, 4.76, -34.56);
     laptopAsset.group.rotation.y = 0.98;
     clipboardAsset.group.position.set(22.58, 4.76, -33.24);
     clipboardAsset.group.rotation.y = -0.32;
+    this.officeRig.root.visible = false;
     this.officeRig.root.add(laptopAsset.group, clipboardAsset.group);
-    await yieldFrame();
 
-    // Upload all Oversight Office textures and pre-compile child-by-child without blocking scroll
-    const prevOfficeVis = this.officeRig.root.visible;
-    this.officeRig.root.visible = true;
-    await this.warmGroupTexturesAsync(this.officeRig.root, yieldFrame);
-    for (const child of [...this.officeRig.root.children]) {
-      if (this.disposed) return;
-      await this.renderer.compileAsync(child, this.camera, this.scene);
-      await yieldFrame();
-    }
+    await this.warmGroupTexturesAsync(this.officeRig.root);
+    await this.compileAndScissorSliceAsync([this.officeRig.root], { enableOffice: true, settleMs: 155 });
     if (this.disposed) return;
-    this.officeRig.root.visible = prevOfficeVis;
+    this.officeReady = true;
     await yieldFrame();
 
+    // Wave 3A: Pedestrian Remy + clips (`visible = false` + `this.pedestrian = null` until completely warmed!)
     const remyRig = await loadMixamoActor("/story/assets/characters/pedestrian_remy.glb", 1.76);
-    if (this.disposed) {
-      remyRig.dispose();
-      return;
-    }
-    await yieldFrame();
     if (this.disposed) {
       remyRig.dispose();
       return;
@@ -609,81 +749,73 @@ export class LivingCityDirector {
       remyRig.dispose();
       return;
     }
-    await yieldFrame();
+    tuneHumanRealismMaterials(remyRig);
+    remyRig.model.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) o.castShadow = false;
+    });
+    const remySafety = attachSafetyGear(remyRig, "#facc15", "#ea580c") as unknown as {
+      setGearVisible: (v: boolean) => void;
+    };
+    this.remyGear = remySafety;
+    remyRig.root.position.set(4.55, 0.16, -2.0);
+    remyRig.root.rotation.y = Math.PI;
+    remyRig.root.visible = false;
+    this.scene.add(remyRig.root);
 
-    const crewRig = await loadMixamoActor("/story/assets/characters/authority_leonard.glb", 1.78);
+    await this.warmGroupTexturesAsync(remyRig.root);
+    await this.compileAndScissorSliceAsync([remyRig.root], { settleMs: 155 });
     if (this.disposed) {
       remyRig.dispose();
-      crewRig.dispose();
       return;
     }
+    this.pedestrian = remyRig;
     await yieldFrame();
+
+    // Wave 3B: Ch5 crew supervisor Leonard + idle clip (`visible = false` + `this.repairWorker = null` until completely warmed!)
+    const crewRig = await loadMixamoActor("/story/assets/characters/authority_leonard.glb", 1.78);
     if (this.disposed) {
-      remyRig.dispose();
       crewRig.dispose();
       return;
     }
     await crewRig.loadClip("idle", "/story/assets/clips/idle.json", { stripRootMotion: true, loop: false });
     if (this.disposed) {
-      remyRig.dispose();
       crewRig.dispose();
       return;
     }
-
-    tuneHumanRealismMaterials(remyRig);
     tuneHumanRealismMaterials(crewRig);
-    remyRig.model.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) o.castShadow = false;
-    });
     crewRig.model.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) o.castShadow = false;
     });
-
-    const remySafety = attachSafetyGear(remyRig, "#facc15", "#ea580c") as unknown as {
-      setGearVisible: (v: boolean) => void;
-    };
     const crewSafety = attachSafetyGear(crewRig, "#ffffff", "#f59e0b") as unknown as {
       setGearVisible: (v: boolean) => void;
     };
     crewSafety.setGearVisible(true);
-    this.remyGear = remySafety;
-
-    remyRig.root.position.set(4.55, 0.16, -2.0);
-    remyRig.root.rotation.y = Math.PI;
     crewRig.root.position.set(-0.22, 0.0, 2.08);
     crewRig.root.rotation.y = -2.42;
     crewRig.root.visible = false;
+    this.scene.add(crewRig.root);
 
-    this.scene.add(remyRig.root, crewRig.root);
-    this.pedestrian = remyRig;
+    await this.warmGroupTexturesAsync(crewRig.root);
+    await this.compileAndScissorSliceAsync([crewRig.root], { settleMs: 155 });
+    if (this.disposed) {
+      crewRig.dispose();
+      return;
+    }
     this.repairWorker = crewRig;
+    await yieldFrame();
 
-    // Upload Remy/Crew textures & compile shaders ahead of Scene 05
-    await this.warmGroupTexturesAsync(remyRig.root, yieldFrame);
-    await this.renderer.compileAsync(remyRig.root, this.camera, this.scene);
+    // Wave 4: Secondary neighborhood props interleaved in 3 micro-waves (`visible = false` until each wave finishes!)
+    await this.district.prebuildStage2WavesAsync(maxAniso, async (waveNodes) => {
+      if (this.disposed) return;
+      await this.warmGroupTexturesAsync(waveNodes);
+      await this.compileAndScissorSliceAsync(waveNodes, { enableDistrictWarmup: true, revealOnComplete: true, settleMs: 155 });
+    });
     if (this.disposed) return;
 
     this.applySceneFrame(this.smoothProgress, this.simElapsed, true);
     if (typeof window !== "undefined") {
       (window as unknown as { __STORY_STAGE2_DONE__?: boolean }).__STORY_STAGE2_DONE__ = true;
     }
-
-    // Wave 2B — Stream remaining neighborhood props across idle slices and warm GPU textures cleanly
-    await yieldFrame();
-    if (this.disposed) return;
-
-    await this.district.prebuildStage2Async(maxAniso);
-    if (this.disposed) return;
-    await this.warmGroupTexturesAsync(this.district.root, yieldFrame);
-    if (this.disposed) return;
-
-    if (this.smoothedDirtyNeeded()) {
-      this.applySceneFrame(this.smoothProgress, this.simElapsed, true);
-    }
-  }
-
-  private smoothedDirtyNeeded() {
-    return !this.disposed;
   }
 
   private getActiveDpr() {
@@ -739,11 +871,11 @@ export class LivingCityDirector {
         if (this.targetProgress >= 1) this.autoPlay = false;
       } else {
         const followDt = Math.min(0.25, rawDt);
-        const follow = this.reducedMotion ? 1 : 1 - Math.exp(-26.0 * followDt);
+        const follow = this.reducedMotion ? 1 : 1 - Math.exp(-13.5 * followDt);
         this.smoothProgress += (this.targetProgress - this.smoothProgress) * follow;
       }
 
-    const followChanged = Math.abs(this.targetProgress - this.smoothProgress) > 0.00018;
+      const followChanged = Math.abs(this.targetProgress - this.smoothProgress) > 0.00012;
       if (this.autoPlay || followChanged) {
         this.lastActiveScrollMs = nowMs;
       }
@@ -752,7 +884,7 @@ export class LivingCityDirector {
       const isScrollingNow = this.autoPlay || followChanged || nowMs - this.lastActiveScrollMs < 240;
       const settledFinale = this.lastFinale && !isScrollingNow;
 
-      if (!settledFinale && (isScrollingNow || nowMs - this.lastIdleRenderMs >= 120)) {
+      if (!settledFinale && (isScrollingNow || nowMs - this.lastIdleRenderMs >= 28)) {
         this.lastIdleRenderMs = nowMs;
         if (
           this.renderer.shadowMap.enabled &&
@@ -825,7 +957,7 @@ export class LivingCityDirector {
 
   private applySceneFrame(p: number, elapsed: number, forcePoseUpdate = false): string {
     const clampedP = clamp01(p);
-    const poseDirty = forcePoseUpdate || Math.abs(clampedP - this.lastPoseP) > 0.00018;
+    const poseDirty = forcePoseUpdate || Math.abs(clampedP - this.lastPoseP) > 0.0001;
     const morningT = smoothstep(0.68, 0.85, clampedP);
     const interiorT = smoothstep(0.47, 0.54, clampedP) * (1 - smoothstep(0.65, 0.71, clampedP));
 
@@ -848,21 +980,19 @@ export class LivingCityDirector {
 
     this.hemiLight.color.copy(this.duskHemiSky).lerp(this.dawnHemiSky, morningT);
     this.hemiLight.groundColor.copy(this.duskHemiGround).lerp(this.dawnHemiGround, morningT);
-    this.hemiLight.intensity = THREE.MathUtils.lerp(0.92, 1.25, morningT);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(1.05, 1.32, morningT);
 
     this.sunLight.color.copy(this.duskKeyColor).lerp(this.dawnKeyColor, morningT);
-    this.sunLight.intensity = THREE.MathUtils.lerp(1.9, 2.7, morningT);
+    this.sunLight.intensity = THREE.MathUtils.lerp(2.05, 2.75, morningT);
     this.sunLight.position.set(
       THREE.MathUtils.lerp(16, 18, morningT),
       THREE.MathUtils.lerp(22, 24, morningT),
       THREE.MathUtils.lerp(18, 12, morningT)
     );
 
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.88, 1.16, morningT);
-
     this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.06, 1.15, morningT);
 
-    const showOffice = clampedP >= 0.45 && clampedP <= 0.72;
+    const showOffice = this.officeReady && clampedP >= 0.45 && clampedP <= 0.72;
     this.officeRig.root.visible = showOffice;
     const scene04T = clamp01((clampedP - 0.5) / 0.17);
     this.officeRig.update(scene04T, showOffice ? Math.max(0.25, interiorT) : 0, elapsed);
@@ -1078,7 +1208,6 @@ export class LivingCityDirector {
         this.district.dispose();
         this.officeRig.dispose();
         this.screens.dispose();
-        this.duskEnv?.dispose();
         this.renderer.dispose();
       });
     }, 650);

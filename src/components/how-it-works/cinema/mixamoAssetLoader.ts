@@ -48,20 +48,59 @@ export interface MixamoActorRig {
 }
 
 /**
- * Prevents Three.js multi-pass full-screen transmission render-target overhead
- * by converting GLTF refractive glass into crisp single-pass physical/standard transparent glass.
+ * Prevents Three.js multi-pass transmission & heavy 86KB `MeshPhysicalMaterial` GLSL shader bloat
+ * by downgrading GLTF physical extensions (`transmission`, `ior`, `specular`) into unified fast `MeshStandardMaterial`.
  */
-export function sanitizeSinglePassMaterial(material: THREE.Material | null | undefined): void {
-  if (!material) return;
+export function sanitizeSinglePassMaterial(
+  material: THREE.Material | null | undefined,
+  simplifyPbr = false
+): THREE.Material | null | undefined {
+  if (!material) return material;
+  let result: THREE.Material = material;
   const phys = material as THREE.MeshPhysicalMaterial;
-  if (typeof phys.transmission === "number" && phys.transmission > 0) {
-    phys.transmission = 0;
-    phys.thickness = 0;
-    phys.transparent = true;
-    phys.opacity = Math.min(typeof phys.opacity === "number" ? phys.opacity : 1, 0.36);
-    phys.roughness = Math.max(0.08, phys.roughness ?? 0.12);
-    phys.needsUpdate = true;
+  if (phys.isMeshPhysicalMaterial) {
+    const isGlass =
+      (typeof phys.transmission === "number" && phys.transmission > 0) ||
+      Boolean(phys.transparent);
+    const stdMat = new THREE.MeshStandardMaterial({
+      name: phys.name,
+      color: phys.color.clone(),
+      emissive: phys.emissive.clone(),
+      emissiveIntensity: phys.emissiveIntensity,
+      map: phys.map,
+      normalMap: phys.normalMap,
+      normalScale: phys.normalScale?.clone(),
+      roughnessMap: phys.roughnessMap,
+      metalnessMap: phys.metalnessMap,
+      aoMap: phys.aoMap,
+      emissiveMap: phys.emissiveMap,
+      alphaMap: phys.alphaMap,
+      roughness: isGlass ? Math.max(0.08, phys.roughness ?? 0.14) : phys.roughness,
+      metalness: phys.metalness,
+      transparent: phys.transparent || (typeof phys.transmission === "number" && phys.transmission > 0),
+      opacity:
+        typeof phys.transmission === "number" && phys.transmission > 0
+          ? Math.min(typeof phys.opacity === "number" ? phys.opacity : 1, 0.36)
+          : phys.opacity,
+      alphaTest: phys.alphaTest,
+      side: phys.side,
+    });
+    phys.dispose();
+    result = stdMat;
   }
+  const std = result as THREE.MeshStandardMaterial;
+  if (std && simplifyPbr) {
+    std.normalMap = null;
+    std.roughnessMap = null;
+    std.metalnessMap = null;
+    std.aoMap = null;
+    std.bumpMap = null;
+  }
+  if (std) {
+    std.envMapIntensity = 0;
+    std.needsUpdate = true;
+  }
+  return result;
 }
 
 const rawMixamoActorCache = new Map<string, Promise<THREE.Group>>();
@@ -225,6 +264,7 @@ export async function loadNormalizedEnvAsset(
     receiveShadow?: boolean;
     envMapIntensity?: number;
     maxAnisotropy?: number;
+    simplifyPbr?: boolean;
   } = {}
 ): Promise<NormalizedAssetResult> {
   const model = await loadGltfSceneOnce(url);
@@ -296,24 +336,36 @@ export async function loadNormalizedEnvAsset(
   scaledBox.getSize(finalSize);
 
   const castShadow = opts.castShadow ?? true;
-  const receiveShadow = opts.receiveShadow ?? true;
+  const receiveShadow = opts.receiveShadow ?? !opts.simplifyPbr;
 
   model.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh || !mesh.visible) return;
     mesh.castShadow = castShadow;
     mesh.receiveShadow = receiveShadow;
-    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    mats.forEach((m) => {
-      sanitizeSinglePassMaterial(m);
-      const std = m as THREE.MeshStandardMaterial;
+    if (Array.isArray(mesh.material)) {
+      mesh.material = mesh.material.map((m) => {
+        const nextMat = sanitizeSinglePassMaterial(m, opts.simplifyPbr) || m;
+        const std = nextMat as THREE.MeshStandardMaterial;
+        if (std && typeof std.envMapIntensity === "number" && opts.envMapIntensity !== undefined) {
+          std.envMapIntensity = opts.envMapIntensity;
+        }
+        if (opts.maxAnisotropy && std?.map) {
+          std.map.anisotropy = opts.maxAnisotropy;
+        }
+        return nextMat;
+      });
+    } else if (mesh.material) {
+      const nextMat = sanitizeSinglePassMaterial(mesh.material, opts.simplifyPbr) || mesh.material;
+      mesh.material = nextMat;
+      const std = nextMat as THREE.MeshStandardMaterial;
       if (std && typeof std.envMapIntensity === "number" && opts.envMapIntensity !== undefined) {
         std.envMapIntensity = opts.envMapIntensity;
       }
       if (opts.maxAnisotropy && std?.map) {
         std.map.anisotropy = opts.maxAnisotropy;
       }
-    });
+    }
   });
 
   return { group, size: finalSize };
@@ -360,23 +412,31 @@ export async function loadMixamoActor(
     const mesh = obj as THREE.Mesh;
     if (mesh.isMesh) {
       mesh.castShadow = true;
-      mesh.receiveShadow = true;
+      mesh.receiveShadow = false;
       mesh.frustumCulled = false;
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      mats.forEach((m) => {
-        sanitizeSinglePassMaterial(m);
-        const std = m as THREE.MeshStandardMaterial;
+      const nextMats = mats.map((m) => {
+        const nextMat = sanitizeSinglePassMaterial(m) || m;
+        const std = nextMat as THREE.MeshStandardMaterial;
         if (std) {
-          // Strip plastic-shine baked cloth roughness maps so denim/cotton read matte while preserving wrinkle normal maps
-          if (std.roughnessMap && !/eye|glass|metal|zip|shoe/i.test(std.name)) {
+          // Strip plastic-shine baked cloth roughness maps & unnecessary detail maps on eyelashes so shaders unify & compile fast
+          if (/eyelash|lash/i.test(std.name || mesh.name || "")) {
+            std.normalMap = null;
+            std.roughnessMap = null;
+            std.bumpMap = null;
+            std.aoMap = null;
+            mesh.castShadow = false;
+          } else if (std.roughnessMap && !/eye|glass|metal|zip|shoe/i.test(std.name)) {
             std.roughnessMap = null;
           }
-          std.envMapIntensity = 0.28;
-          std.roughness = 0.9;
+          std.envMapIntensity = 0.0;
+          std.roughness = 0.88;
           std.metalness = 0.0;
           std.needsUpdate = true;
         }
+        return nextMat;
       });
+      mesh.material = Array.isArray(mesh.material) ? nextMats : nextMats[0];
     }
     if ((obj as THREE.Bone).isBone && obj.name) {
       const bone = obj as THREE.Bone;

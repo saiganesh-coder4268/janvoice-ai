@@ -57,6 +57,7 @@ export async function createInstancedCityBatch(
     emissiveBoost?: string;
     emissiveIntensity?: number;
     preserveRelativeScale?: boolean;
+    simplifyPbr?: boolean;
   } = {}
 ): Promise<{ group: THREE.Group; size: THREE.Vector3 }> {
   const model = await loadCityRawModel(url);
@@ -82,11 +83,10 @@ export async function createInstancedCityBatch(
   model.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh || !mesh.geometry) return;
-    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    mats.forEach((m) => {
-      sanitizeSinglePassMaterial(m);
-      const std = m as THREE.MeshStandardMaterial;
-      if (!std) return;
+    const processMat = (m: THREE.Material) => {
+      const nextMat = sanitizeSinglePassMaterial(m, opts.simplifyPbr) || m;
+      const std = nextMat as THREE.MeshStandardMaterial;
+      if (!std) return nextMat;
       if (opts.envMapIntensity !== undefined) std.envMapIntensity = opts.envMapIntensity;
       if (opts.roughnessScale !== undefined && std.roughness !== undefined) {
         std.roughness = Math.min(1, Math.max(0.08, std.roughness * opts.roughnessScale));
@@ -101,7 +101,13 @@ export async function createInstancedCityBatch(
       if (std.map) std.map.anisotropy = maxAnisotropy;
       if (std.normalMap) std.normalMap.anisotropy = maxAnisotropy;
       std.needsUpdate = true;
-    });
+      return nextMat;
+    };
+    if (Array.isArray(mesh.material)) {
+      mesh.material = mesh.material.map(processMat);
+    } else if (mesh.material) {
+      mesh.material = processMat(mesh.material);
+    }
 
     meshEntries.push({
       geo: mesh.geometry,
@@ -120,7 +126,7 @@ export async function createInstancedCityBatch(
   for (const entry of meshEntries) {
     const inst = new THREE.InstancedMesh(entry.geo, entry.mat, placements.length);
     inst.castShadow = Boolean(opts.castShadow);
-    inst.receiveShadow = opts.receiveShadow ?? true;
+    inst.receiveShadow = opts.receiveShadow ?? !opts.simplifyPbr;
 
     placements.forEach((p, idx) => {
       posV.set(p.x, p.y ?? 0, p.z);

@@ -150,6 +150,11 @@ export function CivicRenewalSignature() {
         ? win.requestIdleCallback(warmTexturesOnly, { timeout: 1400 })
         : window.setTimeout(warmTexturesOnly, 900);
 
+    // Pre-boot Band 4 on idle ~2.4s after hero settles OR immediately when user scrolls near Band 4
+    const earlyBootTimer = window.setTimeout(() => {
+      if (!disposed) void bootBand4();
+    }, 2400);
+
     const proximityIo = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
@@ -157,12 +162,13 @@ export function CivicRenewalSignature() {
           void bootBand4();
         }
       },
-      { rootMargin: "2400px 0px" }
+      { rootMargin: "3200px 0px" }
     );
     proximityIo.observe(section);
 
     return () => {
       disposed = true;
+      window.clearTimeout(earlyBootTimer);
       if (typeof win.requestIdleCallback === "function" && typeof win.cancelIdleCallback === "function") {
         win.cancelIdleCallback(idleTimer);
       } else {

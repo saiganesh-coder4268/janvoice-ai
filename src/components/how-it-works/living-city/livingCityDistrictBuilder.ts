@@ -12,8 +12,13 @@ export interface LivingCityDistrictRig {
   citizenContactShadow: THREE.Mesh;
   seaMesh: THREE.Mesh;
   setShaderWarmup: (active: boolean) => void;
+  setForceAllVisible: (active: boolean) => void;
   prebuildStage1Async: (maxAnisotropy: number) => Promise<void>;
-  prebuildStage2CriticalAsync: (maxAnisotropy: number) => Promise<void>;
+  prebuildStage2CriticalAsync: (maxAnisotropy: number, startHidden?: boolean) => Promise<THREE.Object3D[]>;
+  prebuildStage2WavesAsync: (
+    maxAnisotropy: number,
+    onWaveReady?: (nodes: THREE.Object3D[]) => Promise<void>
+  ) => Promise<void>;
   prebuildStage2Async: (maxAnisotropy: number) => Promise<void>;
   prebuildAllAsync: (maxAnisotropy: number) => Promise<void>;
   updateAtmosphereAndTraffic: (globalP: number, morningT: number, elapsed: number) => void;
@@ -1050,11 +1055,21 @@ export function buildLivingCityDistrict(
     if (stage1Done) return;
     stage1Done = true;
 
-    const [aDiff, sDiff, commSouthB, aptSouthB, lamp1B, tukAsset] = await Promise.all([
+    const [
+      aDiff, aNor, aRough,
+      sDiff, sNor, sRough,
+      commSouthB, commNorthB, aptSouthB, aptNorthB, lamp1B, tukAsset,
+    ] = await Promise.all([
       loadPbrTexture("/story/assets/textures/asphalt_diff.webp", { isColor: true, repeatX: 2.5, repeatY: 28, maxAnisotropy }),
+      loadPbrTexture("/story/assets/textures/asphalt_nor.webp", { repeatX: 2.5, repeatY: 28, maxAnisotropy }),
+      loadPbrTexture("/story/assets/textures/asphalt_rough.webp", { repeatX: 2.5, repeatY: 28, maxAnisotropy }),
       loadPbrTexture("/story/assets/textures/sidewalk_diff.webp", { isColor: true, repeatX: 4, repeatY: 26, maxAnisotropy }),
+      loadPbrTexture("/story/assets/textures/sidewalk_nor.webp", { repeatX: 4, repeatY: 26, maxAnisotropy }),
+      loadPbrTexture("/story/assets/textures/sidewalk_rough.webp", { repeatX: 4, repeatY: 26, maxAnisotropy }),
       createInstancedCityBatch("/story/assets/city/bld_commercial_01.glb", 15.0, commSouthList, maxAnisotropy, track, { castShadow: false }),
+      createInstancedCityBatch("/story/assets/city/bld_commercial_01.glb", 15.0, commNorthList, maxAnisotropy, track, { castShadow: false }),
       createInstancedCityBatch("/story/assets/city/bld_apartment_01.glb", 15.0, aptSouthList, maxAnisotropy, track, { castShadow: false }),
+      createInstancedCityBatch("/story/assets/city/bld_apartment_01.glb", 15.0, aptNorthList, maxAnisotropy, track, { castShadow: false }),
       createInstancedCityBatch("/story/assets/env/street_lamp_01.glb", 4.9, lamp1List, maxAnisotropy, track, { castShadow: false }),
       loadNormalizedEnvAsset("/story/assets/env/tuk-tuk.glb", { targetHeightMeters: 1.78, maxAnisotropy, castShadow: false }),
     ]);
@@ -1062,20 +1077,36 @@ export function buildLivingCityDistrict(
     const caDiff = track(aDiff.clone());
     caDiff.repeat.set(32, 2.6);
     caDiff.needsUpdate = true;
+    const caNor = track(aNor.clone());
+    caNor.repeat.set(32, 2.6);
+    caNor.needsUpdate = true;
+    const caRough = track(aRough.clone());
+    caRough.repeat.set(32, 2.6);
+    caRough.needsUpdate = true;
 
     roadMat.map = aDiff;
+    roadMat.normalMap = aNor;
+    roadMat.normalScale.set(1.15, 1.15);
+    roadMat.roughnessMap = aRough;
     roadMat.color.set("#b8bec7");
     roadMat.needsUpdate = true;
 
     crossRoadMat.map = caDiff;
+    crossRoadMat.normalMap = caNor;
+    crossRoadMat.normalScale.set(1.15, 1.15);
+    crossRoadMat.roughnessMap = caRough;
     crossRoadMat.color.set("#b8bec7");
     crossRoadMat.needsUpdate = true;
 
     sidewalkMat.map = sDiff;
+    sidewalkMat.normalMap = sNor;
+    sidewalkMat.normalScale.set(0.95, 0.95);
+    sidewalkMat.roughnessMap = sRough;
     sidewalkMat.color.set("#b0aba2");
     sidewalkMat.needsUpdate = true;
 
     southBlockGroup.add(commSouthB.group, aptSouthB.group);
+    northBlockGroup.add(commNorthB.group, aptNorthB.group);
     root.add(lamp1B.group);
 
     tukTuk = tukAsset.group;
@@ -1088,91 +1119,72 @@ export function buildLivingCityDistrict(
     avenuePropsGroup.add(tukTuk);
   };
 
-  // Wave 2A: road normal/roughness maps, north corridor blocks, skyline trim, barriers & trees (split into smooth async slices)
-  const prebuildStage2CriticalAsync = async (maxAnisotropy: number) => {
-    if (stage2CriticalDone) return;
+  // Wave 2A: skyline trim, barriers & trees in one fast parallel batch returning new nodes
+  const prebuildStage2CriticalAsync = async (
+    maxAnisotropy: number,
+    startHidden = false
+  ): Promise<THREE.Object3D[]> => {
+    if (stage2CriticalDone) return [];
     stage2CriticalDone = true;
-    const yieldSlice = () =>
-      new Promise<void>((resolve) => setTimeout(() => requestAnimationFrame(() => resolve()), 20));
 
-    const [aNor, aRough, sNor, sRough] = await Promise.all([
-      loadPbrTexture("/story/assets/textures/asphalt_nor.webp", { repeatX: 2.5, repeatY: 28, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/asphalt_rough.webp", { repeatX: 2.5, repeatY: 28, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/sidewalk_nor.webp", { repeatX: 4, repeatY: 26, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/sidewalk_rough.webp", { repeatX: 4, repeatY: 26, maxAnisotropy }),
-    ]);
-
-    const caNor = track(aNor.clone());
-    caNor.repeat.set(32, 2.6);
-    caNor.needsUpdate = true;
-    const caRough = track(aRough.clone());
-    caRough.repeat.set(32, 2.6);
-    caRough.needsUpdate = true;
-
-    roadMat.normalMap = aNor;
-    roadMat.normalScale.set(1.15, 1.15);
-    roadMat.roughnessMap = aRough;
-    roadMat.needsUpdate = true;
-
-    crossRoadMat.normalMap = caNor;
-    crossRoadMat.normalScale.set(1.15, 1.15);
-    crossRoadMat.roughnessMap = caRough;
-    crossRoadMat.needsUpdate = true;
-
-    sidewalkMat.normalMap = sNor;
-    sidewalkMat.normalScale.set(0.95, 0.95);
-    sidewalkMat.roughnessMap = sRough;
-    sidewalkMat.needsUpdate = true;
-    await yieldSlice();
-
-    const [commNorthB, aptNorthB, corniceSouthB, corniceNorthB] = await Promise.all([
-      createInstancedCityBatch("/story/assets/city/bld_commercial_01.glb", 15.0, commNorthList, maxAnisotropy, track, { castShadow: false }),
-      createInstancedCityBatch("/story/assets/city/bld_apartment_01.glb", 15.0, aptNorthList, maxAnisotropy, track, { castShadow: false }),
-      createInstancedCityBatch("/story/assets/city/bld_cornice_cap.glb", 1.35, corniceSouthList, maxAnisotropy, track, { castShadow: false }),
-      createInstancedCityBatch("/story/assets/city/bld_cornice_cap.glb", 1.35, corniceNorthList, maxAnisotropy, track, { castShadow: false }),
-    ]);
-    northBlockGroup.add(commNorthB.group, aptNorthB.group, corniceNorthB.group);
-    southBlockGroup.add(corniceSouthB.group);
-    await yieldSlice();
-
-    const [jacB, barrierB] = await Promise.all([
-      createInstancedCityBatch("/story/assets/city/jacaranda_tree.glb", 7.8, jacarandaList, maxAnisotropy, track, { castShadow: false }),
+    const [corniceSouthB, corniceNorthB, jacB, barrierB] = await Promise.all([
+      createInstancedCityBatch("/story/assets/city/bld_cornice_cap.glb", 1.35, corniceSouthList, maxAnisotropy, track, { castShadow: false, simplifyPbr: true }),
+      createInstancedCityBatch("/story/assets/city/bld_cornice_cap.glb", 1.35, corniceNorthList, maxAnisotropy, track, { castShadow: false, simplifyPbr: true }),
+      createInstancedCityBatch("/story/assets/city/jacaranda_tree.glb", 7.8, jacarandaList, maxAnisotropy, track, { castShadow: false, simplifyPbr: true }),
       createInstancedCityBatch("/story/assets/env/concrete_barrier.glb", 0.72, [
         { x: -2.25, y: 0, z: 2.35, rotY: Math.PI / 2 },
         { x: -3.1, y: 0, z: 0.85, rotY: 0.05 },
-      ], maxAnisotropy, track, { castShadow: false }),
+      ], maxAnisotropy, track, { castShadow: false, simplifyPbr: true }),
     ]);
+    const critNodes = [corniceSouthB.group, corniceNorthB.group, jacB.group, barrierB.group];
+    if (startHidden) {
+      critNodes.forEach((n) => {
+        n.visible = false;
+      });
+    }
+    northBlockGroup.add(corniceNorthB.group);
+    southBlockGroup.add(corniceSouthB.group);
     avenuePropsGroup.add(jacB.group);
     ch5BarriersGroup.add(barrierB.group);
+    return critNodes;
   };
 
-  // Wave 2B: secondary neighborhood props staggered across small async slices so scrolling stays jitter-free
-  const prebuildStage2Async = async (maxAnisotropy: number) => {
+  // Wave 2B: secondary neighborhood props split into 3 tiny yielded sub-waves so main thread stays below frame budget
+  const prebuildStage2WavesAsync = async (
+    maxAnisotropy: number,
+    onWaveReady?: (nodes: THREE.Object3D[]) => Promise<void>
+  ) => {
     if (stage2Done) return;
     stage2Done = true;
+    const yieldFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+    const prepNodes = (nodes: THREE.Object3D[]) => {
+      if (onWaveReady) {
+        nodes.forEach((n) => {
+          n.visible = false;
+        });
+      }
+      return nodes;
+    };
 
-    const pauseSlice = (ms = 65) =>
-      new Promise<void>((resolve) =>
-        setTimeout(() => requestAnimationFrame(() => resolve()), ms)
-      );
-
-    // Slice 1: Sidewalk utilities & drainage
     const [poleB, benchB, manholeB, pboxB] = await Promise.all([
-      createInstancedCityBatch("/story/assets/city/modular_electricity_poles.glb", 6.2, poleList, maxAnisotropy, track, { castShadow: false }),
-      createInstancedCityBatch("/story/assets/city/modular_street_seating.glb", 0.85, benchList, maxAnisotropy, track, { castShadow: false }),
-      createInstancedCityBatch("/story/assets/city/water_manhole_cover.glb", 0.06, manholeList, maxAnisotropy, track, { castShadow: false }),
-      createInstancedCityBatch("/story/assets/city/power_box_01.glb", 0.78, powerBoxList, maxAnisotropy, track, { castShadow: false }),
+      createInstancedCityBatch("/story/assets/city/modular_electricity_poles.glb", 6.2, poleList, maxAnisotropy, track, { castShadow: false, simplifyPbr: true }),
+      createInstancedCityBatch("/story/assets/city/modular_street_seating.glb", 0.85, benchList, maxAnisotropy, track, { castShadow: false, simplifyPbr: true }),
+      createInstancedCityBatch("/story/assets/city/water_manhole_cover.glb", 0.06, manholeList, maxAnisotropy, track, { castShadow: false, simplifyPbr: true }),
+      createInstancedCityBatch("/story/assets/city/power_box_01.glb", 0.78, powerBoxList, maxAnisotropy, track, { castShadow: false, simplifyPbr: true }),
     ]);
+    const w1 = prepNodes([poleB.group, benchB.group, manholeB.group, pboxB.group]);
     avenuePropsGroup.add(poleB.group, benchB.group, manholeB.group, pboxB.group);
-    await pauseSlice(75);
+    await onWaveReady?.(w1);
+    await yieldFrame();
 
-    // Slice 2: Street corner textures & architectural wall sconces
-    const [hydrant, trashCan, trashBag, airconB, secLightB] = await Promise.all([
-      loadNormalizedEnvAsset("/story/assets/env/fire_hydrant.glb", { targetHeightMeters: 0.72, includePattern: /_aged$/i, maxAnisotropy, castShadow: false }),
-      loadNormalizedEnvAsset("/story/assets/env/metal_trash_can.glb", { targetHeightMeters: 0.84, includePattern: /^metal_trash_can(_handle|$)/i, excludePattern: /rust|lid/i, maxAnisotropy, castShadow: false }),
-      loadNormalizedEnvAsset("/story/assets/city/trashbag.glb", { targetHeightMeters: 0.56, maxAnisotropy, castShadow: false }),
-      createInstancedCityBatch("/story/assets/city/exterior_aircon_unit.glb", 0.72, airconList, maxAnisotropy, track, { castShadow: false }),
-      createInstancedCityBatch("/story/assets/city/security_light.glb", 0.45, secLightList, maxAnisotropy, track, { castShadow: false, emissiveBoost: "#ffd296", emissiveIntensity: 1.2 }),
+    const [hydrant, trashCan, trashBag, airconB, secLightB, planterB, pachiraB] = await Promise.all([
+      loadNormalizedEnvAsset("/story/assets/env/fire_hydrant.glb", { targetHeightMeters: 0.72, includePattern: /_aged$/i, maxAnisotropy, castShadow: false, simplifyPbr: true }),
+      loadNormalizedEnvAsset("/story/assets/env/metal_trash_can.glb", { targetHeightMeters: 0.84, includePattern: /^metal_trash_can(_handle|$)/i, excludePattern: /rust|lid/i, maxAnisotropy, castShadow: false, simplifyPbr: true }),
+      loadNormalizedEnvAsset("/story/assets/city/trashbag.glb", { targetHeightMeters: 0.56, maxAnisotropy, castShadow: false, simplifyPbr: true }),
+      createInstancedCityBatch("/story/assets/city/exterior_aircon_unit.glb", 0.72, airconList, maxAnisotropy, track, { castShadow: false, simplifyPbr: true }),
+      createInstancedCityBatch("/story/assets/city/security_light.glb", 0.45, secLightList, maxAnisotropy, track, { castShadow: false, simplifyPbr: true, emissiveBoost: "#ffd296", emissiveIntensity: 1.2 }),
+      createInstancedCityBatch("/story/assets/city/planter_box_01.glb", 0.44, planterList, maxAnisotropy, track, { castShadow: false, simplifyPbr: true }),
+      createInstancedCityBatch("/story/assets/city/pachira_aquatica_01.glb", 0.72, planterList.map((p) => ({ ...p, y: 0.44 })), maxAnisotropy, track, { castShadow: false, simplifyPbr: true }),
     ]);
 
     hydrant.group.position.set(-3.75, 0.16, -1.8);
@@ -1192,15 +1204,16 @@ export function buildLivingCityDistrict(
       csInst.setMatrixAt(i, new THREE.Matrix4().makeRotationX(-Math.PI / 2).scale(new THREE.Vector3(s, s, 1)).setPosition(x, y, z));
     });
     csInst.instanceMatrix.needsUpdate = true;
+    const w2 = prepNodes([hydrant.group, trashCan.group, trashBag.group, csInst, airconB.group, secLightB.group, planterB.group, pachiraB.group]);
+    avenuePropsGroup.add(hydrant.group, trashCan.group, trashBag.group, csInst, airconB.group, secLightB.group, planterB.group, pachiraB.group);
+    await onWaveReady?.(w2);
+    await yieldFrame();
 
-    avenuePropsGroup.add(hydrant.group, trashCan.group, trashBag.group, csInst, airconB.group, secLightB.group);
-    await pauseSlice(75);
-
-    // Slice 3: Coastal promenade lamps, planters & rock breakwater
-    const [lamp2B, planterB, pachiraB] = await Promise.all([
-      createInstancedCityBatch("/story/assets/city/street_lamp_02.glb", 3.6, lamp2List, maxAnisotropy, track, { castShadow: false }),
-      createInstancedCityBatch("/story/assets/city/planter_box_01.glb", 0.44, planterList, maxAnisotropy, track, { castShadow: false }),
-      createInstancedCityBatch("/story/assets/city/pachira_aquatica_01.glb", 0.72, planterList.map((p) => ({ ...p, y: 0.44 })), maxAnisotropy, track, { castShadow: false }),
+    const [lamp2B, coffeeCart, sedanAsset, parkedCar] = await Promise.all([
+      createInstancedCityBatch("/story/assets/city/street_lamp_02.glb", 3.6, lamp2List, maxAnisotropy, track, { castShadow: false, simplifyPbr: true }),
+      loadNormalizedEnvAsset("/story/assets/city/CoffeeCart_01.glb", { targetHeightMeters: 1.85, maxAnisotropy, castShadow: false, simplifyPbr: true }),
+      loadNormalizedEnvAsset("/story/assets/env/sedan.glb", { targetHeightMeters: 1.48, maxAnisotropy, castShadow: false, simplifyPbr: true }),
+      loadNormalizedEnvAsset("/story/assets/env/covered_car.glb", { targetHeightMeters: 1.45, maxAnisotropy, castShadow: false, simplifyPbr: true }),
     ]);
 
     const rockGeo = track(new THREE.IcosahedronGeometry(1.15, 1));
@@ -1218,20 +1231,8 @@ export function buildLivingCityDistrict(
     rockInst.updateMatrix();
     track(rockInst);
 
-    avenuePropsGroup.add(planterB.group, pachiraB.group);
-    coastHorizonGroup.add(lamp2B.group, rockInst);
-    await pauseSlice(75);
-
-    // Slice 4: Vehicles & neighborhood CoffeeCart
-    const [coffeeCart, sedanAsset, parkedCar] = await Promise.all([
-      loadNormalizedEnvAsset("/story/assets/city/CoffeeCart_01.glb", { targetHeightMeters: 1.85, maxAnisotropy, castShadow: false }),
-      loadNormalizedEnvAsset("/story/assets/env/sedan.glb", { targetHeightMeters: 1.48, maxAnisotropy, castShadow: false }),
-      loadNormalizedEnvAsset("/story/assets/env/covered_car.glb", { targetHeightMeters: 1.45, maxAnisotropy, castShadow: false }),
-    ]);
-
     coffeeCart.group.position.set(5.45, 0.16, -16.8);
     coffeeCart.group.rotation.y = -Math.PI * 0.44;
-    avenuePropsGroup.add(coffeeCart.group);
 
     sedanAsset.group.traverse((obj) => {
       const m = obj as THREE.Mesh;
@@ -1251,7 +1252,6 @@ export function buildLivingCityDistrict(
     const carShadow = new THREE.Mesh(track(new THREE.PlaneGeometry(2.3, 4.3)), contactMat);
     carShadow.rotation.x = -Math.PI / 2;
     carShadow.position.set(2.35, 0.009, -34.5);
-    coastHorizonGroup.add(parkedCar.group, carShadow);
 
     sedan = sedanAsset.group;
     sedan.position.set(-14.0, 0, -24.5);
@@ -1260,7 +1260,17 @@ export function buildLivingCityDistrict(
     sedanShadow.rotation.x = -Math.PI / 2;
     sedanShadow.position.y = 0.009;
     sedan.add(sedanShadow);
+
+    const w3 = prepNodes([lamp2B.group, rockInst, coffeeCart.group, parkedCar.group, carShadow, sedan]);
+    coastHorizonGroup.add(lamp2B.group, rockInst);
+    avenuePropsGroup.add(coffeeCart.group);
+    coastHorizonGroup.add(parkedCar.group, carShadow);
     root.add(sedan);
+    await onWaveReady?.(w3);
+  };
+
+  const prebuildStage2Async = async (maxAnisotropy: number) => {
+    await prebuildStage2WavesAsync(maxAnisotropy);
   };
 
   const prebuildAllAsync = async (maxAnisotropy: number) => {
@@ -1269,7 +1279,7 @@ export function buildLivingCityDistrict(
     await prebuildStage2Async(maxAnisotropy);
   };
 
-    return {
+  return {
     root,
     puddlePos,
     citizenContactShadow,
@@ -1280,8 +1290,15 @@ export function buildLivingCityDistrict(
       ch5Board.visible = active;
       ch5BarriersGroup.visible = active;
     },
+    setForceAllVisible: (active) => {
+      southBlockGroup.visible = active;
+      northBlockGroup.visible = active;
+      avenuePropsGroup.visible = active;
+      coastHorizonGroup.visible = active;
+    },
     prebuildStage1Async,
     prebuildStage2CriticalAsync,
+    prebuildStage2WavesAsync,
     prebuildStage2Async,
     prebuildAllAsync,
     updateAtmosphereAndTraffic: (globalP, morningT, elapsed) => {
@@ -1291,10 +1308,10 @@ export function buildLivingCityDistrict(
       };
       const inOfficeInterior = globalP >= 0.525 && globalP <= 0.66;
       const inSouthWorkzone = globalP >= 0.68 && globalP <= 0.84;
-      southBlockGroup.visible = !inOfficeInterior && !(globalP >= 0.44 && globalP <= 0.67);
-      northBlockGroup.visible = globalP >= 0.28 && !inSouthWorkzone;
+      southBlockGroup.visible = !inOfficeInterior;
+      northBlockGroup.visible = globalP >= 0.24 && !inOfficeInterior && !inSouthWorkzone;
       avenuePropsGroup.visible = !inOfficeInterior;
-      coastHorizonGroup.visible = !inOfficeInterior && !inSouthWorkzone && ((globalP >= 0.41 && globalP <= 0.51) || globalP >= 0.90);
+      coastHorizonGroup.visible = globalP >= 0.34 && !inOfficeInterior && !inSouthWorkzone;
       potholeMaps.rippleNormalTex.offset.set(elapsed * 0.022, elapsed * 0.016);
       pulseTex.offset.x = -elapsed * 0.9;
 

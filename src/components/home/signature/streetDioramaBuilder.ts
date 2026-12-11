@@ -68,8 +68,10 @@ export function createStreetDiorama(
   const roadGeo = new THREE.PlaneGeometry(4.4, 15.6);
   geometries.push(roadGeo);
   const roadMat = trackMat(
-    new THREE.MeshLambertMaterial({
+    new THREE.MeshStandardMaterial({
       map: textures.roadAlbedoMap,
+      roughness: 0.78,
+      metalness: 0.06,
     }),
     1
   );
@@ -81,16 +83,20 @@ export function createStreetDiorama(
 
   // 2. Raised Pavements & Bevelled Sidewalk Kerbs (Left & Right)
   const pavMat = trackMat(
-    new THREE.MeshLambertMaterial({
+    new THREE.MeshStandardMaterial({
       map: textures.pavementAlbedoMap,
       color: initialDark ? "#333c4a" : "#e5e0d6",
+      roughness: 0.88,
+      metalness: 0.02,
     }),
     1
   );
   const kerbMat = trackMat(
-    new THREE.MeshLambertMaterial({
+    new THREE.MeshStandardMaterial({
       map: textures.kerbAlbedoMap,
       color: initialDark ? "#9aa5b5" : "#ffffff",
+      roughness: 0.84,
+      metalness: 0.03,
     }),
     1
   );
@@ -115,42 +121,48 @@ export function createStreetDiorama(
   // 3. Miniature Indian Mixed-Use Shophouses & Civic Terrace Homes Lining Both Sidewalks
   const facadeMats = textures.facadeMaps.map((facadeMap) =>
     trackMat(
-      new THREE.MeshLambertMaterial({
+      new THREE.MeshStandardMaterial({
         map: facadeMap,
         color: initialDark ? "#8b98a8" : "#ffffff",
         emissive: "#ffcf8c",
         emissiveMap: facadeMap,
         emissiveIntensity: initialDark ? 0.34 : 0.08,
+        roughness: 0.86,
       }),
       1
     )
   );
   const roofMat = trackMat(
-    new THREE.MeshLambertMaterial({
+    new THREE.MeshStandardMaterial({
       color: initialDark ? "#2a3342" : "#786e65",
+      roughness: 0.88,
     }),
     1
   );
   const chajjaMat = trackMat(
-    new THREE.MeshLambertMaterial({
+    new THREE.MeshStandardMaterial({
       color: initialDark ? "#475569" : "#c8bdb0",
+      roughness: 0.88,
     }),
     1
   );
   const awningMats = [
-    trackMat(new THREE.MeshLambertMaterial({ color: "#2d6a53" }), 1),
-    trackMat(new THREE.MeshLambertMaterial({ color: "#a84c3d" }), 1),
-    trackMat(new THREE.MeshLambertMaterial({ color: "#2d5f73" }), 1),
+    trackMat(new THREE.MeshStandardMaterial({ color: "#2d6a53", roughness: 0.72 }), 1),
+    trackMat(new THREE.MeshStandardMaterial({ color: "#a84c3d", roughness: 0.72 }), 1),
+    trackMat(new THREE.MeshStandardMaterial({ color: "#2d5f73", roughness: 0.72 }), 1),
   ];
   const tankMat = trackMat(
-    new THREE.MeshLambertMaterial({
+    new THREE.MeshStandardMaterial({
       color: initialDark ? "#334155" : "#1f3a52",
+      roughness: 0.45,
+      metalness: 0.15,
     }),
     1
   );
   const bollardMat = trackMat(
-    new THREE.MeshLambertMaterial({
+    new THREE.MeshStandardMaterial({
       map: textures.kerbAlbedoMap,
+      roughness: 0.72,
     }),
     1
   );

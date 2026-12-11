@@ -40,15 +40,15 @@ function buildSoftCloudCluster(seed: number, puffTex: THREE.CanvasTexture) {
   const materials: THREE.MeshLambertMaterial[] = [];
   const spriteMaterials: THREE.SpriteMaterial[] = [];
 
-  // Subtle translucent inner 3D lit cloud puffs (Lambert compiles cleanly with zero IBL stall)
-  const geo = new THREE.SphereGeometry(0.16, 8, 6);
+  // Subtle translucent inner 3D lit cloud puffs (smooth segments + soft low opacity behind atmospheric sprites)
+  const geo = new THREE.SphereGeometry(0.16, 16, 12);
   const count = 6;
   for (let i = 0; i < count; i++) {
     const t = i / (count - 1) - 0.5;
     const mat = new THREE.MeshLambertMaterial({
       color: "#edf3f9",
-      emissive: "#b8cbe0",
-      emissiveIntensity: 0.24,
+      emissive: "#d2e2f2",
+      emissiveIntensity: 0.34,
       transparent: true,
       opacity: 0,
       depthWrite: false,
@@ -112,15 +112,14 @@ export function createEarthAndCloudsRig(textures: EarthAndStreetTextures): Earth
   const earthSpinGroup = new THREE.Group();
   earthGroup.add(earthSpinGroup);
 
-  const globeGeo = new THREE.SphereGeometry(1.18, 32, 22);
+  const globeGeo = new THREE.SphereGeometry(1.18, 44, 30);
   const globeMat = new THREE.MeshStandardMaterial({
     map: textures.earthColorMap,
     roughnessMap: textures.earthRoughnessMap,
     bumpMap: textures.earthBumpMap,
     bumpScale: 0.042,
-    roughness: 0.92,
-    metalness: 0.05,
-    envMapIntensity: 1.35,
+    roughness: 0.72,
+    metalness: 0.06,
     transparent: true,
     opacity: 0,
   });
@@ -131,7 +130,7 @@ export function createEarthAndCloudsRig(textures: EarthAndStreetTextures): Earth
   disposables.push(globeGeo, globeMat);
 
   // Faint atmospheric cloud-veil shell rotating gently ahead of continents
-  const cloudShellGeo = new THREE.SphereGeometry(1.208, 24, 16);
+  const cloudShellGeo = new THREE.SphereGeometry(1.208, 32, 22);
   const cloudShellMat = new THREE.MeshStandardMaterial({
     map: textures.earthHaloCloudsMap,
     transparent: true,
@@ -144,7 +143,7 @@ export function createEarthAndCloudsRig(textures: EarthAndStreetTextures): Earth
   disposables.push(cloudShellGeo, cloudShellMat);
 
   // Subtle Fresnel Optical Atmospheric Rim Halo (zero artificial neon)
-  const haloGeo = new THREE.SphereGeometry(1.26, 24, 16);
+  const haloGeo = new THREE.SphereGeometry(1.26, 32, 22);
   const haloMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -309,11 +308,11 @@ export function createEarthAndCloudsRig(textures: EarthAndStreetTextures): Earth
         cloud.group.rotation.y = -sweepX * 0.2;
 
         cloud.materials.forEach((mat) => {
-          mat.opacity = opBase * 0.36;
+          mat.opacity = opBase * 0.14;
         });
 
         cloud.sprites.forEach((sp) => {
-          sp.sprite.material.opacity = opBase * sp.baseOpacity;
+          sp.sprite.material.opacity = opBase * sp.baseOpacity * 1.15;
           const breathe = 1 + Math.sin(elapsed * 0.6 + sp.phase) * 0.04;
           sp.sprite.scale.set(
             sp.baseScale * 1.48 * breathe,

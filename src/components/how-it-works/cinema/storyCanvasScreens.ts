@@ -65,14 +65,16 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
   let lastMonKey = "";
   let lastResKey = "";
 
-  // 1. Phone Canvas (`512x1024`)
+  // 1. Phone Canvas (`512x1024`) — disable mipmap generation so dynamic updates skip 9x texSubImage2D churn
   const phoneCanvas = document.createElement("canvas");
   phoneCanvas.width = 512;
   phoneCanvas.height = 1024;
   const phoneCtx = phoneCanvas.getContext("2d")!;
   const phoneTexture = new THREE.CanvasTexture(phoneCanvas);
   phoneTexture.colorSpace = THREE.SRGBColorSpace;
-  phoneTexture.anisotropy = 4;
+  phoneTexture.generateMipmaps = false;
+  phoneTexture.minFilter = THREE.LinearFilter;
+  phoneTexture.magFilter = THREE.LinearFilter;
 
   // 2. AI Understanding Frosted Plate (`1024x640`)
   const underCanvas = document.createElement("canvas");
@@ -81,7 +83,9 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
   const underCtx = underCanvas.getContext("2d")!;
   const understandingTexture = new THREE.CanvasTexture(underCanvas);
   understandingTexture.colorSpace = THREE.SRGBColorSpace;
-  understandingTexture.anisotropy = 4;
+  understandingTexture.generateMipmaps = false;
+  understandingTexture.minFilter = THREE.LinearFilter;
+  understandingTexture.magFilter = THREE.LinearFilter;
 
   // 3. Authority Monitor Screen (`1280x720`)
   const monCanvas = document.createElement("canvas");
@@ -90,7 +94,9 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
   const monCtx = monCanvas.getContext("2d")!;
   const monitorTexture = new THREE.CanvasTexture(monCanvas);
   monitorTexture.colorSpace = THREE.SRGBColorSpace;
-  monitorTexture.anisotropy = 4;
+  monitorTexture.generateMipmaps = false;
+  monitorTexture.minFilter = THREE.LinearFilter;
+  monitorTexture.magFilter = THREE.LinearFilter;
 
   // 4. Resolution Evidence & Timeline Screen (`1024x576`)
   const resCanvas = document.createElement("canvas");
@@ -99,7 +105,9 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
   const resCtx = resCanvas.getContext("2d")!;
   const resolutionTexture = new THREE.CanvasTexture(resCanvas);
   resolutionTexture.colorSpace = THREE.SRGBColorSpace;
-  resolutionTexture.anisotropy = 4;
+  resolutionTexture.generateMipmaps = false;
+  resolutionTexture.minFilter = THREE.LinearFilter;
+  resolutionTexture.magFilter = THREE.LinearFilter;
 
   // 5. Warm Storefront Interior Window Texture (`512x512` painted once)
   const shopCanvas = document.createElement("canvas");
@@ -152,9 +160,9 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
 
   const paintPhone = (mode: "voice" | "resolved", progressSeed: number, waveStrength: number, tapProgress = 0) => {
     const uploadU = Math.max(0, Math.min(1, progressSeed));
-    const step = Math.round(uploadU * 20);
+    const step = Math.round(uploadU * 14);
     const tapBucket = tapProgress >= 0.72 ? 3 : tapProgress >= 0.42 ? 2 : tapProgress > 0.15 ? 1 : 0;
-    const key = `${mode}-${step}-${Math.round(waveStrength * 4)}-${tapBucket}-${!!beforeImg}-${!!afterImg}-${copy.voiceUi.submitReport}`;
+    const key = `${mode}-${step}-${Math.round(waveStrength * 3)}-${tapBucket}-${!!beforeImg}-${!!afterImg}-${copy.voiceUi.submitReport}`;
     if (key === lastPhoneKey) return;
     lastPhoneKey = key;
 
