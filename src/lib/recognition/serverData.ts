@@ -1,4 +1,4 @@
-import { collection, getDocs, limit, orderBy, query } from "firebase/firestore";
+import { collection, getDocs, orderBy, query } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
 import { INITIAL_DEMO_COMPLAINTS, isDemoMode } from "@/lib/demo/demoData";
 import { AIAnalysis, Complaint } from "@/types";
@@ -131,9 +131,9 @@ export async function fetchServerRecognitionInputs(
     if (db && typeof db.type === "string" && !isDemoMode()) {
       try {
         const [cSnap, aSnap, vSnap] = await Promise.all([
-          getDocs(query(collection(db, "complaints"), orderBy("createdAt", "desc"), limit(200))),
-          getDocs(query(collection(db, "aiAnalysis"), limit(200))),
-          getDocs(query(collection(db, "communityVotes"), limit(300))),
+          getDocs(query(collection(db, "complaints"), orderBy("createdAt", "desc"))),
+          getDocs(collection(db, "aiAnalysis")),
+          getDocs(collection(db, "communityVotes")),
         ]);
 
         complaints = cSnap.docs.map((d) => ({ id: d.id, ...d.data() } as Complaint));
@@ -263,7 +263,7 @@ export async function fetchAccessibleUserPrefsMap(
     if (c.createdBy && !isSandboxDemoUid(c.createdBy)) {
       uniqueUids.add(c.createdBy);
     }
-    if (uniqueUids.size >= 25) break;
+    if (uniqueUids.size >= 100) break;
   }
 
   if (caller.idToken) {
@@ -288,18 +288,22 @@ export async function fetchAccessibleUserPrefsMap(
     });
   }
 
-  // Ensure caller's verified identity & applied avatar always stay in sync
+  // Ensure caller's verified identity & applied avatar always stay synced without letting stale localStorage override DB avatar
   const baseCallerPref = userPrefsMap[caller.uid] || {};
+  const validLocalAvatar =
+    callerAppliedOverrides?.avatarId &&
+    callerAppliedOverrides.avatarId.startsWith("game-avatar-")
+      ? callerAppliedOverrides.avatarId
+      : undefined;
   userPrefsMap[caller.uid] = {
     ...baseCallerPref,
     displayName:
       baseCallerPref.displayName ||
       caller.displayName ||
       (caller.isDemoCaller ? callerAppliedOverrides?.displayName || undefined : undefined),
-    avatarId:
-      callerAppliedOverrides?.avatarId && callerAppliedOverrides.avatarId.startsWith("game-avatar-")
-        ? callerAppliedOverrides.avatarId
-        : baseCallerPref.avatarId,
+    avatarId: caller.isDemoCaller
+      ? validLocalAvatar || baseCallerPref.avatarId
+      : baseCallerPref.avatarId || validLocalAvatar,
   };
 
   return userPrefsMap;

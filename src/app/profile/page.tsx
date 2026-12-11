@@ -283,7 +283,7 @@ function ProfilePageContent() {
         <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-[11px] font-mono text-muted-foreground">
           <ShieldCheck className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
           <span>
-            {contributor?.isDemoContributor || (isOwn && isDemo)
+            {contributor?.isDemoContributor || (isOwn && (isDemo || user?.uid?.startsWith("demo_")))
               ? "Demo Sandbox Profile"
               : data?.dataSource === "firestore"
                 ? "Verified Platform Record"
@@ -368,37 +368,53 @@ function ProfilePageContent() {
           </div>
         </div>
 
-        {/* 5-Dimension Point Breakdown */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-4 border-t border-border/70">
-          <div className="rounded-xl border border-border/70 bg-muted/30 p-3">
-            <p className="text-[11px] text-muted-foreground">Valid Reports</p>
-            <p className="mt-0.5 font-mono text-base font-semibold text-foreground tabular-nums">
-              +{dimensions.baseReports}
-            </p>
+        {/* 5-Dimension Point Breakdown (Verified Equation = Quality Score) */}
+        <div className="pt-4 border-t border-border/70 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <span>Verified Score Breakdown</span>
+            <span className="font-mono text-foreground font-medium tabular-nums">
+              {dimensions.baseReports} + {dimensions.completeness} +{" "}
+              {dimensions.supportingEvidence} + {dimensions.corroboration} +{" "}
+              {dimensions.verifiedOutcomes} ={" "}
+              {dimensions.baseReports +
+                dimensions.completeness +
+                dimensions.supportingEvidence +
+                dimensions.corroboration +
+                dimensions.verifiedOutcomes}{" "}
+              pts
+            </span>
           </div>
-          <div className="rounded-xl border border-border/70 bg-muted/30 p-3">
-            <p className="text-[11px] text-muted-foreground">Completeness</p>
-            <p className="mt-0.5 font-mono text-base font-semibold text-foreground tabular-nums">
-              +{dimensions.completeness}
-            </p>
-          </div>
-          <div className="rounded-xl border border-border/70 bg-muted/30 p-3">
-            <p className="text-[11px] text-muted-foreground">Photo / Voice</p>
-            <p className="mt-0.5 font-mono text-base font-semibold text-foreground tabular-nums">
-              +{dimensions.supportingEvidence}
-            </p>
-          </div>
-          <div className="rounded-xl border border-border/70 bg-muted/30 p-3">
-            <p className="text-[11px] text-muted-foreground">Corroboration</p>
-            <p className="mt-0.5 font-mono text-base font-semibold text-foreground tabular-nums">
-              +{dimensions.corroboration}
-            </p>
-          </div>
-          <div className="col-span-2 sm:col-span-1 rounded-xl border border-border/70 bg-muted/30 p-3">
-            <p className="text-[11px] text-muted-foreground">Outcomes</p>
-            <p className="mt-0.5 font-mono text-base font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
-              +{dimensions.verifiedOutcomes}
-            </p>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div className="rounded-xl border border-border/70 bg-muted/30 p-3">
+              <p className="text-[11px] text-muted-foreground">Valid Reports</p>
+              <p className="mt-0.5 font-mono text-base font-semibold text-foreground tabular-nums">
+                +{dimensions.baseReports}
+              </p>
+            </div>
+            <div className="rounded-xl border border-border/70 bg-muted/30 p-3">
+              <p className="text-[11px] text-muted-foreground">Completeness</p>
+              <p className="mt-0.5 font-mono text-base font-semibold text-foreground tabular-nums">
+                +{dimensions.completeness}
+              </p>
+            </div>
+            <div className="rounded-xl border border-border/70 bg-muted/30 p-3">
+              <p className="text-[11px] text-muted-foreground">Photo / Voice</p>
+              <p className="mt-0.5 font-mono text-base font-semibold text-foreground tabular-nums">
+                +{dimensions.supportingEvidence}
+              </p>
+            </div>
+            <div className="rounded-xl border border-border/70 bg-muted/30 p-3">
+              <p className="text-[11px] text-muted-foreground">Corroboration</p>
+              <p className="mt-0.5 font-mono text-base font-semibold text-foreground tabular-nums">
+                +{dimensions.corroboration}
+              </p>
+            </div>
+            <div className="col-span-2 sm:col-span-1 rounded-xl border border-border/70 bg-muted/30 p-3">
+              <p className="text-[11px] text-muted-foreground">Outcomes</p>
+              <p className="mt-0.5 font-mono text-base font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                +{dimensions.verifiedOutcomes}
+              </p>
+            </div>
           </div>
         </div>
       </section>
@@ -572,6 +588,33 @@ function ProfilePageContent() {
                       {rep.hasEvidence && <span>· Evidence attached</span>}
                       {rep.corroborated && <span>· Corroborated</span>}
                     </div>
+                    {rep.eligible && rep.dimensions && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px] font-mono text-muted-foreground">
+                        <span className="rounded border border-border/60 bg-muted/30 px-1.5 py-0.5">
+                          +{rep.dimensions.baseReports} valid
+                        </span>
+                        {rep.dimensions.completeness > 0 && (
+                          <span className="rounded border border-border/60 bg-muted/30 px-1.5 py-0.5">
+                            +{rep.dimensions.completeness} detail
+                          </span>
+                        )}
+                        {rep.dimensions.supportingEvidence > 0 && (
+                          <span className="rounded border border-border/60 bg-muted/30 px-1.5 py-0.5">
+                            +{rep.dimensions.supportingEvidence} media
+                          </span>
+                        )}
+                        {rep.dimensions.corroboration > 0 && (
+                          <span className="rounded border border-border/60 bg-muted/30 px-1.5 py-0.5">
+                            +{rep.dimensions.corroboration} corrob
+                          </span>
+                        )}
+                        {rep.dimensions.verifiedOutcomes > 0 && (
+                          <span className="rounded border border-emerald-600/25 bg-emerald-600/10 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-400">
+                            +{rep.dimensions.verifiedOutcomes} outcome
+                          </span>
+                        )}
+                      </div>
+                    )}
                     {rep.duplicateReason && (
                       <p className="text-[11px] text-amber-700 dark:text-amber-400">
                         Excluded ({rep.duplicateReason}) — 0 points awarded

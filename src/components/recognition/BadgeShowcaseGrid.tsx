@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { CheckCircle2, Lock } from "lucide-react";
 import { ACHIEVEMENTS_CATALOG } from "@/lib/recognition/badges";
 import { AchievementId, EarnedAchievement, MedalTier } from "@/lib/recognition/types";
@@ -18,20 +19,21 @@ const TIER_LABEL: Record<MedalTier, string> = {
 
 const TIER_PILL_STYLE: Record<MedalTier, string> = {
   bronze:
-    "border-amber-700/35 bg-amber-900/10 text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300",
+    "border-[#AF7248]/35 bg-[#AF7248]/10 text-[#6F3E1D] dark:border-[#B27247]/35 dark:bg-[#B27247]/15 dark:text-[#E8BA94]",
   silver:
-    "border-slate-500/35 bg-slate-500/10 text-slate-700 dark:border-slate-400/35 dark:bg-slate-400/15 dark:text-slate-200",
+    "border-neutral-400/40 bg-neutral-500/10 text-neutral-700 dark:border-neutral-500/40 dark:bg-neutral-400/14 dark:text-neutral-200",
   gold:
-    "border-yellow-600/40 bg-yellow-500/15 text-yellow-800 dark:border-yellow-400/40 dark:bg-yellow-400/15 dark:text-yellow-300",
+    "border-[#C9962B]/40 bg-[#C9962B]/12 text-[#7A5409] dark:border-[#CFA136]/40 dark:bg-[#CFA136]/15 dark:text-[#F4D98A]",
 };
 
 const TIER_ACCENT_BAR: Record<MedalTier, string> = {
-  bronze: "from-amber-700/20 via-amber-600 to-amber-700/20",
-  silver: "from-slate-400/25 via-slate-400 to-slate-400/25",
-  gold: "from-yellow-600/35 via-amber-400 to-yellow-600/35",
+  bronze: "from-[#AF7248]/25 via-[#CA8B5F] to-[#AF7248]/25",
+  silver: "from-neutral-400/25 via-neutral-300 to-neutral-400/25",
+  gold: "from-[#CFA136]/35 via-[#E8BF55] to-[#CFA136]/35",
 };
 
 export function BadgeShowcaseGrid({ earnedBadges }: BadgeShowcaseGridProps) {
+  const prefersReducedMotion = useReducedMotion();
   const earnedMap = useMemo(() => {
     const map = new Map<AchievementId, EarnedAchievement>();
     for (const b of earnedBadges) {
@@ -83,13 +85,23 @@ export function BadgeShowcaseGrid({ earnedBadges }: BadgeShowcaseGridProps) {
               aria-hidden="true"
               className="pointer-events-none absolute h-36 w-36 rounded-full border border-border/70"
             />
-            <CivicMedal
-              badgeId={selectedDef.id}
-              tier={selectedDef.tier}
-              earned={Boolean(selectedEarned)}
-              size="hero"
-              className="scale-[0.84] origin-center"
-            />
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`${selectedDef.id}-${Boolean(selectedEarned)}`}
+                initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.9, rotate: -4 }}
+                animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.94 }}
+                transition={{ duration: prefersReducedMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <CivicMedal
+                  badgeId={selectedDef.id}
+                  tier={selectedDef.tier}
+                  earned={Boolean(selectedEarned)}
+                  size="hero"
+                  className="scale-[0.84] origin-center"
+                />
+              </motion.div>
+            </AnimatePresence>
           </div>
 
           <div className="min-w-0 flex-1 space-y-2.5 text-center md:text-left">

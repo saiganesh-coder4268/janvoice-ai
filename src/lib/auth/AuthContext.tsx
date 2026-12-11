@@ -78,7 +78,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         Promise.resolve().then(() => {
           if (cancelled) return;
           try {
-            setUser(JSON.parse(saved));
+            const parsed = JSON.parse(saved);
+            setUser(parsed);
+            if (typeof parsed?.uid === "string" && parsed.uid.startsWith("demo_")) {
+              setIsDemo(true);
+            }
           } catch {}
           setLoading(false);
         });
@@ -124,7 +128,22 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
               const userDoc = await getDoc(userDocRef);
 
               if (userDoc.exists()) {
-                setUser(userDoc.data() as User);
+                const existing = userDoc.data() as User;
+                if (existing.isPublicProfile === undefined || existing.showActivityPublic === undefined) {
+                  await setDoc(
+                    userDocRef,
+                    {
+                      isPublicProfile: existing.isPublicProfile ?? true,
+                      showActivityPublic: existing.showActivityPublic ?? true,
+                    },
+                    { merge: true }
+                  ).catch(() => {});
+                }
+                setUser({
+                  ...existing,
+                  isPublicProfile: existing.isPublicProfile ?? true,
+                  showActivityPublic: existing.showActivityPublic ?? true,
+                });
               } else {
                 const newUser: User = {
                   uid: fbUser.uid,

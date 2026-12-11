@@ -72,6 +72,7 @@ export async function POST(req: Request) {
       aiAnalyses,
       votes,
       userPrefsMap,
+      dataSource,
       viewerUid: caller.uid,
     });
 

@@ -294,19 +294,19 @@ export function createStreetDiorama(
   return {
     group,
     setTheme: (isDark: boolean) => {
-      pavMat.color.set(isDark ? "#454e5d" : "#e5ddd1");
-      kerbMat.color.set(isDark ? "#9aa5b5" : "#ffffff");
+      pavMat.color.set(isDark ? "#3f434a" : "#e5ddd1");
+      kerbMat.color.set(isDark ? "#8b9098" : "#ffffff");
       facadeMats.forEach((fm) => {
-        fm.color.set(isDark ? "#8b98a8" : "#ffffff");
-        fm.emissiveIntensity = isDark ? 0.34 : 0.08;
+        fm.color.set(isDark ? "#878c94" : "#ffffff");
+        fm.emissiveIntensity = isDark ? 0.32 : 0.08;
       });
-      roofMat.color.set(isDark ? "#2a3342" : "#786e65");
-      chajjaMat.color.set(isDark ? "#475569" : "#c8bdb0");
-      tankMat.color.set(isDark ? "#334155" : "#1f3a52");
-      lampMetalMat.color.set(isDark ? "#64748b" : "#334155");
+      roofMat.color.set(isDark ? "#282b30" : "#786e65");
+      chajjaMat.color.set(isDark ? "#454950" : "#c8bdb0");
+      tankMat.color.set(isDark ? "#34383f" : "#1f3a52");
+      lampMetalMat.color.set(isDark ? "#5d626a" : "#334155");
       lampBulbMat.emissiveIntensity = isDark ? 1.25 : 0.45;
       for (const e of edgeLineMats) {
-        e.mat.color.set(isDark ? "#94a3b8" : "#2d3748");
+        e.mat.color.set(isDark ? "#80858e" : "#2d3748");
       }
     },
     setOpacity: (opacity: number) => {

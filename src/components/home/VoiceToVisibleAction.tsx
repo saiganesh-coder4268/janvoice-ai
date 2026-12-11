@@ -519,7 +519,7 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
   return (
     <div
       ref={wrapperRef}
-      className="relative bg-[#0B1220] text-[#E6EAF2]"
+      className="relative bg-[#141416] text-[#F1F1F1]"
       aria-label={s3.eyebrow}
     >
       {/* Pre-baked 4% Monochrome Grain Tile (zero SVG filter rasterization overhead) */}
@@ -535,13 +535,13 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
         />
       )}
 
-      {/* Eased Top Edge Blend from Section 02 into #0B1220 */}
+      {/* Eased Top Edge Blend from Section 02 into Charcoal Stage */}
       <div
         aria-hidden="true"
         className="pointer-events-none relative z-20 h-24 sm:h-32 w-full"
         style={{
           background:
-            "linear-gradient(180deg, hsl(var(--background)) 0%, hsl(var(--background) / 0.86) 22%, hsl(var(--background) / 0.56) 46%, hsl(var(--background) / 0.24) 72%, rgba(11, 18, 32, 0) 100%)",
+            "linear-gradient(180deg, hsl(var(--background)) 0%, hsl(var(--background) / 0.86) 22%, hsl(var(--background) / 0.56) 46%, hsl(var(--background) / 0.24) 72%, rgba(20, 20, 22, 0) 100%)",
         }}
       />
 
@@ -771,13 +771,13 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
           <div className="pt-4 border-t border-white/10">{footerFootnote}</div>
         </div>
 
-      {/* Eased Bottom Edge Blend out of #0B1220 into Next Band */}
+      {/* Eased Bottom Edge Blend out of Charcoal Stage into Next Band */}
       <div
         aria-hidden="true"
         className="pointer-events-none relative z-20 h-24 sm:h-32 w-full"
         style={{
           background:
-            "linear-gradient(0deg, hsl(var(--background)) 0%, hsl(var(--background) / 0.86) 22%, hsl(var(--background) / 0.56) 46%, hsl(var(--background) / 0.24) 72%, rgba(11, 18, 32, 0) 100%)",
+            "linear-gradient(0deg, hsl(var(--background)) 0%, hsl(var(--background) / 0.86) 22%, hsl(var(--background) / 0.56) 46%, hsl(var(--background) / 0.24) 72%, rgba(20, 20, 22, 0) 100%)",
         }}
       />
     </div>

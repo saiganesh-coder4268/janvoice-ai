@@ -382,10 +382,10 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
                     setRawIndex(idx);
                   }
                 }}
-                className={`absolute w-[290px] sm:w-[336px] lg:w-[372px] h-[396px] sm:h-[440px] lg:h-[464px] rounded-2xl overflow-hidden border transition-shadow duration-300 bg-slate-900 ${
+                className={`absolute w-[290px] sm:w-[336px] lg:w-[372px] h-[396px] sm:h-[440px] lg:h-[464px] rounded-2xl overflow-hidden border transition-shadow duration-300 bg-neutral-900 ${
                   isCentered
-                    ? "border-black/15 dark:border-white/20 shadow-[0_26px_60px_-18px_rgba(15,23,42,0.45)] cursor-grab active:cursor-grabbing"
-                    : "border-black/10 dark:border-white/10 shadow-[0_14px_34px_-14px_rgba(15,23,42,0.28)] cursor-pointer"
+                    ? "border-black/15 dark:border-white/20 shadow-[0_26px_60px_-18px_rgba(0,0,0,0.48)] cursor-grab active:cursor-grabbing"
+                    : "border-black/10 dark:border-white/10 shadow-[0_14px_34px_-14px_rgba(0,0,0,0.3)] cursor-pointer"
                 }`}
               >
                 {/* Dominant Documentary Photograph */}
@@ -408,7 +408,7 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
                 {!isCentered && (
                   <div
                     aria-hidden="true"
-                    className="absolute inset-0 bg-slate-950/28 transition-opacity duration-300 hover:bg-slate-950/12"
+                    className="absolute inset-0 bg-black/28 transition-opacity duration-300 hover:bg-black/12"
                   />
                 )}
 

@@ -29,335 +29,264 @@ interface TierPalette {
   faceTop: string;
   faceMid: string;
   faceLow: string;
-  enamelDark: string;
-  enamelMid: string;
-  dishTop: string;
-  dishLow: string;
+  enamelTop: string;
+  enamelBottom: string;
   recess: string;
-  engrave: string;
-  specEdge: string;
+  emblemBright: string;
+  emblemMid: string;
+  emblemShadow: string;
 }
 
+/**
+ * Refined satin metallic finishes matching Medal Design System V4:
+ * neutral cool silver without blue cast, rich muted bronze, warm champagne gold.
+ */
 const TIER_PALETTES: Record<MedalTier, TierPalette> = {
   bronze: {
-    rimBright: "#FDE2C8",
-    rimMid: "#C97D49",
-    rimDeep: "#4E240B",
-    faceHighlight: "#FFF0E0",
-    faceTop: "#E39F6D",
-    faceMid: "#B66835",
-    faceLow: "#6B3310",
-    enamelDark: "#521E0C",
-    enamelMid: "#7A2E14",
-    dishTop: "#A75C2C",
-    dishLow: "#783B14",
-    recess: "#3D1B06",
-    engrave: "#270F02",
-    specEdge: "#FFEBD7",
+    rimBright: "#F0CAA9",
+    rimMid: "#AF7248",
+    rimDeep: "#4E2B14",
+    faceHighlight: "#F5D9BF",
+    faceTop: "#CA8B5F",
+    faceMid: "#A2643C",
+    faceLow: "#6C3E1F",
+    enamelTop: "#2F221B",
+    enamelBottom: "#1E1612",
+    recess: "#3D200E",
+    emblemBright: "#F0CAA9",
+    emblemMid: "#C88A5E",
+    emblemShadow: "#5C3318",
   },
   silver: {
-    rimBright: "#FFFFFF",
-    rimMid: "#CBD5E1",
-    rimDeep: "#475569",
-    faceHighlight: "#FFFFFF",
-    faceTop: "#F1F5F9",
-    faceMid: "#BCC8D6",
-    faceLow: "#6D7D92",
-    enamelDark: "#1E3A5F",
-    enamelMid: "#2B548A",
-    dishTop: "#B3C1D1",
-    dishLow: "#7D8DA3",
-    recess: "#46556B",
-    engrave: "#162032",
-    specEdge: "#FFFFFF",
+    // Strictly neutral cool graphite-silver with zero blue tint
+    rimBright: "#F7F8F9",
+    rimMid: "#BFC1C4",
+    rimDeep: "#56585D",
+    faceHighlight: "#FAFAFB",
+    faceTop: "#D9DBDF",
+    faceMid: "#B2B5BA",
+    faceLow: "#787B81",
+    enamelTop: "#2A2C30",
+    enamelBottom: "#1B1C1F",
+    recess: "#46494E",
+    emblemBright: "#F4F5F6",
+    emblemMid: "#C3C6CB",
+    emblemShadow: "#62656B",
   },
   gold: {
-    rimBright: "#FFFBE6",
-    rimMid: "#E5B43B",
-    rimDeep: "#694204",
-    faceHighlight: "#FFFDF2",
-    faceTop: "#FBE07D",
-    faceMid: "#DAA023",
-    faceLow: "#8B5A07",
-    enamelDark: "#17326E",
-    enamelMid: "#1E40AF",
-    dishTop: "#CF931D",
-    dishLow: "#9D680B",
-    recess: "#5B3903",
-    engrave: "#331D00",
-    specEdge: "#FFF8D2",
+    rimBright: "#FBF0BA",
+    rimMid: "#CFA136",
+    rimDeep: "#6D4C0D",
+    faceHighlight: "#FDF5CE",
+    faceTop: "#E7BE56",
+    faceMid: "#C8952A",
+    faceLow: "#8D6312",
+    enamelTop: "#1C2944",
+    enamelBottom: "#121B2E",
+    recess: "#5B3E09",
+    emblemBright: "#FBF0BA",
+    emblemMid: "#D8A93E",
+    emblemShadow: "#78530E",
   },
 };
 
 interface SilhouetteSpec {
   outer: string;
   collar: string;
-  bevel: string;
-  inner: string;
-  enamelRingR: number;
-  dishR: number;
-  milledEdge?: boolean;
-  crownLug?: boolean;
+  enamelShape: string;
+  innerRing: string;
+  isCircularRim?: boolean;
 }
 
 function getSilhouetteSpec(badgeId: AchievementId): SilhouetteSpec {
   switch (badgeId) {
     case "first-contribution":
-      // Sculpted Corner-Chamfered Civic Tablet (Bronze)
+      // Chamfered Precision Disc (Bronze)
       return {
-        outer: "M50 4 L92 43 Q96 50 92 57 L50 96 L8 57 Q4 50 8 43 Z",
-        collar: "M50 8 L88 44 Q91 50 88 56 L50 92 L12 56 Q9 50 12 44 Z",
-        bevel: "M50 12 L84 46 L84 54 L50 88 L16 54 L16 46 Z",
-        inner: "M50 19 L77 47 L77 53 L50 81 L23 53 L23 47 Z",
-        enamelRingR: 26,
-        dishR: 22.5,
+        outer: "M50 6 A44 44 0 1 1 49.9 6 Z",
+        collar: "M50 11 A39 39 0 1 1 49.9 11 Z",
+        enamelShape: "M50 16 A34 34 0 1 1 49.9 16 Z",
+        innerRing: "M50 20 A30 30 0 1 1 49.9 20 Z",
+        isCircularRim: true,
       };
     case "evidence-contributor":
-      // Six-Faceted Optical Aperture Medallion (Bronze)
+      // Precision Six-Cut Hexagon (Bronze)
       return {
-        outer: "M50 4 L90 27 L90 73 L50 96 L10 73 L10 27 Z",
-        collar: "M50 8 L86 29 L86 71 L50 92 L14 71 L14 29 Z",
-        bevel: "M50 12 L82 31 L82 69 L50 88 L18 69 L18 31 Z",
-        inner: "M50 18 L77 34 L77 66 L50 82 L23 66 L23 34 Z",
-        enamelRingR: 27,
-        dishR: 23.5,
+        outer: "M50 6 L88 28 L88 72 L50 94 L12 72 L12 28 Z",
+        collar: "M50 10.5 L84 30 L84 70 L50 89.5 L16 70 L16 30 Z",
+        enamelShape: "M50 15.5 L79.5 32.5 L79.5 67.5 L50 84.5 L20.5 67.5 L20.5 32.5 Z",
+        innerRing: "M50 20 A30 30 0 1 1 49.9 20 Z",
       };
     case "community-voice":
-      // Heraldic Pennant Escutcheon (Bronze)
+      // Sculpted Heater Shield Escutcheon (Bronze)
       return {
-        outer: "M13 8 L87 8 L87 55 Q87 77 50 96 Q13 77 13 55 Z",
-        collar: "M17 12 L83 12 L83 54 Q83 74 50 91 Q17 74 17 54 Z",
-        bevel: "M21 16 L79 16 L79 54 Q79 70 50 86 Q21 70 21 54 Z",
-        inner: "M26 22 L74 22 L74 53 Q74 66 50 79 Q26 66 26 53 Z",
-        enamelRingR: 25,
-        dishR: 21.5,
+        outer: "M16 11 H84 V51 Q84 78 50 94 Q16 78 16 51 Z",
+        collar: "M20.5 15.5 H79.5 V50.5 Q79.5 74 50 89 Q20.5 74 20.5 50.5 Z",
+        enamelShape: "M25 20 H75 V50 Q75 70 50 83.5 Q25 70 25 50 Z",
+        innerRing: "M50 24 A25.5 25.5 0 1 1 49.9 24 Z",
       };
     case "persistent-contributor":
-      // Precision 8-Side Compass Octagon (Silver)
+      // Cut Architectural Octagon (Silver)
       return {
-        outer: "M30 5 L70 5 L95 30 L95 70 L70 95 L30 95 L5 70 L5 30 Z",
-        collar: "M32 9 L68 9 L91 32 L91 68 L68 91 L32 91 L9 68 L9 32 Z",
-        bevel: "M34 13 L66 13 L87 34 L87 66 L66 87 L34 87 L13 66 L13 34 Z",
-        inner: "M50 18 A32 32 0 1 1 49.9 18 Z",
-        enamelRingR: 29,
-        dishR: 25,
-        milledEdge: true,
+        outer: "M31 7 H69 L93 31 V69 L69 93 H31 L7 69 V31 Z",
+        collar: "M33 11.5 H67 L88.5 33 V67 L67 88.5 H33 L11.5 67 V33 Z",
+        enamelShape: "M35.5 16 H64.5 L84 35.5 V64.5 L64.5 84 H35.5 L16 64.5 V35.5 Z",
+        innerRing: "M50 21 A29 29 0 1 1 49.9 21 Z",
       };
     case "resolution-supporter":
-      // Civic Keystone Triumphal Arch (Silver)
+      // Precision Keystone Shield (Silver)
       return {
-        outer: "M16 12 Q50 2 84 12 L92 52 L68 94 L32 94 L8 52 Z",
-        collar: "M20 16 Q50 6 80 16 L88 52 L65 90 L35 90 L12 52 Z",
-        bevel: "M24 20 Q50 11 76 20 L83 51 L62 85 L38 85 L17 51 Z",
-        inner: "M29 25 Q50 17 71 25 L77 51 L59 79 L41 79 L23 51 Z",
-        enamelRingR: 27,
-        dishR: 23,
-        milledEdge: true,
+        outer: "M19 10 Q50 5 81 10 L87 50 Q80 78 50 94 Q20 78 13 50 Z",
+        collar: "M23 14.5 Q50 9.5 77 14.5 L82.5 50 Q76 74 50 89 Q24 74 17.5 50 Z",
+        enamelShape: "M27 19 Q50 14.5 73 19 L77.5 49.5 Q72 70 50 83.5 Q28 70 22.5 49.5 Z",
+        innerRing: "M50 22 A27.5 27.5 0 1 1 49.9 22 Z",
       };
     case "community-guardian":
-      // Crowned Bastion Escutcheon Shield (Silver)
+      // Faceted Bastion Shield (Silver)
       return {
-        outer: "M11 16 L36 6 L50 12 L64 6 L89 16 L85 57 Q78 82 50 96 Q22 82 15 57 Z",
-        collar: "M15 19 L37 10 L50 15 L63 10 L85 19 L81 56 Q75 78 50 92 Q25 78 19 56 Z",
-        bevel: "M19 22 L38 14 L50 19 L62 14 L81 22 L78 55 Q72 74 50 87 Q28 74 22 55 Z",
-        inner: "M25 27 L41 21 L50 25 L59 21 L75 27 L72 54 Q67 69 50 80 Q33 69 28 54 Z",
-        enamelRingR: 26,
-        dishR: 22.5,
-        milledEdge: true,
-        crownLug: true,
+        outer: "M21 9 H79 L89 27 V53 Q84 78 50 94 Q16 78 11 53 V27 Z",
+        collar: "M24.5 13.5 H75.5 L84.5 29 V52.5 Q80 74 50 89 Q20 74 15.5 52.5 V29 Z",
+        enamelShape: "M28 18.5 H72 L80 31.5 V52 Q76 70 50 83.5 Q24 70 20 52 V31.5 Z",
+        innerRing: "M50 23 A26.5 26.5 0 1 1 49.9 23 Z",
       };
     case "trusted-reporter":
-      // 20-Flute Coin-Edge Sovereign Bullion Seal (Gold)
+      // Twin-Step Sovereign Seal Disc (Gold)
       return {
-        outer:
-          "M50 3 L58 7 L67 5 L73 12 L82 13 L86 22 L93 26 L93 36 L97 44 L94 53 L97 62 L91 70 L89 79 L80 83 L75 91 L65 92 L58 97 L50 94 L42 97 L35 92 L25 91 L20 83 L11 79 L9 70 L3 62 L6 53 L3 44 L7 36 L7 26 L14 22 L18 13 L27 12 L33 5 L42 7 Z",
-        collar: "M50 10 A40 40 0 1 1 49.9 10 Z",
-        bevel: "M50 14 A36 36 0 1 1 49.9 14 Z",
-        inner: "M50 18 A32 32 0 1 1 49.9 18 Z",
-        enamelRingR: 30,
-        dishR: 25.5,
-        milledEdge: true,
-        crownLug: true,
+        outer: "M50 5 A45 45 0 1 1 49.9 5 Z",
+        collar: "M50 10.5 A39.5 39.5 0 1 1 49.9 10.5 Z",
+        enamelShape: "M50 16.5 A33.5 33.5 0 1 1 49.9 16.5 Z",
+        innerRing: "M50 20.5 A29.5 29.5 0 1 1 49.9 20.5 Z",
+        isCircularRim: true,
       };
     case "civic-champion":
     default:
-      // Imperial 12-Point Starburst Sunburst Rosette (Gold Highest Honor)
+      // Precision Chamfered Eight-Facet Sovereign Rosette (Gold Highest Honor)
       return {
         outer:
-          "M50 2 L57 15 L71 8 L72 23 L87 22 L82 36 L96 42 L86 52 L96 63 L81 67 L85 82 L69 80 L65 95 L53 87 L45 97 L37 86 L25 93 L25 78 L10 80 L16 65 L3 58 L14 48 L6 36 L20 33 L17 18 L32 21 L35 7 L46 15 Z",
+          "M50 4 L61 12 L75 11 L82 23 L93 31 L90 45 L96 57 L85 67 L84 81 L70 84 L59 95 L46 90 L34 95 L25 84 L13 79 L15 65 L5 55 L11 43 L8 29 L21 23 L27 11 L41 13 Z",
         collar: "M50 12 A38 38 0 1 1 49.9 12 Z",
-        bevel: "M50 15.5 A34.5 34.5 0 1 1 49.9 15.5 Z",
-        inner: "M50 19 A31 31 0 1 1 49.9 19 Z",
-        enamelRingR: 29,
-        dishR: 24.5,
-        milledEdge: true,
-        crownLug: true,
+        enamelShape: "M50 17.5 A32.5 32.5 0 1 1 49.9 17.5 Z",
+        innerRing: "M50 21 A29 29 0 1 1 49.9 21 Z",
+        isCircularRim: true,
       };
   }
 }
 
-function renderLaurelWreath(engrave: string, specEdge: string) {
-  return (
-    <g fill="none" strokeLinecap="round">
-      <path d="M35 70 Q21 54 28 32" stroke={engrave} strokeWidth="2.1" opacity="0.88" />
-      <path
-        d="M32 64 L23 59 M29 56 L21 50 M28 47 L22 41 M29 39 L26 33"
-        stroke={engrave}
-        strokeWidth="2.3"
-        opacity="0.92"
-      />
-      <path
-        d="M32 64 L23 59 M29 56 L21 50 M28 47 L22 41"
-        stroke={specEdge}
-        strokeWidth="0.7"
-        opacity="0.5"
-        transform="translate(0.5, 0.4)"
-      />
-      <path d="M65 70 Q79 54 72 32" stroke={engrave} strokeWidth="2.1" opacity="0.88" />
-      <path
-        d="M68 64 L77 59 M71 56 L79 50 M72 47 L78 41 M71 39 L74 33"
-        stroke={engrave}
-        strokeWidth="2.3"
-        opacity="0.92"
-      />
-      <path
-        d="M68 64 L77 59 M71 56 L79 50 M72 47 L78 41"
-        stroke={specEdge}
-        strokeWidth="0.7"
-        opacity="0.5"
-        transform="translate(-0.5, 0.4)"
-      />
-    </g>
-  );
-}
-
-function renderCentralEmblem(
+/**
+ * Abstract, legible Family B engraved motifs (strictly avoiding arbitrary pins, bells, towers, or cartoon bloat).
+ */
+function renderAbstractEmblem(
   badgeId: AchievementId,
-  engrave: string,
-  specEdge: string,
+  bright: string,
+  mid: string,
+  shadow: string,
   earned: boolean
 ) {
+  const fillLight = earned ? bright : "currentColor";
+  const fillMid = earned ? mid : "currentColor";
+  const strokeSubtle = earned ? shadow : "currentColor";
+
   switch (badgeId) {
     case "first-contribution":
+      // Abstract rising dual-leaf sprout above clean ground arc
       return (
-        <g>
-          {/* Fluted civic plinth & rising signal monument */}
-          <path d="M36 67 L64 67 M39.5 61.5 L60.5 61.5" stroke={engrave} strokeWidth="3" strokeLinecap="round" />
-          <path d="M44 60 L46.2 33 L50 25.5 L53.8 33 L56 60 Z" fill={engrave} />
-          {earned && (
-            <>
-              <path d="M50 25.5 L53.8 33 L55.4 60 L50 60 Z" fill={specEdge} opacity="0.32" />
-              <path d="M50 21 V18 M42 24 L40 21 M58 24 L60 21" stroke={specEdge} strokeWidth="1.4" strokeLinecap="round" opacity="0.8" />
-            </>
-          )}
-          <circle cx="50" cy="36.5" r="2.1" fill={specEdge} opacity="0.9" />
+        <g strokeLinecap="round" strokeLinejoin="round">
+          <path d="M35 66 Q50 61 65 66" fill="none" stroke={fillMid} strokeWidth="2.4" />
+          <line x1="50" y1="62" x2="50" y2="39" stroke={fillLight} strokeWidth="2.6" />
+          <path d="M50 51 Q33 49 32 34 Q47 34 50 48 Z" fill={fillLight} stroke={strokeSubtle} strokeWidth="0.7" />
+          <path d="M50 47 Q67 45 68 30 Q53 30 50 44 Z" fill={fillMid} stroke={strokeSubtle} strokeWidth="0.7" />
+          <circle cx="50" cy="31" r="2.2" fill={fillLight} />
         </g>
       );
 
     case "evidence-contributor":
+      // Abstract precision optical aperture & viewfinder framing marks
       return (
-        <g>
-          <polygon
-            points="50,27 68.5,38 68.5,62 50,73 31.5,62 31.5,38"
-            fill="none"
-            stroke={engrave}
-            strokeWidth="3"
-            strokeLinejoin="round"
-          />
-          <circle cx="50" cy="50" r="11" fill="none" stroke={engrave} strokeWidth="2.8" />
+        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
           <path
-            d="M44 43 L52 39 M56 44 L59 52 M42 54 L48 61"
-            stroke={engrave}
-            strokeWidth="1.35"
-            strokeLinecap="round"
-            opacity="0.82"
+            d="M31 38 V31 H38 M62 31 H69 V38 M69 62 V69 H62 M38 69 H31 V62"
+            stroke={fillMid}
+            strokeWidth="2.6"
           />
-          <circle cx="50" cy="50" r="4.3" fill={engrave} />
-          {earned && <circle cx="48.7" cy="48.5" r="1.45" fill={specEdge} opacity="0.95" />}
+          <circle cx="50" cy="50" r="13.5" stroke={fillLight} strokeWidth="2.4" />
+          <path d="M44 40 L52 44 M56 41 L58 51 M55 58 L46 56 M41 53 L43 44" stroke={fillMid} strokeWidth="1.35" opacity="0.85" />
+          <circle cx="50" cy="50" r="4.8" fill={fillLight} stroke={strokeSubtle} strokeWidth="0.7" />
         </g>
       );
 
     case "community-voice":
+      // Abstract central civic node emitting symmetric harmonic resonance arcs
       return (
         <g fill="none" strokeLinecap="round">
-          <line x1="50" y1="28" x2="50" y2="70" stroke={engrave} strokeWidth="3.4" />
-          <path d="M43 70 H57" stroke={engrave} strokeWidth="2.6" />
-          <path d="M39 36.5 A15 15 0 0 0 39 60.5 M61 36.5 A15 15 0 0 1 61 60.5" stroke={engrave} strokeWidth="2.8" />
-          <path d="M32 30.5 A22.5 22.5 0 0 0 32 66.5 M68 30.5 A22.5 22.5 0 0 1 68 66.5" stroke={engrave} strokeWidth="2.1" opacity="0.84" />
-          <circle cx="50" cy="48.5" r="3.4" fill={specEdge} />
+          <path d="M38.5 39 A15.5 15.5 0 0 0 38.5 61" stroke={fillLight} strokeWidth="2.6" />
+          <path d="M61.5 39 A15.5 15.5 0 0 1 61.5 61" stroke={fillLight} strokeWidth="2.6" />
+          <path d="M31 32.5 A24 24 0 0 0 31 67.5" stroke={fillMid} strokeWidth="2.1" opacity="0.88" />
+          <path d="M69 32.5 A24 24 0 0 1 69 67.5" stroke={fillMid} strokeWidth="2.1" opacity="0.88" />
+          <polygon points="50,39 58.5,50 50,61 41.5,50" fill={fillLight} stroke={strokeSubtle} strokeWidth="0.7" />
+          <circle cx="50" cy="50" r="2.6" fill={strokeSubtle} />
         </g>
       );
 
     case "persistent-contributor":
+      // Abstract steady geometric rhythm: three rising parallel progression chevrons inside horizon gauge
       return (
-        <g fill="none">
-          <circle cx="50" cy="50" r="20.5" stroke={engrave} strokeWidth="1.6" strokeDasharray="2 3" />
-          <path
-            d="M50 24 L55.8 44.2 L76 50 L55.8 55.8 L50 76 L44.2 55.8 L24 50 L44.2 44.2 Z"
-            fill={engrave}
-          />
-          {earned && (
-            <>
-              <path d="M50 24 L55.8 44.2 L50 50 Z" fill={specEdge} opacity="0.52" />
-              <path d="M50 76 L44.2 55.8 L50 50 Z" fill={specEdge} opacity="0.28" />
-            </>
-          )}
-          <circle cx="50" cy="50" r="3.1" fill={specEdge} />
+        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="50" cy="50" r="18.5" stroke={fillMid} strokeWidth="1.2" strokeDasharray="1.8 3.2" opacity="0.75" />
+          <path d="M37 59 L50 49.5 L63 59" stroke={fillMid} strokeWidth="2.7" opacity="0.8" />
+          <path d="M37 50.5 L50 41 L63 50.5" stroke={fillLight} strokeWidth="2.9" />
+          <path d="M37 42 L50 32.5 L63 42" stroke={fillLight} strokeWidth="2.9" />
         </g>
       );
 
     case "resolution-supporter":
+      // Abstract completed closure seal: crisp segmented outer ring closing onto central check facet
       return (
         <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-          {renderLaurelWreath(engrave, specEdge)}
-          <path d="M36 65 H64 M40 65 V48 A10 10 0 0 1 60 48 V65" stroke={engrave} strokeWidth="2.8" />
-          <polygon points="46.5,27 53.5,27 52,38.5 48,38.5" fill={engrave} />
-          <path d="M44.5 53.5 L48.5 57.8 L56.5 49" stroke={engrave} strokeWidth="2.9" />
-          {earned && (
-            <path d="M44.5 53.5 L48.5 57.8 L56.5 49" stroke={specEdge} strokeWidth="0.8" opacity="0.65" transform="translate(0, -0.6)" />
-          )}
+          <path d="M65 37 A19.5 19.5 0 1 0 68.5 55" stroke={fillMid} strokeWidth="2.6" />
+          <path d="M40.5 51 L47.5 58 L66 39" stroke={fillLight} strokeWidth="3.6" />
+          <circle cx="50" cy="50" r="23" stroke={fillMid} strokeWidth="0.9" opacity="0.45" />
         </g>
       );
 
     case "community-guardian":
+      // Abstract dual concentric bastion chevrons guarding a core diamond
       return (
-        <g fill="none" strokeLinecap="round">
-          {renderLaurelWreath(engrave, specEdge)}
-          <path d="M50 29 V68 M42 66 H58" stroke={engrave} strokeWidth="3.1" />
-          <path d="M39.5 38 H60.5 L58.5 54 L50 61 L41.5 54 Z" fill={engrave} opacity="0.92" />
-          {earned && <path d="M50 38 H60.5 L58.5 54 L50 61 Z" fill={specEdge} opacity="0.28" />}
+        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M32 39 L50 28 L68 39 V53 Q68 65 50 73 Q32 65 32 53 Z" stroke={fillMid} strokeWidth="2.2" />
+          <path d="M38.5 44 L50 37 L61.5 44 V52 Q61.5 59.5 50 65 Q38.5 59.5 38.5 52 Z" stroke={fillLight} strokeWidth="2" />
+          <polygon points="50,43.5 55.5,51 50,58.5 44.5,51" fill={fillLight} stroke={strokeSubtle} strokeWidth="0.6" />
         </g>
       );
 
     case "trusted-reporter":
+      // Minimal engraved laurel arcs flanking a geometric beacon prism
       return (
         <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-          {renderLaurelWreath(engrave, specEdge)}
-          <circle cx="50" cy="50" r="14.5" stroke={engrave} strokeWidth="2.1" />
-          <path d="M42 50.5 L47.6 56.2 L59 44" stroke={engrave} strokeWidth="3.7" />
-          {earned && (
-            <path
-              d="M42 50.5 L47.6 56.2 L59 44"
-              stroke={specEdge}
-              strokeWidth="1"
-              opacity="0.62"
-              transform="translate(0, -0.6)"
-            />
-          )}
+          <path d="M46 70 Q32 66 30 48 Q29.5 38 35 31" stroke={fillMid} strokeWidth="2" />
+          <path d="M35 62 L27 57 M32 53 L26 46 M32 43 L29 36" stroke={fillMid} strokeWidth="2" />
+          <path d="M54 70 Q68 66 70 48 Q70.5 38 65 31" stroke={fillMid} strokeWidth="2" />
+          <path d="M65 62 L73 57 M68 53 L74 46 M68 43 L71 36" stroke={fillMid} strokeWidth="2" />
+          <polygon points="50,33 58,50 50,64 42,50" fill={fillLight} stroke={strokeSubtle} strokeWidth="0.7" />
+          <polygon points="50,33 58,50 50,50" fill={fillMid} opacity="0.65" />
         </g>
       );
 
     case "civic-champion":
     default:
+      // Sculpted multi-faceted 8-point sovereign star & crisp hairline ring
       return (
-        <g fill="none">
-          {renderLaurelWreath(engrave, specEdge)}
+        <g>
+          <circle cx="50" cy="50" r="21" fill="none" stroke={fillMid} strokeWidth="0.9" opacity="0.55" />
           <path
-            d="M50 27 L55.2 40.5 L68.5 42 L58.5 51.5 L61.5 65 L50 58.2 L38.5 65 L41.5 51.5 L31.5 42 L44.8 40.5 Z"
-            fill={engrave}
+            d="M50 28 L54 43 L68 38 L58 49 L72 56 L56 56 L58 70 L50 59 L42 70 L44 56 L28 56 L42 49 L32 38 L46 43 Z"
+            fill={fillMid}
+            stroke={strokeSubtle}
+            strokeWidth="0.6"
           />
-          {earned && <path d="M50 27 L55.2 40.5 L50 49 L44.8 40.5 Z" fill={specEdge} opacity="0.5" />}
-          <circle cx="50" cy="49" r="3.4" fill={specEdge} />
+          <polygon points="50,31 54.4,45.6 69,50 54.4,54.4 50,69 45.6,54.4 31,50 45.6,45.6" fill={fillLight} />
+          <polygon points="50,31 54.4,45.6 50,50" fill={fillMid} opacity="0.55" />
+          <polygon points="50,69 45.6,54.4 50,50" fill={fillMid} opacity="0.75" />
+          <circle cx="50" cy="50" r="3" fill={strokeSubtle} />
         </g>
       );
   }
@@ -376,19 +305,17 @@ export function CivicMedal({
   const pal = TIER_PALETTES[tier];
   const geo = getSilhouetteSpec(badgeId);
   const showMicroDetail = size !== "xs";
-  const showSuspension = Boolean(geo.crownLug && (size === "lg" || size === "hero"));
 
-  const faceRadialId = `jvFace-${uid}`;
-  const rimLinearId = `jvRim-${uid}`;
-  const dishGradId = `jvDish-${uid}`;
-  const enamelGradId = `jvEnamel-${uid}`;
-  const sheenGradId = `jvSheen-${uid}`;
+  const faceGrad = `jvFace-${uid}`;
+  const rimGrad = `jvRim-${uid}`;
+  const enamelGrad = `jvEnm-${uid}`;
+  const sheenGrad = `jvSheen-${uid}`;
   const clipId = `jvClip-${uid}`;
   const shadowId = `jvShadow-${uid}`;
 
   return (
     <div
-      className={`relative inline-flex items-center justify-center shrink-0 select-none ${className}`}
+      className={`group/badge relative inline-flex items-center justify-center shrink-0 select-none ${className}`}
       style={{ width: px, height: px }}
     >
       <svg
@@ -399,39 +326,33 @@ export function CivicMedal({
         aria-hidden="true"
       >
         <defs>
-          <radialGradient id={faceRadialId} cx="32%" cy="24%" r="76%" fx="27%" fy="19%">
+          <radialGradient id={faceGrad} cx="35%" cy="28%" r="74%" fx="29%" fy="22%">
             <stop offset="0%" stopColor={pal.faceHighlight} />
-            <stop offset="28%" stopColor={pal.faceTop} />
-            <stop offset="68%" stopColor={pal.faceMid} />
+            <stop offset="30%" stopColor={pal.faceTop} />
+            <stop offset="70%" stopColor={pal.faceMid} />
             <stop offset="100%" stopColor={pal.faceLow} />
           </radialGradient>
 
-          <linearGradient id={rimLinearId} x1="8%" y1="6%" x2="92%" y2="94%">
+          <linearGradient id={rimGrad} x1="10%" y1="6%" x2="90%" y2="94%">
             <stop offset="0%" stopColor={pal.rimBright} />
-            <stop offset="46%" stopColor={pal.rimMid} />
+            <stop offset="48%" stopColor={pal.rimMid} />
             <stop offset="100%" stopColor={pal.rimDeep} />
           </linearGradient>
 
-          <linearGradient id={enamelGradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor={pal.enamelMid} />
-            <stop offset="100%" stopColor={pal.enamelDark} />
+          <linearGradient id={enamelGrad} x1="15%" y1="10%" x2="85%" y2="90%">
+            <stop offset="0%" stopColor={pal.enamelTop} />
+            <stop offset="100%" stopColor={pal.enamelBottom} />
           </linearGradient>
 
-          <linearGradient id={dishGradId} x1="85%" y1="85%" x2="15%" y2="15%">
-            <stop offset="0%" stopColor={pal.dishTop} />
-            <stop offset="60%" stopColor={pal.dishLow} />
-            <stop offset="100%" stopColor={pal.recess} />
-          </linearGradient>
-
-          <linearGradient id={sheenGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <linearGradient id={sheenGrad} x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
-            <stop offset="44%" stopColor="#FFFFFF" stopOpacity="0.68" />
-            <stop offset="56%" stopColor="#FFFFFF" stopOpacity="0.22" />
+            <stop offset="46%" stopColor="#FFFFFF" stopOpacity="0.52" />
+            <stop offset="56%" stopColor="#FFFFFF" stopOpacity="0.16" />
             <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
           </linearGradient>
 
           <filter id={shadowId} x="-15%" y="-15%" width="130%" height="135%">
-            <feDropShadow dx="0" dy="3.5" stdDeviation="2.6" floodColor={pal.engrave} floodOpacity="0.34" />
+            <feDropShadow dx="0" dy="3" stdDeviation="2.2" floodColor="#000000" floodOpacity="0.28" />
           </filter>
 
           <clipPath id={clipId}>
@@ -441,166 +362,121 @@ export function CivicMedal({
 
         {earned ? (
           <g filter={showMicroDetail ? `url(#${shadowId})` : undefined}>
-            {/* Optional top bullion bale loop on showcase gold/guardian honors */}
-            {showSuspension && (
-              <g>
-                <circle
-                  cx="50"
-                  cy="-2.5"
-                  r="4.5"
-                  fill="none"
-                  stroke={`url(#${rimLinearId})`}
-                  strokeWidth="2.3"
-                />
-                <rect x="46" y="0" width="8" height="4.5" rx="1.5" fill={pal.rimMid} />
-              </g>
-            )}
-
-            {/* 1. Struck Cast Metal Body & Bevel Edge */}
+            {/* 1. Struck Machined Metallic Silhouette */}
+            <path d={geo.outer} fill={`url(#${rimGrad})`} />
             <path
               d={geo.outer}
-              fill={`url(#${faceRadialId})`}
-              stroke={`url(#${rimLinearId})`}
-              strokeWidth="3.2"
+              fill={`url(#${faceGrad})`}
+              stroke={`url(#${rimGrad})`}
+              strokeWidth="2.4"
             />
 
-            {/* 2. Recessed Perimeter Coin Collar */}
-            <path
-              d={geo.collar}
-              fill="none"
-              stroke={pal.recess}
-              strokeWidth={showMicroDetail ? "1" : "1.2"}
-              opacity="0.45"
-            />
-
-            {/* 3. Brushed Chamfer Catchline */}
-            <path
-              d={geo.bevel}
-              fill="none"
-              stroke={pal.specEdge}
-              strokeWidth="0.9"
-              opacity="0.58"
-            />
-
-            {/* 4. Precision Milled Coin Reeded Ring on Silver/Gold Tiers */}
-            {geo.milledEdge && showMicroDetail && (
+            {/* Optional precision milled edge ticks on circular/rosette medallions */}
+            {geo.isCircularRim && showMicroDetail && (
               <circle
                 cx="50"
                 cy="50"
-                r="34"
+                r="37.5"
                 fill="none"
                 stroke={pal.recess}
-                strokeWidth="1.6"
-                strokeDasharray="1.3 2.5"
-                opacity="0.58"
+                strokeWidth="1.2"
+                strokeDasharray="1.1 1.75"
+                opacity="0.48"
               />
             )}
 
-            {/* 5. Enamel Cloisonne Accent Collar separating bullion rim from relief well */}
-            <circle
-              cx="50"
-              cy="50"
-              r={geo.enamelRingR}
-              fill={`url(#${enamelGradId})`}
-              opacity={showMicroDetail ? "0.94" : "0.86"}
-            />
-            <circle
-              cx="50"
-              cy="50"
-              r={geo.enamelRingR}
+            {/* 2. Chamfered Inner Collar Catchline */}
+            <path
+              d={geo.collar}
               fill="none"
-              stroke={pal.specEdge}
-              strokeWidth="0.65"
-              opacity="0.55"
+              stroke={pal.rimBright}
+              strokeWidth="0.7"
+              opacity="0.46"
             />
 
-            {/* 6. Stamped Central Relief Well */}
-            <circle cx="50" cy="50" r={geo.dishR} fill={`url(#${dishGradId})`} />
-            <circle
-              cx="50"
-              cy="50"
-              r={geo.dishR}
+            {/* 3. Matte Deep Enamel Central Core */}
+            <path d={geo.enamelShape} fill={`url(#${enamelGrad})`} />
+            <path
+              d={geo.enamelShape}
               fill="none"
               stroke={pal.recess}
-              strokeWidth="1.25"
+              strokeWidth="1.3"
               opacity="0.9"
             />
-            <circle
-              cx="50"
-              cy="50"
-              r={geo.dishR + 0.7}
-              fill="none"
-              stroke={pal.specEdge}
-              strokeWidth="0.6"
-              opacity="0.52"
-            />
 
-            {/* 7. Guilloche subtle radial sunburst lines on hero/lg gold tiers */}
-            {showMicroDetail && tier === "gold" && (
-              <g stroke={pal.faceHighlight} strokeWidth="0.45" opacity="0.18">
-                <line x1="50" y1="26" x2="50" y2="74" />
-                <line x1="26" y1="50" x2="74" y2="50" />
-                <line x1="33" y1="33" x2="67" y2="67" />
-                <line x1="67" y1="33" x2="33" y2="67" />
-              </g>
+            {/* 4. Subtle Brushed Enamel Perimeter Guide Ring */}
+            {showMicroDetail && (
+              <path
+                d={geo.innerRing}
+                fill="none"
+                stroke={pal.emblemMid}
+                strokeWidth="0.6"
+                opacity="0.34"
+              />
             )}
 
-            {/* 8. Outer Inscribed Perimeter Groove */}
-            <path d={geo.inner} fill="none" stroke={pal.recess} strokeWidth="1.15" opacity="0.72" />
+            {/* 5. Minimal Abstract Engraved Symbol */}
+            {renderAbstractEmblem(
+              badgeId,
+              pal.emblemBright,
+              pal.emblemMid,
+              pal.emblemShadow,
+              true
+            )}
 
-            {/* 9. Controlled Brushed Metal Top Flare */}
-            <ellipse
-              cx="44"
-              cy="25"
-              rx="22"
-              ry="8.5"
-              fill={pal.faceHighlight}
-              opacity="0.24"
-              clipPath={`url(#${clipId})`}
-            />
-
-            {/* 10. Struck High-Relief Emblem & Laurels */}
-            {renderCentralEmblem(badgeId, pal.engrave, pal.specEdge, true)}
-
-            {/* 11. Single Controlled Specular Light Sweep on Unlock */}
-            {animateSweep && (
-              <g clipPath={`url(#${clipId})`}>
+            {/* 6. Controlled Specular Sweep on Unlock or Hover */}
+            <g clipPath={`url(#${clipId})`}>
+              {animateSweep ? (
                 <motion.rect
                   x="-70"
                   y="-15"
-                  width="52"
+                  width="46"
                   height="130"
-                  fill={`url(#${sheenGradId})`}
+                  fill={`url(#${sheenGrad})`}
                   transform="rotate(24 50 50)"
                   initial={{ x: -85, opacity: 0 }}
-                  animate={{ x: 140, opacity: [0, 0.94, 0] }}
-                  transition={{ duration: 0.95, delay: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                  animate={{ x: 140, opacity: [0, 0.9, 0] }}
+                  transition={{ duration: 0.9, delay: 0.35, ease: [0.22, 1, 0.36, 1] }}
                 />
-              </g>
-            )}
+              ) : (
+                <rect
+                  x="-70"
+                  y="-15"
+                  width="42"
+                  height="130"
+                  fill={`url(#${sheenGrad})`}
+                  transform="rotate(24 50 50)"
+                  className="transition-transform duration-700 ease-out group-hover/badge:translate-x-[185px]"
+                />
+              )}
+            </g>
           </g>
         ) : (
-          /* Quiet Draftsman Blueprint Etched Locked State */
-          <g className="text-slate-400 dark:text-slate-600" opacity="0.54">
+          /* Clean Graphite Un-Minted Die (No Bluish Cast, Clear in Light & Dark Modes) */
+          <g className="text-neutral-500 dark:text-neutral-500" opacity="0.58">
             <path
               d={geo.outer}
               fill="currentColor"
-              fillOpacity="0.08"
+              fillOpacity="0.07"
               stroke="currentColor"
-              strokeWidth="1.9"
-              strokeDasharray="3 2"
+              strokeWidth="1.65"
+              strokeDasharray="3 2.2"
             />
-            <circle
-              cx="50"
-              cy="50"
-              r={geo.dishR}
+            <path
+              d={geo.enamelShape}
               fill="none"
               stroke="currentColor"
-              strokeWidth="1"
+              strokeWidth="0.9"
               opacity="0.45"
             />
-            <g opacity="0.45">
-              {renderCentralEmblem(badgeId, "currentColor", "currentColor", false)}
+            <g opacity="0.55">
+              {renderAbstractEmblem(
+                badgeId,
+                "currentColor",
+                "currentColor",
+                "currentColor",
+                false
+              )}
             </g>
           </g>
         )}

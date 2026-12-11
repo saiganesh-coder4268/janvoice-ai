@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { ACHIEVEMENT_BY_ID } from "@/lib/recognition/badges";
 import { ContributorSummary } from "@/lib/recognition/types";
 import { CivicMedal } from "./CivicMedal";
@@ -20,6 +20,7 @@ export function LeaderboardLedger({
   currentUserSummary,
 }: LeaderboardLedgerProps) {
   const [page, setPage] = useState(0);
+  const [expandedUid, setExpandedUid] = useState<string | null>(null);
 
   const totalPages = Math.max(1, Math.ceil(contributors.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);
@@ -53,7 +54,7 @@ export function LeaderboardLedger({
         !currentUserInVisible && (
           <Link
             href="/profile"
-            className="flex items-center justify-between gap-3 rounded-xl border border-blue-600/35 bg-blue-600/[0.05] px-4 py-3 transition-colors hover:bg-blue-600/[0.09]"
+            className="flex items-center justify-between gap-3 rounded-xl border border-blue-600/35 bg-blue-600/[0.06] px-4 py-3 transition-colors hover:bg-blue-600/[0.1]"
           >
             <div className="flex items-center gap-3 min-w-0">
               <span className="w-7 text-xs font-mono font-semibold text-blue-700 dark:text-blue-300">
@@ -93,85 +94,131 @@ export function LeaderboardLedger({
             const highest = person.highestBadgeId
               ? ACHIEVEMENT_BY_ID[person.highestBadgeId]
               : null;
+            const isExpanded = expandedUid === person.uid;
 
             return (
-              <Link
+              <div
                 key={person.uid}
-                href={`/profile?contributor=${encodeURIComponent(person.uid)}`}
-                className={`group flex items-center justify-between gap-2.5 sm:gap-4 px-4 sm:px-5 py-3.5 transition-colors hover:bg-muted/50 min-w-0 ${
-                  person.isCurrentUser ? "bg-blue-600/[0.04]" : ""
-                }`}
+                className={person.isCurrentUser ? "bg-blue-600/[0.04]" : ""}
               >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <span className="w-7 shrink-0 font-serif text-sm font-semibold text-muted-foreground tabular-nums">
-                    #{String(person.rank).padStart(2, "0")}
-                  </span>
-
-                  <ContributorAvatar
-                    avatarId={person.avatarId}
-                    name={person.displayName}
-                    size="sm"
-                  />
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="truncate font-serif text-[15px] font-semibold text-foreground group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                        {person.displayName}
+                <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 hover:bg-muted/45 transition-colors min-w-0">
+                  <Link
+                    href={`/profile?contributor=${encodeURIComponent(person.uid)}`}
+                    className="group flex items-center justify-between gap-2.5 sm:gap-4 min-w-0 flex-1"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <span className="w-7 shrink-0 font-serif text-sm font-semibold text-muted-foreground tabular-nums">
+                        #{String(person.rank).padStart(2, "0")}
                       </span>
-                      {person.isCurrentUser && (
-                        <span className="shrink-0 rounded-full border border-blue-600/30 bg-blue-600/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300">
-                          You
-                        </span>
-                      )}
-                      {person.isDemoContributor && (
-                        <span className="shrink-0 rounded-full border border-border bg-muted px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
-                          Demo
-                        </span>
-                      )}
-                    </div>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {person.level}
-                      {person.primaryWards.length > 0
-                        ? ` · ${person.primaryWards[0]}`
-                        : ""}
-                    </p>
-                  </div>
-                </div>
 
-                {/* Desktop & Tablet concise contribution record */}
-                <div className="hidden sm:flex items-center gap-2 shrink-0 text-[11px] font-mono text-muted-foreground tabular-nums">
-                  <span className="rounded-md border border-border/70 bg-muted/35 px-2 py-0.5">
-                    {person.eligibleReportsCount}{" "}
-                    {person.eligibleReportsCount === 1 ? "report" : "reports"}
-                  </span>
-                  <span className="rounded-md border border-emerald-600/25 bg-emerald-600/8 px-2 py-0.5 text-emerald-700 dark:text-emerald-300">
-                    {person.resolvedReportsCount} resolved
-                  </span>
-                </div>
-
-                {/* Highest Medal + Score */}
-                <div className="flex items-center gap-2.5 shrink-0">
-                  {highest && (
-                    <div title={`${highest.title} · ${highest.silhouetteName}`}>
-                      <CivicMedal
-                        badgeId={highest.id}
-                        tier={highest.tier}
-                        earned
+                      <ContributorAvatar
+                        avatarId={person.avatarId}
+                        name={person.displayName}
                         size="sm"
                       />
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="truncate font-serif text-[15px] font-semibold text-foreground group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                            {person.displayName}
+                          </span>
+                          {person.isCurrentUser && (
+                            <span className="shrink-0 rounded-full border border-blue-600/30 bg-blue-600/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300">
+                              You
+                            </span>
+                          )}
+                          {person.isDemoContributor && (
+                            <span className="shrink-0 rounded-full border border-border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                              Demo
+                            </span>
+                          )}
+                        </div>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {person.level}
+                          {person.primaryWards.length > 0
+                            ? ` · ${person.primaryWards[0]}`
+                            : ""}
+                        </p>
+                      </div>
                     </div>
-                  )}
-                  <div className="text-right min-w-[50px]">
-                    <span className="block font-serif text-base font-semibold text-foreground tabular-nums leading-none">
-                      {person.score}
-                    </span>
-                    <span className="block mt-0.5 text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
-                      pts
+
+                    {/* Desktop & Tablet concise contribution record */}
+                    <div className="hidden sm:flex items-center gap-2 shrink-0 text-[11px] font-mono text-muted-foreground tabular-nums">
+                      <span className="rounded-md border border-border/70 bg-muted/35 px-2 py-0.5">
+                        {person.eligibleReportsCount}{" "}
+                        {person.eligibleReportsCount === 1 ? "report" : "reports"}
+                      </span>
+                      <span className="rounded-md border border-emerald-600/25 bg-emerald-600/10 px-2 py-0.5 text-emerald-700 dark:text-emerald-300">
+                        {person.resolvedReportsCount} resolved
+                      </span>
+                    </div>
+
+                    {/* Highest Achievement Badge + Exact Score */}
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      {highest && (
+                        <div title={`${highest.title} (${highest.silhouetteName})`}>
+                          <CivicMedal
+                            badgeId={highest.id}
+                            tier={highest.tier}
+                            earned
+                            size="sm"
+                          />
+                        </div>
+                      )}
+                      <div className="text-right min-w-[50px]">
+                        <span className="block font-serif text-base font-semibold text-foreground tabular-nums leading-none">
+                          {person.score}
+                        </span>
+                        <span className="block mt-0.5 text-[10px] text-muted-foreground">
+                          pts
+                        </span>
+                      </div>
+                      <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-0.5 transition-transform shrink-0" />
+                    </div>
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedUid((prev) => (prev === person.uid ? null : person.uid))
+                    }
+                    aria-expanded={isExpanded}
+                    aria-label={`Inspect score breakdown for ${person.displayName}`}
+                    title="Inspect score math"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-background text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+                  >
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                        isExpanded ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {/* Inline Additive Score Verification Receipt */}
+                {isExpanded && (
+                  <div className="border-t border-border/60 bg-muted/25 px-4 sm:px-5 py-3 text-[11px] text-muted-foreground flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono tabular-nums">
+                      <span>+{person.dimensions.baseReports} valid</span>
+                      <span>+{person.dimensions.completeness} detail</span>
+                      <span>+{person.dimensions.supportingEvidence} media</span>
+                      <span>+{person.dimensions.corroboration} corrob</span>
+                      <span className="text-emerald-700 dark:text-emerald-400">
+                        +{person.dimensions.verifiedOutcomes} outcome
+                      </span>
+                      <span className="font-semibold text-foreground">
+                        = {person.score} pts
+                      </span>
+                    </div>
+                    <span>
+                      {person.eligibleReportsCount} eligible
+                      {person.duplicateOrIneligibleCount > 0
+                        ? ` · ${person.duplicateOrIneligibleCount} excluded`
+                        : ""}
                     </span>
                   </div>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-0.5 transition-transform shrink-0" />
-                </div>
-              </Link>
+                )}
+              </div>
             );
           })
         )}

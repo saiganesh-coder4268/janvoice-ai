@@ -163,7 +163,7 @@ export function HomeLanding() {
              ================================================================ */}
           <section
             id="how-it-works"
-            className="relative scroll-mt-24 bg-[#0B1220]"
+            className="relative scroll-mt-24 bg-[#141416]"
           >
             <VoiceToVisibleAction complaints={complaints} />
           </section>
@@ -175,9 +175,9 @@ export function HomeLanding() {
         </main>
 
         {/* Crisp Architectural Footer */}
-        <footer className="bg-[#0B111E] dark:bg-card/85 border-t border-slate-800 dark:border-border text-slate-300 dark:text-muted-foreground">
+        <footer className="bg-[#121214] dark:bg-[#141414] border-t border-white/10 dark:border-border text-neutral-300 dark:text-muted-foreground">
           <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-9 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-            <p className="font-mono tracking-wider uppercase text-slate-400 dark:text-muted-foreground">{t.common.madeForIndia}</p>
+            <p className="font-mono tracking-wider uppercase text-neutral-400 dark:text-muted-foreground">{t.common.madeForIndia}</p>
             <div className="flex flex-wrap items-center justify-center gap-6">
               <Link href="/citizen" className="hover:text-white dark:hover:text-foreground transition-colors">
                 {t.nav.reportIssue}

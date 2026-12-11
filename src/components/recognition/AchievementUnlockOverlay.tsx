@@ -22,11 +22,11 @@ const TIER_LABELS: Record<MedalTier, string> = {
 
 const TIER_PILL_CLASSES: Record<MedalTier, string> = {
   bronze:
-    "border-amber-700/35 bg-amber-900/10 text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300",
+    "border-[#AF7248]/35 bg-[#AF7248]/10 text-[#6F3E1D] dark:border-[#B27247]/35 dark:bg-[#B27247]/15 dark:text-[#E8BA94]",
   silver:
-    "border-slate-500/35 bg-slate-500/10 text-slate-700 dark:border-slate-400/35 dark:bg-slate-400/15 dark:text-slate-200",
+    "border-neutral-400/40 bg-neutral-500/10 text-neutral-700 dark:border-neutral-500/40 dark:bg-neutral-400/14 dark:text-neutral-200",
   gold:
-    "border-yellow-600/40 bg-yellow-500/15 text-yellow-800 dark:border-yellow-400/40 dark:bg-yellow-400/15 dark:text-yellow-300",
+    "border-[#C9962B]/40 bg-[#C9962B]/12 text-[#7A5409] dark:border-[#CFA136]/40 dark:bg-[#CFA136]/15 dark:text-[#F4D98A]",
 };
 
 export function AchievementUnlockOverlay({
@@ -72,14 +72,14 @@ export function AchievementUnlockOverlay({
         aria-modal="true"
         aria-labelledby="achievement-unlock-title"
       >
-        {/* Dimmed serene obsidian stage backdrop */}
+        {/* Dimmed neutral charcoal stage backdrop */}
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: prefersReducedMotion ? 0 : 0.28 }}
           onClick={() => finishAll(false)}
-          className="fixed inset-0 bg-slate-950/78 backdrop-blur-sm"
+          className="fixed inset-0 bg-black/78 backdrop-blur-sm"
         />
 
         {/* Presentation Monolith */}
@@ -97,7 +97,7 @@ export function AchievementUnlockOverlay({
               ? { duration: 0 }
               : { type: "spring", stiffness: 300, damping: 28 }
           }
-          className="relative z-10 w-full max-w-[460px] overflow-hidden rounded-2xl border border-border bg-card text-foreground shadow-[0_32px_76px_-18px_rgba(2,6,23,0.6)]"
+          className="relative z-10 w-full max-w-[460px] overflow-hidden rounded-2xl border border-border bg-card text-foreground shadow-[0_32px_76px_-18px_rgba(0,0,0,0.65)]"
         >
           <button
             type="button"

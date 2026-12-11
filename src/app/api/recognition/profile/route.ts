@@ -53,6 +53,7 @@ async function handleProfileRead(
       aiAnalyses,
       votes,
       userPrefsMap,
+      dataSource,
       viewerUid: caller?.uid || null,
     });
 
@@ -80,6 +81,7 @@ async function handleProfileRead(
       createdAt: r.createdAtIso,
       eligible: r.eligible,
       duplicateReason: r.duplicateReason,
+      dimensions: r.dimensions,
       earnedPoints: r.totalPoints,
       hasEvidence: r.hasEvidence,
       corroborated: r.corroborated,
@@ -108,7 +110,7 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   return handleProfileRead(
     req,
-    searchParams.get("uid"),
+    searchParams.get("uid") || searchParams.get("contributor"),
     searchParams.get("demoUid"),
     [],
     {

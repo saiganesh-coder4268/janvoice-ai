@@ -138,7 +138,7 @@ export class CivicRenewalScene {
     this.scene = new THREE.Scene();
     this.scene.environment = this.wasteTextures.envMap;
     // Distance fog matches the exact light/dark site ground so far miniature buildings feather out seamlessly
-    this.scene.fog = new THREE.Fog(initialDark ? "#0d1117" : "#ffffff", 7.8, 17.5);
+    this.scene.fog = new THREE.Fog(initialDark ? "#0f0f0f" : "#ffffff", 7.8, 17.5);
 
     this.camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 60);
     this.camera.position.set(0, 2.55, 7.85);
@@ -228,7 +228,7 @@ export class CivicRenewalScene {
 
   public setDarkTheme(isDark: boolean) {
     if (this.scene.fog instanceof THREE.Fog) {
-      this.scene.fog.color.set(isDark ? "#0d1117" : "#ffffff");
+      this.scene.fog.color.set(isDark ? "#0f0f0f" : "#ffffff");
     }
     this.shadowPlaneMat.opacity = isDark ? 0.34 : 0.16;
     this.fillLight.intensity = isDark ? 0.92 : 0.78;

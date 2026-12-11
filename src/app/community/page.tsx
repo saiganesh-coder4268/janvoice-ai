@@ -101,8 +101,8 @@ export default function CommunityPage() {
               <ShieldCheck className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
               <span>
                 {data?.dataSource === "demo"
-                  ? "Development Fixtures Active · Rule v" + (data?.ruleVersion || "1.0.0")
-                  : "Verified Civic Standing · Rule v" + (data?.ruleVersion || "1.0.0")}
+                  ? "Demo Sandbox Records · Rule v" + (data?.ruleVersion || "1.0.0")
+                  : "Verified Database Records · Rule v" + (data?.ruleVersion || "1.0.0")}
               </span>
             </div>
 
@@ -231,13 +231,13 @@ export default function CommunityPage() {
           </div>
 
           {showRubric && (
-            <div className="rounded-2xl border border-border bg-card p-5 text-xs leading-relaxed text-muted-foreground space-y-3">
+            <div className="rounded-2xl border border-border bg-card p-5 text-xs leading-relaxed text-muted-foreground space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-semibold text-foreground">
                   Transparent Quality-First Contribution Model (Server Evaluated)
                 </p>
                 <span className="font-mono text-[11px] text-blue-600 dark:text-blue-400">
-                  Anti-spam & Duplicate Guard Active
+                  Deterministic Server Audit · Zero Simulated Totals
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
@@ -247,7 +247,7 @@ export default function CommunityPage() {
                 </div>
                 <div className="rounded-xl border border-border/70 bg-muted/30 p-3">
                   <p className="font-mono font-semibold text-foreground">+10 pts</p>
-                  <p className="mt-0.5">Completeness (specific address + ward)</p>
+                  <p className="mt-0.5">Completeness (specific address + ward + detail)</p>
                 </div>
                 <div className="rounded-xl border border-border/70 bg-muted/30 p-3">
                   <p className="font-mono font-semibold text-foreground">+15 pts</p>
@@ -262,9 +262,25 @@ export default function CommunityPage() {
                   <p className="mt-0.5">Verified Resolution (+5 when In Review/Assigned)</p>
                 </div>
               </div>
+              {data?.audit && (
+                <div className="rounded-xl border border-border/70 bg-background/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="text-foreground/90 font-medium">
+                    Database Audit: {data.audit.totalRawRecords} raw records in store
+                    {data.audit.excludedTestOrSynthetic > 0
+                      ? ` · ${data.audit.excludedTestOrSynthetic} test/synthetic excluded`
+                      : ""}
+                    {data.audit.excludedDuplicateOrIncomplete > 0
+                      ? ` · ${data.audit.excludedDuplicateOrIncomplete} duplicate/short excluded`
+                      : ""}
+                    {` · ${data.audit.eligibleComplaints} eligible scored`}
+                  </span>
+                  <span className="font-mono text-foreground font-semibold tabular-nums">
+                    Sum across contributors: {data.audit.totalAwardedPoints} pts
+                  </span>
+                </div>
+              )}
               <p className="text-[11px]">
-                Duplicate, empty, or flagged reports earn 0 points. AI urgency scores never inflate
-                citizen rankings or verify real-world completion.
+                Duplicate, empty, synthetic test, or flagged reports earn 0 points. AI urgency scores never inflate citizen rankings or verify physical completion.
               </p>
             </div>
           )}
@@ -321,6 +337,59 @@ export default function CommunityPage() {
           </div>
         ) : data ? (
           <>
+            {/* Verifiable Database Totals Summary Strip */}
+            {data.audit && (
+              <section
+                aria-label="Verified database contribution totals"
+                className="grid grid-cols-2 sm:grid-cols-4 gap-3"
+              >
+                <div className="rounded-2xl border border-border bg-card px-4 py-3.5">
+                  <p className="text-[11px] text-muted-foreground">Eligible Reports</p>
+                  <p className="mt-1 font-serif text-2xl font-semibold text-foreground tabular-nums leading-none">
+                    {data.audit.eligibleComplaints}
+                  </p>
+                  <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
+                    of {data.audit.totalRawRecords} DB records
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-border bg-card px-4 py-3.5">
+                  <p className="text-[11px] text-muted-foreground">Total Quality Score</p>
+                  <p className="mt-1 font-serif text-2xl font-semibold text-foreground tabular-nums leading-none">
+                    {data.audit.totalAwardedPoints}
+                    <span className="ml-1 font-sans text-xs font-medium text-muted-foreground">
+                      pts
+                    </span>
+                  </p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    Sum across {data.allContributorsCount} contributors
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-border bg-card px-4 py-3.5">
+                  <p className="text-[11px] text-muted-foreground">Verified Resolved</p>
+                  <p className="mt-1 font-serif text-2xl font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums leading-none">
+                    {data.audit.resolvedEligibleComplaints}
+                  </p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {data.audit.evidenceBackedComplaints} with evidence
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-border bg-card px-4 py-3.5">
+                  <p className="text-[11px] text-muted-foreground">Quality Filtered</p>
+                  <p className="mt-1 font-serif text-2xl font-semibold text-foreground tabular-nums leading-none">
+                    {data.audit.excludedTestOrSynthetic +
+                      data.audit.excludedDuplicateOrIncomplete}
+                  </p>
+                  <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
+                    {data.audit.excludedTestOrSynthetic} test ·{" "}
+                    {data.audit.excludedDuplicateOrIncomplete} repeat
+                  </p>
+                </div>
+              </section>
+            )}
+
             {/* Section 3: Featured Top Three Stepped Podium */}
             <section aria-labelledby="podium-heading" className="space-y-3.5">
               <div className="flex items-center justify-between gap-3">

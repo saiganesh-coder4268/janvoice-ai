@@ -101,6 +101,18 @@ export interface CivicActivityEvent {
   timestamp: string;
 }
 
+export interface RecognitionAuditStats {
+  totalRawRecords: number;
+  excludedTestOrSynthetic: number;
+  scopedComplaintsEvaluated: number;
+  eligibleComplaints: number;
+  excludedDuplicateOrIncomplete: number;
+  resolvedEligibleComplaints: number;
+  evidenceBackedComplaints: number;
+  totalAwardedPoints: number;
+  hiddenPrivateContributors: number;
+}
+
 export interface RecognitionLeaderboardResponse {
   ruleVersion: string;
   generatedAt: string;
@@ -112,6 +124,7 @@ export interface RecognitionLeaderboardResponse {
   allContributorsCount: number;
   currentUserSummary: ContributorSummary | null;
   recentActivity: CivicActivityEvent[];
+  audit: RecognitionAuditStats;
   scoringRulesSummary: {
     baseReport: number;
     completeness: number;
@@ -140,6 +153,7 @@ export interface RecognitionProfileResponse {
     createdAt: string;
     eligible: boolean;
     duplicateReason: string | null;
+    dimensions: ContributionDimensions;
     earnedPoints: number;
     hasEvidence: boolean;
     corroborated: boolean;

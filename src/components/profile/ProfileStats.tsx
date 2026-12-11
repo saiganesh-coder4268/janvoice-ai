@@ -1,16 +1,25 @@
 "use client";
 
 import Link from "next/link";
+import { useAuth } from "@/lib/auth/AuthContext";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { useCommunityVotes, useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
 
+const TEST_UID_RE = /^(smoke-test|test_user_\d+|dummy_user_\d+)$/i;
+
 export default function ProfileStats() {
+  const { user } = useAuth();
   const { t } = useI18n();
   const { complaints } = useLiveComplaints();
   const { votedIds } = useCommunityVotes();
 
-  const reportedCount = complaints.filter((c) => c.status !== "resolved").length;
-  const resolvedCount = complaints.filter((c) => c.status === "resolved").length;
+  const cleanPlatform = complaints.filter((c) => !TEST_UID_RE.test(c.createdBy || ""));
+  const scopedComplaints = user
+    ? cleanPlatform.filter((c) => c.createdBy === user.uid)
+    : cleanPlatform;
+
+  const reportedCount = scopedComplaints.filter((c) => c.status !== "resolved").length;
+  const resolvedCount = scopedComplaints.filter((c) => c.status === "resolved").length;
   const upvotesCount = votedIds.length;
 
   return (

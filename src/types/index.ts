@@ -42,6 +42,9 @@ export interface Complaint {
   imageURLs: string[];
   voiceURL: string | null;
   createdBy: string; // uid
+  authorName?: string;
+  authorAvatarId?: string;
+  authorPublicUsername?: string;
   assignedTo?: string; // uid
   createdAt: Date;
   updatedAt: Date;

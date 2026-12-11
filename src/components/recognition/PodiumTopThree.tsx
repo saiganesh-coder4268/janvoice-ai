@@ -1,20 +1,22 @@
 "use client";
 
 import Link from "next/link";
+import { motion, useReducedMotion } from "framer-motion";
 import { ArrowUpRight, Camera, CheckCircle2 } from "lucide-react";
 import { ACHIEVEMENT_BY_ID } from "@/lib/recognition/badges";
 import { ContributorSummary } from "@/lib/recognition/types";
 import { CivicMedal } from "./CivicMedal";
 import { ContributorAvatar } from "./ContributorAvatar";
+import { RankingMedal, RankingPosition } from "./RankingMedal";
 
 interface PodiumTopThreeProps {
   contributors: ContributorSummary[];
 }
 
 interface SlotComposition {
-  roman: string;
-  tierTitle: string;
-  plinthCaption: string;
+  rankLabel: string;
+  tierName: string;
+  standingSummary: string;
   plinthHeightClass: string;
   shellClass: string;
   pedimentRibbonClass: string;
@@ -24,71 +26,77 @@ interface SlotComposition {
   desktopOrder: string;
   mobileOrder: string;
   pedestalStepHeight: string;
+  staggerDelay: number;
 }
 
-const PODIUM_SLOTS: Record<1 | 2 | 3, SlotComposition> = {
+const PODIUM_SLOTS: Record<RankingPosition, SlotComposition> = {
   1: {
-    roman: "I",
-    tierTitle: "First Honors",
-    plinthCaption: "SOVEREIGN GOLD STANDING",
-    plinthHeightClass: "md:min-h-[372px] z-10",
+    rankLabel: "1st",
+    tierName: "Gold Standing",
+    standingSummary: "Leading Civic Impact",
+    plinthHeightClass: "md:min-h-[388px] z-10",
     shellClass:
-      "border-yellow-600/45 dark:border-yellow-500/40 bg-card shadow-[0_24px_44px_-26px_rgba(161,98,7,0.36)] dark:shadow-[0_24px_48px_-24px_rgba(234,179,8,0.18)]",
+      "border-[#D4A63B]/45 dark:border-[#CFA136]/40 bg-card shadow-[0_22px_44px_-28px_rgba(161,98,7,0.28)] dark:shadow-[0_24px_48px_-28px_rgba(0,0,0,0.65)]",
     pedimentRibbonClass:
-      "border-yellow-600/40 bg-yellow-500/12 text-yellow-900 dark:border-yellow-400/40 dark:bg-yellow-500/15 dark:text-yellow-200",
-    crestAccentColor: "from-yellow-600/55 via-amber-400 to-yellow-600/55",
+      "border-[#C9962B]/35 bg-[#C9962B]/10 text-[#7A5409] dark:border-[#CFA136]/35 dark:bg-[#CFA136]/14 dark:text-[#F4D98A]",
+    crestAccentColor: "from-[#CFA136]/45 via-[#E8BF55] to-[#CFA136]/45",
     sealHaloClass:
-      "border-yellow-600/20 bg-yellow-500/[0.06] dark:border-yellow-400/20 dark:bg-yellow-500/[0.08]",
-    avatarRingClass: "ring-2 ring-yellow-500/50 border-yellow-600/55",
+      "border-[#CFA136]/22 bg-[#C9962B]/[0.045] dark:border-[#CFA136]/20 dark:bg-[#CFA136]/[0.06]",
+    avatarRingClass: "ring-2 ring-[#CFA136]/55 border-[#C9962B]/50",
     desktopOrder: "md:order-2",
     mobileOrder: "order-1",
     pedestalStepHeight: "md:h-5",
+    staggerDelay: 0.04,
   },
   2: {
-    roman: "II",
-    tierTitle: "Second Honors",
-    plinthCaption: "STERLING SILVER STANDING",
-    plinthHeightClass: "md:min-h-[322px]",
+    rankLabel: "2nd",
+    tierName: "Silver Standing",
+    standingSummary: "Distinguished Civic Record",
+    plinthHeightClass: "md:min-h-[338px]",
     shellClass:
-      "border-slate-400/50 dark:border-slate-500/40 bg-card shadow-[0_18px_34px_-24px_rgba(15,23,42,0.22)]",
+      "border-neutral-400/45 dark:border-neutral-600/50 bg-card shadow-[0_18px_36px_-26px_rgba(0,0,0,0.18)] dark:shadow-[0_20px_42px_-26px_rgba(0,0,0,0.58)]",
     pedimentRibbonClass:
-      "border-slate-400/45 bg-slate-500/10 text-slate-800 dark:border-slate-400/35 dark:bg-slate-400/15 dark:text-slate-200",
-    crestAccentColor: "from-slate-400/40 via-slate-300 to-slate-400/40",
+      "border-neutral-400/45 bg-neutral-500/10 text-neutral-700 dark:border-neutral-500/40 dark:bg-neutral-400/12 dark:text-neutral-200",
+    crestAccentColor: "from-neutral-400/40 via-neutral-300 to-neutral-400/40",
     sealHaloClass:
-      "border-slate-400/25 bg-slate-500/[0.05] dark:border-slate-400/20 dark:bg-slate-400/[0.07]",
-    avatarRingClass: "ring-2 ring-slate-400/40 border-slate-400/55",
+      "border-neutral-400/25 bg-neutral-500/[0.045] dark:border-neutral-500/25 dark:bg-neutral-400/[0.05]",
+    avatarRingClass: "ring-2 ring-neutral-400/45 border-neutral-400/55",
     desktopOrder: "md:order-1",
     mobileOrder: "order-2",
     pedestalStepHeight: "md:h-3",
+    staggerDelay: 0.12,
   },
   3: {
-    roman: "III",
-    tierTitle: "Third Honors",
-    plinthCaption: "CAST BRONZE STANDING",
-    plinthHeightClass: "md:min-h-[300px]",
+    rankLabel: "3rd",
+    tierName: "Bronze Standing",
+    standingSummary: "Consistent Civic Contribution",
+    plinthHeightClass: "md:min-h-[316px]",
     shellClass:
-      "border-amber-700/40 dark:border-amber-600/40 bg-card shadow-[0_14px_30px_-22px_rgba(120,53,15,0.22)]",
+      "border-[#B27247]/40 dark:border-[#A86A41]/40 bg-card shadow-[0_16px_32px_-24px_rgba(120,53,15,0.2)] dark:shadow-[0_18px_38px_-26px_rgba(0,0,0,0.56)]",
     pedimentRibbonClass:
-      "border-amber-700/35 bg-amber-700/10 text-amber-900 dark:border-amber-500/35 dark:bg-amber-600/15 dark:text-amber-200",
-    crestAccentColor: "from-amber-700/40 via-amber-600 to-amber-700/40",
+      "border-[#AF7248]/35 bg-[#AF7248]/10 text-[#6F3E1D] dark:border-[#B27247]/35 dark:bg-[#B27247]/14 dark:text-[#E8BA94]",
+    crestAccentColor: "from-[#AF7248]/40 via-[#CA8B5F] to-[#AF7248]/40",
     sealHaloClass:
-      "border-amber-700/20 bg-amber-700/[0.05] dark:border-amber-500/20 dark:bg-amber-600/[0.07]",
-    avatarRingClass: "ring-2 ring-amber-700/40 border-amber-700/50",
+      "border-[#AF7248]/22 bg-[#AF7248]/[0.045] dark:border-[#AF7248]/20 dark:bg-[#AF7248]/[0.06]",
+    avatarRingClass: "ring-2 ring-[#AF7248]/45 border-[#AF7248]/50",
     desktopOrder: "md:order-3",
     mobileOrder: "order-3",
     pedestalStepHeight: "md:h-2",
+    staggerDelay: 0.18,
   },
 };
 
 export function PodiumTopThree({ contributors }: PodiumTopThreeProps) {
+  const prefersReducedMotion = useReducedMotion();
+
   if (contributors.length === 0) return null;
 
   return (
     <div className="relative">
-      {/* Stepped Monumental Podium Composition: II (Left) · I (Sovereign Center Hero) · III (Right) */}
-      <div className="grid grid-cols-1 md:grid-cols-[1fr_1.18fr_1fr] gap-4 lg:gap-5 items-end pt-2">
+      {/* Stepped Monumental Podium Composition: 2nd (Left) · 1st (Center Gold Hero) · 3rd (Right) */}
+      <div className="grid grid-cols-1 md:grid-cols-[1fr_1.16fr_1fr] gap-4 lg:gap-5 items-end pt-2">
         {contributors.slice(0, 3).map((person, idx) => {
-          const slotRank = ((idx + 1) as 1 | 2 | 3) || 3;
+          const slotRank = ((idx + 1) as RankingPosition) || 3;
           const isLead = slotRank === 1;
           const theme = PODIUM_SLOTS[slotRank];
           const highestBadge = person.highestBadgeId
@@ -97,8 +105,20 @@ export function PodiumTopThree({ contributors }: PodiumTopThreeProps) {
           const primaryWard = person.primaryWards[0] || null;
 
           return (
-            <div
+            <motion.div
               key={person.uid}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={
+                prefersReducedMotion
+                  ? { duration: 0 }
+                  : {
+                      type: "spring",
+                      stiffness: 280,
+                      damping: 26,
+                      delay: theme.staggerDelay,
+                    }
+              }
               className={`flex flex-col ${theme.mobileOrder} ${theme.desktopOrder}`}
             >
               <Link
@@ -110,15 +130,15 @@ export function PodiumTopThree({ contributors }: PodiumTopThreeProps) {
                   className={`pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r ${theme.crestAccentColor}`}
                 />
 
-                {/* Top Pediment: Roman Honor Numeral + Verified Indicators */}
+                {/* Top Pediment: Standing Badge + Verification Indicators */}
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-mono font-semibold tracking-wide ${theme.pedimentRibbonClass}`}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${theme.pedimentRibbonClass}`}
                     >
-                      <span className="font-serif font-bold">{theme.roman}</span>
+                      <span className="font-serif font-bold">{theme.rankLabel}</span>
                       <span aria-hidden="true">·</span>
-                      <span>{theme.tierTitle}</span>
+                      <span>{theme.tierName}</span>
                     </span>
                     {person.isCurrentUser && (
                       <span className="inline-flex items-center rounded-full border border-blue-600/35 bg-blue-600/12 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300">
@@ -126,7 +146,7 @@ export function PodiumTopThree({ contributors }: PodiumTopThreeProps) {
                       </span>
                     )}
                     {person.isDemoContributor && (
-                      <span className="inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-mono text-muted-foreground">
+                      <span className="inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
                         Demo
                       </span>
                     )}
@@ -134,60 +154,42 @@ export function PodiumTopThree({ contributors }: PodiumTopThreeProps) {
                   <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-45 group-hover:opacity-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-all" />
                 </div>
 
-                {/* Collectible-First Center Stage: Precision Concentric Medallion Showcase */}
+                {/* Family A Gold/Silver/Bronze Ranking Medal + Contributor Avatar Lockup */}
                 <div
-                  className={`relative mt-5 rounded-2xl border px-4 ${
-                    isLead ? "pt-6 pb-5 sm:pt-7 sm:pb-5" : "py-4"
+                  className={`relative mt-4 rounded-2xl border px-4 ${
+                    isLead ? "pt-6 pb-5 sm:pt-7 sm:pb-6" : "py-4"
                   } ${theme.sealHaloClass}`}
                 >
-                  {/* Subtle hairline concentric target ring behind the lockup */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-45"
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-35"
                   >
                     <div
                       className={`rounded-full border border-current/10 ${
-                        isLead ? "h-36 w-36" : "h-28 w-28"
+                        isLead ? "h-40 w-40" : "h-32 w-32"
                       }`}
                     />
                   </div>
 
                   <div className="relative z-10 flex items-center justify-center gap-4 sm:gap-5">
-                    {/* Person Avatar */}
-                    <div className="flex flex-col items-center">
-                      <ContributorAvatar
-                        avatarId={person.avatarId}
-                        name={person.displayName}
-                        size={isLead ? "podiumLead" : "podiumSide"}
-                        className={theme.avatarRingClass}
+                    <ContributorAvatar
+                      avatarId={person.avatarId}
+                      name={person.displayName}
+                      size={isLead ? "podiumLead" : "podiumSide"}
+                      className={theme.avatarRingClass}
+                    />
+
+                    <div className="transition-transform duration-300 group-hover:scale-[1.04]">
+                      <RankingMedal
+                        rank={slotRank}
+                        size={isLead ? "hero" : "lg"}
+                        interactive
                       />
                     </div>
-
-                    {/* Paired Signature Collectible Medal */}
-                    {highestBadge && (
-                      <div
-                        className="flex flex-col items-center shrink-0 transition-transform duration-300 group-hover:scale-[1.04]"
-                        title={`${highestBadge.title} (${highestBadge.silhouetteName})`}
-                      >
-                        <CivicMedal
-                          badgeId={highestBadge.id}
-                          tier={highestBadge.tier}
-                          earned
-                          size={isLead ? "lg" : "lg"}
-                          className={isLead ? "scale-[1.12] origin-center" : ""}
-                        />
-                      </div>
-                    )}
                   </div>
-
-                  {highestBadge && (
-                    <p className="relative z-10 mt-2.5 text-center text-[10px] font-mono uppercase tracking-[0.14em] text-muted-foreground">
-                      {highestBadge.title}
-                    </p>
-                  )}
                 </div>
 
-                {/* Contributor Name & Standing Classification */}
+                {/* Contributor Name & Civic Area */}
                 <div className="mt-4 text-center min-w-0">
                   <h3
                     className={`font-serif font-semibold tracking-tight text-foreground group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors leading-snug truncate ${
@@ -203,11 +205,45 @@ export function PodiumTopThree({ contributors }: PodiumTopThreeProps) {
                   </p>
                 </div>
 
-                {/* Engraved Plinth Score & Field Ledger Strip */}
-                <div className="mt-5 pt-4 border-t border-border/75 flex items-end justify-between gap-3">
+                {/* Verifiable Additive Score Breakdown Bar */}
+                <div className="mt-4 grid grid-cols-5 gap-1 rounded-xl border border-border/70 bg-muted/30 px-2 py-2 text-center text-[10px]">
                   <div>
-                    <p className="text-[10px] font-mono uppercase tracking-[0.09em] text-muted-foreground">
-                      {theme.plinthCaption}
+                    <span className="block text-muted-foreground">Base</span>
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
+                      +{person.dimensions.baseReports}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-muted-foreground">Detail</span>
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
+                      +{person.dimensions.completeness}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-muted-foreground">Media</span>
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
+                      +{person.dimensions.supportingEvidence}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-muted-foreground">Corrob</span>
+                    <span className="font-mono font-semibold text-foreground tabular-nums">
+                      +{person.dimensions.corroboration}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-muted-foreground">Result</span>
+                    <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                      +{person.dimensions.verifiedOutcomes}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Engraved Plinth Score & Highest Achievement Credit */}
+                <div className="mt-4 pt-3.5 border-t border-border/75 flex items-end justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-medium text-muted-foreground">
+                      {theme.standingSummary}
                     </p>
                     <p
                       className={`mt-0.5 font-serif leading-none font-semibold tracking-tight text-foreground tabular-nums ${
@@ -224,27 +260,47 @@ export function PodiumTopThree({ contributors }: PodiumTopThreeProps) {
                   <div className="text-right space-y-1 text-xs shrink-0">
                     <div className="inline-flex items-center justify-end gap-1 font-medium text-foreground/90 whitespace-nowrap">
                       <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      <span>{person.resolvedReportsCount} resolved</span>
-                    </div>
-                    <div className="flex items-center justify-end gap-1 text-[11px] text-muted-foreground whitespace-nowrap">
-                      <Camera className="h-3 w-3 shrink-0 text-blue-600 dark:text-blue-400" />
                       <span>
-                        {person.evidenceReportsCount} evidence · {person.earnedBadges.length}{" "}
-                        {person.earnedBadges.length === 1 ? "medal" : "medals"}
+                        {person.eligibleReportsCount}{" "}
+                        {person.eligibleReportsCount === 1 ? "report" : "reports"} ·{" "}
+                        {person.resolvedReportsCount} resolved
                       </span>
+                    </div>
+                    <div className="flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground whitespace-nowrap">
+                      {highestBadge ? (
+                        <>
+                          <CivicMedal
+                            badgeId={highestBadge.id}
+                            tier={highestBadge.tier}
+                            earned
+                            size="xs"
+                            className="h-4 w-4 scale-[0.58] -mx-1"
+                          />
+                          <span>{highestBadge.title}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Camera className="h-3 w-3 shrink-0 text-blue-600 dark:text-blue-400" />
+                          <span>{person.evidenceReportsCount} with evidence</span>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
               </Link>
 
-              {/* Stepped Architectural Masonry Plinth Foot connecting the Top 3 */}
+              {/* Architectural Stepped Plinth Base on Desktop */}
               <div
                 aria-hidden="true"
-                className={`hidden md:flex items-center justify-center rounded-b-xl border-x border-b border-border/80 bg-muted/55 ${theme.pedestalStepHeight}`}
+                className={`hidden md:flex items-center justify-between px-4 rounded-b-xl border-x border-b border-border/80 bg-muted/40 ${theme.pedestalStepHeight}`}
               >
-                <span className="h-[1px] w-1/2 bg-border/90" />
+                <span className="h-px flex-1 bg-border/60" />
+                <span className="px-2 text-[9px] font-serif text-muted-foreground">
+                  {theme.rankLabel}
+                </span>
+                <span className="h-px flex-1 bg-border/60" />
               </div>
-            </div>
+            </motion.div>
           );
         })}
       </div>

@@ -38,7 +38,16 @@ const DEFAULT_FALLBACK_PHOTO_ASSETS = new Set<string>([
 const SYNTHETIC_ADDRESS_RE =
   /^(auto[- ]?detected.*|current location|unknown|other|n\/a|none|null|undefined)$/i;
 
-const TEST_ACCOUNT_RE = /^(smoke-test|test_user_\d+)$/i;
+const TEST_ACCOUNT_RE = /^(smoke-test|test_user_\d+|dummy_user_\d+)$/i;
+
+function isDemoAccountUid(uid: string): boolean {
+  return (
+    uid === "demo_user_vizag" ||
+    uid === "demo_mp_vizag" ||
+    uid === "demo_citizen" ||
+    uid.startsWith("demo_citizen_")
+  );
+}
 
 export interface VoteRecord {
   complaintId: string;
@@ -159,11 +168,7 @@ function resolveDisplayIdentity(
   isAnonymousFallback: boolean;
   isDemoContributor: boolean;
 } {
-  const isDemoAccount =
-    uid === "demo_user_vizag" ||
-    uid === "demo_mp_vizag" ||
-    uid === "demo_citizen" ||
-    uid.startsWith("demo_citizen_");
+  const isDemoAccount = isDemoAccountUid(uid);
 
   if (pref?.isPublicProfile === false) {
     return {
@@ -202,6 +207,7 @@ export function evaluateCivicContributions(params: {
   aiAnalyses?: AIAnalysis[];
   votes?: VoteRecord[];
   userPrefsMap?: Record<string, PublicProfilePreferences>;
+  dataSource?: "firestore" | "demo";
   scopeWard?: string | null;
   timeWindow?: "all" | "month" | "week";
   viewerUid?: string | null;
@@ -212,6 +218,7 @@ export function evaluateCivicContributions(params: {
     aiAnalyses = [],
     votes = [],
     userPrefsMap = {},
+    dataSource = "demo",
     scopeWard = null,
     timeWindow = "all",
     viewerUid = null,
@@ -258,10 +265,37 @@ export function evaluateCivicContributions(params: {
   // Group non-test complaints by author
   const availableWardsSet = new Set<string>();
   const complaintsByAuthor = new Map<string, Complaint[]>();
+  const publicAttrByAuthor = new Map<
+    string,
+    { displayName?: string; avatarId?: string; publicUsername?: string }
+  >();
+  let excludedTestOrSynthetic = 0;
+  let scopedComplaintsEvaluated = 0;
 
   for (const c of complaints) {
     const author = safeStr(c.createdBy);
-    if (!author || TEST_ACCOUNT_RE.test(author)) continue;
+    if (
+      !author ||
+      TEST_ACCOUNT_RE.test(author) ||
+      (dataSource === "firestore" && isDemoAccountUid(author) && author !== viewerUid)
+    ) {
+      excludedTestOrSynthetic++;
+      continue;
+    }
+
+    const existingAttr = publicAttrByAuthor.get(author) || {};
+    if (c.authorName && c.authorName.trim().length >= 2) {
+      existingAttr.displayName = c.authorName.trim();
+    }
+    if (c.authorAvatarId && c.authorAvatarId.startsWith("game-avatar-")) {
+      existingAttr.avatarId = c.authorAvatarId;
+    }
+    if (c.authorPublicUsername && c.authorPublicUsername.trim().length >= 2) {
+      existingAttr.publicUsername = c.authorPublicUsername.trim();
+    }
+    if (existingAttr.displayName || existingAttr.avatarId || existingAttr.publicUsername) {
+      publicAttrByAuthor.set(author, existingAttr);
+    }
 
     const ward = cleanWard(c.location?.ward);
     if (ward) availableWardsSet.add(ward);
@@ -270,6 +304,7 @@ export function evaluateCivicContributions(params: {
     if (cutoffMs > 0 && createdMs < cutoffMs) continue;
     if (normalizedScopeWard && ward !== normalizedScopeWard) continue;
 
+    scopedComplaintsEvaluated++;
     const list = complaintsByAuthor.get(author) || [];
     list.push(c);
     complaintsByAuthor.set(author, list);
@@ -458,23 +493,36 @@ export function evaluateCivicContributions(params: {
       .sort((a, b) => b[1] - a[1])
       .map(([cat]) => cat);
 
-    const pref = userPrefsMap[uid];
-    const isPublicProfile = pref?.isPublicProfile !== false;
-    const showActivityPublic = pref?.showActivityPublic !== false && isPublicProfile;
-    const identity = resolveDisplayIdentity(uid, pref);
+    const storedPref = userPrefsMap[uid];
+    const complaintAttr = publicAttrByAuthor.get(uid);
+    const mergedPref: PublicProfilePreferences | undefined =
+      storedPref || complaintAttr
+        ? {
+            displayName: storedPref?.displayName || complaintAttr?.displayName,
+            publicUsername: storedPref?.publicUsername || complaintAttr?.publicUsername,
+            avatarId: storedPref?.avatarId || complaintAttr?.avatarId,
+            isPublicProfile: storedPref?.isPublicProfile,
+            showActivityPublic: storedPref?.showActivityPublic,
+          }
+        : undefined;
+    const isPublicProfile = mergedPref?.isPublicProfile !== false;
+    const showActivityPublic = mergedPref?.showActivityPublic !== false && isPublicProfile;
+    const identity = resolveDisplayIdentity(uid, mergedPref);
     const displayName =
-      uid === viewerUid && pref?.displayName && pref.displayName.trim().length >= 2
-        ? pref.displayName.trim()
+      uid === viewerUid && mergedPref?.displayName && mergedPref.displayName.trim().length >= 2
+        ? mergedPref.displayName.trim()
         : identity.displayName;
     const hasValidAppliedAvatar =
-      pref?.avatarId && GAME_AVATAR_IDS.includes(pref.avatarId as (typeof GAME_AVATAR_IDS)[number]);
-    // Only apply an illustrated avatar when stored by the user/profile (or caller's own session), never random hashes for anonymous profiles
+      isPublicProfile &&
+      mergedPref?.avatarId &&
+      GAME_AVATAR_IDS.includes(mergedPref.avatarId as (typeof GAME_AVATAR_IDS)[number]);
+    // Only show an avatar that was explicitly applied by the contributor (or deterministic default for demo sandbox fixtures)
     const avatarId = hasValidAppliedAvatar
-      ? (pref!.avatarId as string)
+      ? (mergedPref!.avatarId as string)
       : identity.isDemoContributor
         ? defaultAvatarForUid(uid)
         : "";
-    const cleanHandle = pref?.publicUsername?.trim().replace(/^@+/, "");
+    const cleanHandle = mergedPref?.publicUsername?.trim().replace(/^@+/, "");
     const username =
       isPublicProfile && cleanHandle && cleanHandle.length >= 2 ? `@${cleanHandle}` : null;
 
@@ -600,7 +648,8 @@ export function evaluateCivicContributions(params: {
       isPublicProfile,
       showActivityPublic,
       isCurrentUser: viewerUid ? uid === viewerUid : false,
-      isAnonymousFallback: identity.isAnonymousFallback && !(uid === viewerUid && pref?.displayName),
+      isAnonymousFallback:
+        identity.isAnonymousFallback && !(uid === viewerUid && mergedPref?.displayName),
       isDemoContributor: identity.isDemoContributor,
     };
 
@@ -751,6 +800,28 @@ export function evaluateCivicContributions(params: {
     return a.localeCompare(b);
   });
 
+  const hiddenPrivateContributors = contributors.filter(
+    (c) => c.eligibleReportsCount > 0 && !c.isPublicProfile && c.uid !== viewerUid
+  ).length;
+
+  const excludedDuplicateOrIncomplete = contributors.reduce(
+    (sum, c) => sum + c.duplicateOrIneligibleCount,
+    0
+  );
+  const eligibleComplaints = publicContributors.reduce(
+    (sum, c) => sum + c.eligibleReportsCount,
+    0
+  );
+  const resolvedEligibleComplaints = publicContributors.reduce(
+    (sum, c) => sum + c.resolvedReportsCount,
+    0
+  );
+  const evidenceBackedComplaints = publicContributors.reduce(
+    (sum, c) => sum + c.evidenceReportsCount,
+    0
+  );
+  const totalAwardedPoints = publicContributors.reduce((sum, c) => sum + c.score, 0);
+
   return {
     ruleVersion: SCORING_RULE_VERSION,
     availableWards,
@@ -763,5 +834,16 @@ export function evaluateCivicContributions(params: {
     recentActivity: allTimelineEvents.slice(0, 12),
     evaluatedByUser,
     catalogCount: ACHIEVEMENTS_CATALOG.length,
+    audit: {
+      totalRawRecords: complaints.length,
+      excludedTestOrSynthetic,
+      scopedComplaintsEvaluated,
+      eligibleComplaints,
+      excludedDuplicateOrIncomplete,
+      resolvedEligibleComplaints,
+      evidenceBackedComplaints,
+      totalAwardedPoints,
+      hiddenPrivateContributors,
+    },
   };
 }

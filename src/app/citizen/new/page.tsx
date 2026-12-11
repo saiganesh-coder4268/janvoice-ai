@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Loader2, MicOff, UploadCloud, X, Cpu, Volume2, CheckCircle2 } from "lucide-react";
 import gvmcWards from "@/lib/data/gvmc-wards.json";
 import { isDemoMode, saveDemoComplaint } from "@/lib/demo/demoData";
+import { emitRecognitionRefresh } from "@/lib/recognition/client";
+import { useUIStore } from "@/store/useUIStore";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { Complaint } from "@/types";
 import {
@@ -86,6 +88,7 @@ const SPEECH_LANG_MAP = {
 
 function NewComplaintContent() {
   const { user, isDemo, signInAsDemo } = useAuth();
+  const { selectedAvatarId, publicUsername, isPublicProfile } = useUIStore();
   const { locale, t } = useI18n();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -402,6 +405,13 @@ function NewComplaintContent() {
           ward: data.ward,
         },
         createdBy: currentUserId,
+        ...(isPublicProfile && user?.name && user.name.trim().length >= 2
+          ? {
+              authorName: user.name.trim(),
+              authorAvatarId: selectedAvatarId,
+              ...(publicUsername ? { authorPublicUsername: publicUsername } : {}),
+            }
+          : {}),
         voiceURL: isRecording || voiceDetectedNotice ? "voice-memo-recorded" : null,
       };
 
@@ -427,6 +437,7 @@ function NewComplaintContent() {
           })
         );
       }
+      emitRecognitionRefresh();
 
       router.push("/citizen");
     } catch {

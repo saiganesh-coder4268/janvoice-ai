@@ -178,6 +178,15 @@ Return ONLY valid JSON in the exact structure below:
       imageURLs: body.imageURLs || [],
       voiceURL: body.voiceURL || null,
       createdBy: createdBy || "demo_citizen",
+      ...(typeof body.authorName === "string" && body.authorName.trim().length >= 2
+        ? { authorName: body.authorName.trim().slice(0, 60) }
+        : {}),
+      ...(typeof body.authorAvatarId === "string" && body.authorAvatarId.startsWith("game-avatar-")
+        ? { authorAvatarId: body.authorAvatarId.slice(0, 32) }
+        : {}),
+      ...(typeof body.authorPublicUsername === "string" && body.authorPublicUsername.trim().length >= 2
+        ? { authorPublicUsername: body.authorPublicUsername.trim().slice(0, 28) }
+        : {}),
       createdAt: new Date(),
       updatedAt: new Date(),
     };

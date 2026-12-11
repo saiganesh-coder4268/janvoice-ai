@@ -1,4 +1,5 @@
 import { User as FirebaseUser } from "firebase/auth";
+import { getDemoComplaints, isDemoMode } from "@/lib/demo/demoData";
 import { Complaint } from "@/types";
 import {
   EarnedAchievement,
@@ -75,7 +76,11 @@ export function emitRecognitionRefresh() {
 export function subscribeRecognitionRefresh(listener: () => void) {
   if (typeof window === "undefined") return () => {};
   window.addEventListener(RECOGNITION_EVENT_NAME, listener);
-  return () => window.removeEventListener(RECOGNITION_EVENT_NAME, listener);
+  window.addEventListener("janvoice-demo-storage", listener);
+  return () => {
+    window.removeEventListener(RECOGNITION_EVENT_NAME, listener);
+    window.removeEventListener("janvoice-demo-storage", listener);
+  };
 }
 
 async function buildAuthHeaders(firebaseUser?: FirebaseUser | null): Promise<Record<string, string>> {
@@ -96,11 +101,8 @@ async function buildAuthHeaders(firebaseUser?: FirebaseUser | null): Promise<Rec
 function getDemoComplaintsFromStorage(): Complaint[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = window.localStorage.getItem("janvoice_demo_complaints");
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.map((c: Complaint) => ({
+    const stored = getDemoComplaints();
+    return stored.map((c: Complaint) => ({
       ...c,
       imageURLs: Array.isArray(c.imageURLs)
         ? c.imageURLs.map((u) => (typeof u === "string" && u.startsWith("data:") ? "uploaded-photo-data" : u))
@@ -145,11 +147,29 @@ export async function fetchLeaderboardData(params: {
   if (params.demoUid && hints.demoName) sp.set("demoName", hints.demoName);
 
   const headers = await buildAuthHeaders(params.firebaseUser);
-  const res = await fetch(`/api/recognition/leaderboard?${sp.toString()}`, {
-    method: "GET",
-    headers,
-    cache: "no-store",
-  });
+  const demoComplaints = params.demoUid && isDemoMode() ? getDemoComplaintsFromStorage() : [];
+
+  const res =
+    params.demoUid && isDemoMode() && demoComplaints.length > 0
+      ? await fetch("/api/recognition/leaderboard", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            scope: params.scope,
+            ward: params.ward,
+            window: params.window,
+            demoUid: params.demoUid,
+            demoComplaints,
+            avatarId: hints.avatarId,
+            demoName: hints.demoName,
+          }),
+          cache: "no-store",
+        })
+      : await fetch(`/api/recognition/leaderboard?${sp.toString()}`, {
+          method: "GET",
+          headers,
+          cache: "no-store",
+        });
   if (!res.ok) {
     throw new Error(`Leaderboard request failed (${res.status})`);
   }

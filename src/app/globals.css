@@ -9,7 +9,7 @@
   --color-foreground: hsl(var(--foreground));
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
-  --color-popover: hsl(var(--card));
+  --color-popover: hsl(var(--popover));
   --color-popover-foreground: hsl(var(--card-foreground));
   --color-muted: hsl(var(--muted));
   --color-muted-foreground: hsl(var(--muted-foreground));
@@ -52,6 +52,7 @@
   --foreground: 222 47% 11%;
   --card: 0 0% 100%;
   --card-foreground: 222 47% 11%;
+  --popover: 0 0% 100%;
   --muted: 214 24% 94.5%;
   --muted-foreground: 215 17% 40%;
   --border: 214 26% 88.5%;
@@ -64,20 +65,22 @@
   --radius: 0.625rem;
 }
 
+/* Neutral Charcoal Dark Surface System (YouTube Dark-inspired tonal restraint) */
 [data-theme="dark"] {
-  --background: 222 39% 7.5%;
-  --foreground: 210 24% 96%;
-  --card: 222 33% 11%;
-  --card-foreground: 210 24% 96%;
-  --muted: 220 27% 15.5%;
-  --muted-foreground: 215 18% 68%;
-  --border: 219 25% 20%;
-  --input: 219 25% 20%;
-  --accent-primary: 217 91% 62%;
-  --accent-secondary: 173 68% 48%;
+  --background: 0 0% 5.9%;
+  --foreground: 0 0% 94.5%;
+  --card: 0 0% 9.4%;
+  --card-foreground: 0 0% 94.5%;
+  --popover: 0 0% 12.9%;
+  --muted: 0 0% 15.3%;
+  --muted-foreground: 0 0% 66.7%;
+  --border: 0 0% 18.8%;
+  --input: 0 0% 18.8%;
+  --accent-primary: 217 91% 60%;
+  --accent-secondary: 168 62% 46%;
   --destructive: 0 74% 58%;
-  --success: 152 60% 48%;
-  --warning: 38 86% 58%;
+  --success: 152 58% 46%;
+  --warning: 38 86% 56%;
 }
 
 /* Accent Theming */
@@ -208,36 +211,36 @@ html[data-accent="cinematic"] {
 }
 
 [data-theme="dark"] .janvoice-dock-surface {
-  background: rgba(15, 21, 33, 0.9);
-  border-color: rgba(51, 65, 85, 0.8);
+  background: rgba(24, 24, 24, 0.92);
+  border-color: rgba(48, 48, 48, 0.95);
   box-shadow:
-    inset 0 1px 0 rgba(148, 163, 184, 0.12),
-    0 4px 18px rgba(0, 0, 0, 0.42);
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 4px 18px rgba(0, 0, 0, 0.48);
 }
 
 [data-theme="dark"] .janvoice-dock-active-pill {
-  background-color: #1c273b;
-  border-color: rgba(96, 165, 250, 0.34);
+  background-color: #272727;
+  border-color: rgba(255, 255, 255, 0.14);
   box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.4),
-    inset 0 1px 0 rgba(219, 234, 254, 0.14);
+    0 1px 3px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 [data-theme="dark"] .janvoice-dock-hover-pill {
-  background-color: rgba(30, 41, 59, 0.78);
-  border-color: rgba(71, 85, 105, 0.65);
+  background-color: rgba(39, 39, 39, 0.72);
+  border-color: rgba(66, 66, 66, 0.78);
 }
 
 [data-theme="dark"] .janvoice-dock-text-active {
-  color: #f8fafc;
+  color: #f1f1f1;
 }
 
 [data-theme="dark"] .janvoice-dock-icon-active {
-  color: #60a5fa;
+  color: #3b82f6;
 }
 
 [data-theme="dark"] .janvoice-dock-dot {
-  background-color: #60a5fa;
+  background-color: #3b82f6;
 }
 
 /* Nature-Textured Internal Ink Typography for Civic Responsibility Quote */

@@ -9,7 +9,7 @@ export const ACHIEVEMENTS_CATALOG: AchievementDefinition[] = [
     description:
       "Submitted your first complete, eligible civic report with clear location and detail.",
     criteriaText: "Submit at least 1 non-duplicate, non-flagged civic report.",
-    silhouetteName: "Chamfered Plinth",
+    silhouetteName: "Chamfered Disc",
     pointsWeight: 1,
   },
   {
@@ -21,7 +21,7 @@ export const ACHIEVEMENTS_CATALOG: AchievementDefinition[] = [
       "Strengthened public records with original photographic or voice evidence alongside complete neighborhood context.",
     criteriaText:
       "Submit an eligible report containing uploaded photo or recorded voice evidence plus ward location.",
-    silhouetteName: "Faceted Aperture",
+    silhouetteName: "Faceted Hexagon",
     pointsWeight: 2,
   },
   {
@@ -33,7 +33,7 @@ export const ACHIEVEMENTS_CATALOG: AchievementDefinition[] = [
       "Raised a neighborhood issue independently corroborated by fellow residents or related corridor reports.",
     criteriaText:
       "Author an eligible report supported by independent neighbor votes or an independent same-ward report.",
-    silhouetteName: "Acoustic Pennant",
+    silhouetteName: "Heater Shield",
     pointsWeight: 3,
   },
   {
@@ -57,7 +57,7 @@ export const ACHIEVEMENTS_CATALOG: AchievementDefinition[] = [
       "Contributed an eligible report whose documented status genuinely progressed to Resolved by authorities.",
     criteriaText:
       "Have at least 1 eligible submission verified as Resolved through the status workflow.",
-    silhouetteName: "Keystone Arch",
+    silhouetteName: "Keystone Shield",
     pointsWeight: 5,
   },
   {
@@ -69,7 +69,7 @@ export const ACHIEVEMENTS_CATALOG: AchievementDefinition[] = [
       "Stepped up across multiple civic domains—roads, water, sanitation, or lighting—with consistent quality.",
     criteriaText:
       "Contribute across at least 2 distinct civic categories and reach 75+ contribution points.",
-    silhouetteName: "Laurel Bastion",
+    silhouetteName: "Bastion Shield",
     pointsWeight: 6,
   },
   {
@@ -81,7 +81,7 @@ export const ACHIEVEMENTS_CATALOG: AchievementDefinition[] = [
       "Built an exemplary record of thorough, well-located reports with zero flagged submissions.",
     criteriaText:
       "Author 3+ eligible reports with zero flagged records and >= 20 average quality points per report.",
-    silhouetteName: "Reeded Seal",
+    silhouetteName: "Sovereign Disc",
     pointsWeight: 7,
   },
   {
@@ -93,7 +93,7 @@ export const ACHIEVEMENTS_CATALOG: AchievementDefinition[] = [
       "Achieved distinguished civic standing through verified evidence, corroboration, and resolved public outcomes.",
     criteriaText:
       "Reach 150+ contribution points, 1+ resolved outcome, and at least 1 corroborated or evidence-backed report.",
-    silhouetteName: "Rosette Star",
+    silhouetteName: "Faceted Rosette",
     pointsWeight: 8,
   },
 ];

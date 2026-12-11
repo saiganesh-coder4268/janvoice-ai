@@ -50,7 +50,7 @@ export default function ProfileHeader() {
   return (
     <div className="flex flex-col items-center justify-center p-6 border-b border-border">
       <div 
-        className="relative w-24 h-24 bg-secondary dark:bg-slate-800 overflow-hidden mb-4 transition-all"
+        className="relative w-24 h-24 bg-secondary dark:bg-muted overflow-hidden mb-4 transition-all"
         style={{ clipPath: "polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)" }}
       >
         <GameAvatar avatarId={selectedAvatarId} size="profile" />

@@ -190,12 +190,12 @@ export default function MPDashboard() {
             </Map>
           </APIProvider>
         ) : (
-          <div className="w-full h-full bg-slate-900 relative flex flex-col justify-between p-6 overflow-hidden">
-            <div className="z-10 bg-slate-800/80 backdrop-blur-md p-4 rounded-xl border border-slate-700 max-w-md">
+          <div className="w-full h-full bg-[#121212] relative flex flex-col justify-between p-6 overflow-hidden">
+            <div className="z-10 bg-[#1C1C1C]/90 backdrop-blur-md p-4 rounded-xl border border-[#303030] max-w-md">
               <div className="flex items-center gap-2 text-white font-bold text-base mb-1">
                 <MapPin className="h-5 w-5 text-blue-400" /> {t.mp.dashboard.fallbackTitle}
               </div>
-              <p className="text-xs text-slate-300">
+              <p className="text-xs text-neutral-300">
                 {t.mp.dashboard.fallbackSubtitlePrefix} {complaints.length} {t.mp.dashboard.fallbackSubtitleSuffix}
               </p>
             </div>
@@ -210,23 +210,23 @@ export default function MPDashboard() {
                 <div
                   key={c.id}
                   onClick={() => setActiveComplaint(c)}
-                  className="bg-slate-800/90 border border-slate-700 hover:border-blue-400 p-3.5 rounded-xl cursor-pointer shadow-lg hover:scale-105 transition-all"
+                  className="bg-[#1C1C1C]/95 border border-[#303030] hover:border-blue-400 p-3.5 rounded-xl cursor-pointer shadow-lg hover:scale-105 transition-all"
                 >
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="text-xs font-bold text-white px-2 py-0.5 rounded-full" style={{ backgroundColor: getPriorityBgColor(c.priorityScore, c.status) }}>
                       {t.common.ward} {c.location.ward}
                     </span>
-                    <span className="text-xs font-semibold text-slate-300">{t.common.score}: {c.priorityScore}</span>
+                    <span className="text-xs font-semibold text-neutral-300">{t.common.score}: {c.priorityScore}</span>
                   </div>
                   <h4 className="text-sm font-bold text-white truncate">{c.title}</h4>
-                  <p className="text-xs text-slate-400 truncate mt-1 flex items-center gap-1">
+                  <p className="text-xs text-neutral-400 truncate mt-1 flex items-center gap-1">
                     <MapPin className="h-3 w-3" /> {c.location.address}
                   </p>
                 </div>
               ))}
             </div>
 
-            <div className="z-10 text-xs text-slate-400">
+            <div className="z-10 text-xs text-neutral-400">
               {t.mp.dashboard.fallbackTip}
             </div>
           </div>
