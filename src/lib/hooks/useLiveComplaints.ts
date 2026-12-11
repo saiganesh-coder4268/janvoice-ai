@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { collection, doc, limit, onSnapshot, orderBy, query, updateDoc } from "firebase/firestore";
+import { collection, doc, onSnapshot, orderBy, query, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
 import { Complaint } from "@/types";
 import {
@@ -96,7 +96,7 @@ export function useLiveComplaints() {
 
     if (db && typeof db.type === "string" && !isDemoMode()) {
       try {
-        const q = query(collection(db, "complaints"), orderBy("createdAt", "desc"), limit(200));
+        const q = query(collection(db, "complaints"), orderBy("createdAt", "desc"));
         unsubFirestore = onSnapshot(
           q,
           (snapshot) => {

@@ -480,7 +480,7 @@ export class LivingCityDirector {
     const yieldFrame = () =>
       new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-    await new Promise((r) => setTimeout(r, 32));
+    await yieldFrame();
     if (this.disposed) return;
 
     // Wave 2A — Preload Ch3->Ch4 Oversight Office early alongside Ch5 barriers & cornices so Ch4 arrival has 0ms freeze
@@ -559,8 +559,8 @@ export class LivingCityDirector {
       (window as unknown as { __STORY_STAGE2_DONE__?: boolean }).__STORY_STAGE2_DONE__ = true;
     }
 
-    // Wave 2B — Delay heavy secondary neighborhood clutter slightly so Ch1->Ch4 interactive scroll stays silky
-    await new Promise((r) => setTimeout(r, 1400));
+    // Wave 2B — Stream remaining neighborhood props immediately on next idle frame without stalling scroll
+    await yieldFrame();
     if (this.disposed) return;
 
     const [laptopAsset, clipboardAsset] = await Promise.all([

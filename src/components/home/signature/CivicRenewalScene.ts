@@ -589,85 +589,78 @@ export class CivicRenewalScene {
       (this.scene.fog instanceof THREE.Fog && this.scene.fog.color.r < 0.2 ? 0.34 : 0.16) *
       streetOpacity;
 
-    // 3. Stage 1 -> 2 -> 3: Calmed Poised Rotation & True Physical Waste-to-Earth Morph
-    const pivotY = lerp(0.0, 1.78, smoothstep(0.09, 0.29, p));
-    this.assemblyPivot.position.set(0, pivotY, 0);
+    // 3. Stage 1 -> 2 -> 3: Street Clutter Lifts Away & Clears Outward (Never Becoming Earth)
+    const liftGlobal = smoothstep(0.08, 0.46, p);
+    const rotBlend = smoothstep(0.14, 0.46, p);
+    this.assemblyPivot.position.set(0, lerp(0.0, 2.35, liftGlobal), lerp(0, -1.2, liftGlobal));
+    this.assemblyPivot.rotation.y = rotBlend * 1.35 + elapsed * 0.04 * smoothstep(0.12, 0.36, p);
+    this.assemblyPivot.rotation.x = 0;
+    this.assemblyPivot.rotation.z = 0;
 
-    // Deliberate calm sculptural rotation (~3x slower & more serene than before)
-    const rotBlend = smoothstep(0.22, 0.56, p);
-    this.assemblyPivot.rotation.y =
-      rotBlend * 1.15 + elapsed * 0.032 * smoothstep(0.2, 0.45, p);
-    this.assemblyPivot.rotation.x = Math.sin(rotBlend * Math.PI) * 0.18;
-    this.assemblyPivot.rotation.z = Math.cos(rotBlend * Math.PI * 0.8) * 0.1;
-
-    const morphT = smoothstep(0.36, 0.54, p);
-    const wasteDissolve = smoothstep(0.49, 0.61, p);
+    // Clutter clears upward & dissipates cleanly into light air by p = 0.48 before Earth rises cleanly
+    const swirlProgress = smoothstep(0.14, 0.44, p);
+    const wasteClearAway = smoothstep(0.32, 0.48, p);
+    const lightClarify = new THREE.Color("#e8f4ed");
 
     for (let i = 0; i < this.wasteActors.length; i++) {
       const a = this.wasteActors[i];
-      const convergeT = smoothstep(0.06 + a.liftDelay * 0.42, 0.27 + a.liftDelay * 0.2, p);
+      const convergeT = smoothstep(0.06 + a.liftDelay * 0.38, 0.38 + a.liftDelay * 0.16, p);
 
-      const localStartY = a.startPos.y - pivotY;
-      const midArcLift = Math.sin(convergeT * Math.PI) * 0.44;
-      const midArcX = Math.sin(convergeT * Math.PI) * a.arcSide * 0.38;
+      const localStartY = a.startPos.y - this.assemblyPivot.position.y;
+      const midArcLift = Math.sin(convergeT * Math.PI) * 0.65;
+      const expandOut = 1 + wasteClearAway * 1.75;
 
-      // Waste moves from street into irregular sphere, then adheres directly onto Earth's 1.18 crust
-      const targetX = lerp(a.spherePos.x, a.surfacePos.x, morphT);
-      const targetY = lerp(a.spherePos.y, a.surfacePos.y, morphT);
-      const targetZ = lerp(a.spherePos.z, a.surfacePos.z, morphT);
+      // Litter lifts cleanly off road/curbs into an ascending dissipation column above & outward
+      const ringAngle = Math.atan2(a.spherePos.z, a.spherePos.x) + swirlProgress * 2.2;
+      const ringRadius = (1.15 + Math.abs(a.spherePos.y) * 0.6) * expandOut;
+      const clearX = Math.cos(ringAngle) * ringRadius;
+      const clearY = a.spherePos.y * 0.7 + 0.55 + wasteClearAway * 1.45;
+      const clearZ = Math.sin(ringAngle) * ringRadius;
 
-      const x = lerp(a.startPos.x, targetX, convergeT) + midArcX;
-      const y = lerp(localStartY, targetY, convergeT) + midArcLift;
-      const z = lerp(a.startPos.z, targetZ, convergeT);
+      const x = lerp(a.startPos.x, clearX, convergeT) + a.arcSide * Math.sin(convergeT * Math.PI) * 0.3;
+      const y = lerp(localStartY, clearY, convergeT) + midArcLift;
+      const z = lerp(a.startPos.z, clearZ, convergeT);
 
-      // Slerp from scattered rotation -> spherical tangle -> flattened tangent Earth-crust orientation
       this.tmpQuatStart.setFromEuler(a.startRot);
       this.tmpQuatSphere.setFromEuler(a.sphereRot);
       this.tmpQuatStart.slerp(this.tmpQuatSphere, convergeT);
-      this.tmpQuatStart.slerp(a.tangentQuat, morphT);
 
       const groundFlutter = (1 - convergeT) * Math.sin(elapsed * 1.4 + i) * 0.008;
       a.group.position.set(x, y + Math.abs(groundFlutter), z);
       a.group.quaternion.copy(this.tmpQuatStart);
       if (groundFlutter !== 0) {
-        this.tmpEuler.set(0, groundFlutter, 0);
         a.group.rotation.y += groundFlutter;
       }
 
-      const vis = 1 - wasteDissolve;
+      const vis = 1 - wasteClearAway;
       a.group.visible = vis > 0.015;
       if (a.group.visible) {
-        // As morphT climbs, pieces widen tangentially while compressing along normal to weld into crust
-        const tanStretch = 1 + morphT * 0.56;
-        const radFlatten = 1 - morphT * 0.72;
-        a.group.scale.set(
-          a.baseScale * tanStretch * (1 - wasteDissolve * 0.2),
-          a.baseScale * radFlatten * (1 - wasteDissolve * 0.2),
-          a.baseScale * tanStretch * (1 - wasteDissolve * 0.2)
-        );
+        const shrink = 1 - wasteClearAway * 0.68;
+        a.group.scale.setScalar(a.baseScale * shrink);
         for (let m = 0; m < a.materials.length; m++) {
           const mat = a.materials[m];
           mat.opacity = a.baseOpacities[m] * vis;
           if ("color" in mat && mat.color instanceof THREE.Color) {
-            mat.color.copy(a.baseColors[m]).lerp(a.earthTint, morphT);
+            mat.color.copy(a.baseColors[m]).lerp(lightClarify, wasteClearAway * 0.85);
           }
           if ("metalness" in mat && typeof mat.metalness === "number") {
-            mat.metalness = lerp(a.baseMetalnesses[m], 0.04, morphT);
+            mat.metalness = lerp(a.baseMetalnesses[m], 0.02, wasteClearAway);
           }
         }
       }
     }
 
-    // 4. Stage 3 -> 5: Earth Seals Out of Morphed Waste Shell, Rotates Calmly & Dissolves (0.42 -> 0.84)
-    const earthAppear = smoothstep(0.42, 0.55, p);
-    const earthDissolve = smoothstep(0.73, 0.85, p);
-    const earthYaw = smoothstep(0.44, 0.84, p) * 1.5;
+    // 4. Stage 3 -> 5: After Waste Clears Completely, Clean Living Earth Emerges Calmly Above Spotless Street (0.44 -> 0.85)
+    const earthAppear = smoothstep(0.44, 0.58, p);
+    const earthDissolve = smoothstep(0.75, 0.87, p);
+    const earthYaw = smoothstep(0.45, 0.85, p) * 1.45;
+    this.earthRig.earthGroup.position.set(0, lerp(1.42, 1.82, earthAppear), lerp(-0.65, 0, earthAppear));
     this.earthRig.setEarthProgress(earthAppear, earthDissolve, elapsed, earthYaw);
 
-    // 5. Stage 4 -> 5: Left & Right Clouds Glide Across Earth Equally & Fade Out WITH the Quote
-    const cloudArrive = smoothstep(0.55, 0.68, p);
-    const cloudTravel = smoothstep(0.62, 0.79, p);
-    const cloudDissolve = smoothstep(0.77, 0.92, p);
+    // 5. Stage 4 -> 5: Soft Clouds Glide Across Healthy Earth & Dissolve With Quote
+    const cloudArrive = smoothstep(0.57, 0.70, p);
+    const cloudTravel = smoothstep(0.64, 0.81, p);
+    const cloudDissolve = smoothstep(0.78, 0.92, p);
     this.earthRig.setCloudsProgress(cloudArrive, cloudTravel, cloudDissolve, elapsed);
 
     if (this.onProgressSync && Math.abs(p - this.lastSyncedProgress) >= 0.004) {

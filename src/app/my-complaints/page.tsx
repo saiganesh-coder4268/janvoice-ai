@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { getDemoComplaints } from "@/lib/demo/demoData";
+import { summarizeUserComplaints } from "@/lib/recognition/userCounts";
 import { motion } from "framer-motion";
 import { Clock, AlertCircle } from "lucide-react";
 import TopBar from "@/components/layout/TopBar";
@@ -11,11 +13,34 @@ import { ComplaintTranslator } from "@/components/i18n/ComplaintTranslator";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
 import { CivicPinGlyph, CivicVerifiedSeal } from "@/components/icons/CivicIcons";
 
+function subscribeDemoStore(onChange: () => void) {
+  window.addEventListener("janvoice-demo-storage", onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener("janvoice-demo-storage", onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+function getClientDemoSnapshot() {
+  try {
+    return window.localStorage.getItem("janvoice_demo_complaints_v1") ?? "initialized";
+  } catch {
+    return "initialized";
+  }
+}
+
+function getServerDemoSnapshot() {
+  return "ssr";
+}
+
 export default function MyComplaintsPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, isDemo, loading: authLoading } = useAuth();
   const { t } = useI18n();
   const { complaints: allComplaints, loading: complaintsLoading } = useLiveComplaints();
   const router = useRouter();
+  const demoSnapshot = useSyncExternalStore(subscribeDemoStore, getClientDemoSnapshot, getServerDemoSnapshot);
+  const isClientReady = demoSnapshot !== "ssr";
 
   const [filter, setFilter] = useState<string>(() => {
     if (typeof window !== "undefined") {
@@ -26,15 +51,16 @@ export default function MyComplaintsPage() {
   });
 
   const userUid = user?.uid || "demo_user_vizag";
-  const myComplaints = allComplaints.filter(
-    (c) => c.createdBy === userUid || (userUid === "demo_user_vizag" && c.createdBy === "demo_citizen")
-  );
+  const isDemoSession = isDemo || userUid.startsWith("demo_");
+  const effectiveSource = isClientReady && isDemoSession ? getDemoComplaints() : allComplaints;
+  const counts = summarizeUserComplaints(effectiveSource, userUid, { isDemoSession });
+  const myComplaints = counts.items;
 
   const visibleComplaints = myComplaints.filter(
     (c) => filter === "all" || (filter === "reported" ? c.status !== "resolved" : c.status === "resolved")
   );
 
-  if (authLoading || complaintsLoading) {
+  if (!isClientReady || authLoading || (!isDemoSession && complaintsLoading)) {
     return (
       <div className="min-h-screen bg-background">
         <TopBar />
@@ -79,7 +105,7 @@ export default function MyComplaintsPage() {
                     : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
                 }`}
               >
-                {t.myComplaints.filterAll}
+                {t.myComplaints.filterAll} ({counts.totalSubmitted})
               </button>
               <button
                 onClick={() => setFilter("reported")}
@@ -89,7 +115,7 @@ export default function MyComplaintsPage() {
                     : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
                 }`}
               >
-                {t.myComplaints.filterPending}
+                {t.myComplaints.filterPending} ({counts.pendingCount})
               </button>
               <button
                 onClick={() => setFilter("resolved")}
@@ -99,7 +125,7 @@ export default function MyComplaintsPage() {
                     : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
                 }`}
               >
-                {t.myComplaints.filterResolved}
+                {t.myComplaints.filterResolved} ({counts.resolvedCount})
               </button>
             </div>
 

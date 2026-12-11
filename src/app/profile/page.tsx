@@ -346,9 +346,14 @@ function ProfilePageContent() {
                 </span>
               </p>
               <p className="text-xs text-muted-foreground">
-                {contributor?.eligibleReportsCount ?? 0}{" "}
-                {(contributor?.eligibleReportsCount ?? 0) === 1 ? "report" : "reports"} ·{" "}
-                {contributor?.resolvedReportsCount ?? 0} resolved
+                {contributor?.eligibleReportsCount ?? 0} scored
+                {(contributor?.duplicateOrIneligibleCount ?? 0) > 0
+                  ? ` · ${contributor?.duplicateOrIneligibleCount} excluded`
+                  : ""}{" "}
+                · {contributor?.resolvedReportsCount ?? 0} resolved (
+                {(contributor?.eligibleReportsCount ?? 0) +
+                  (contributor?.duplicateOrIneligibleCount ?? 0)}{" "}
+                total)
               </p>
             </div>
 

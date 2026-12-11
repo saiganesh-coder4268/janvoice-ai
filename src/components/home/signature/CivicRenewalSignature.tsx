@@ -133,20 +133,20 @@ export function CivicRenewalSignature() {
       });
     };
 
-    // Warm CPU textures quietly in idle slice, then boot WebGL comfortably ahead of Section 4
+    // Prewarm textures & compile Band 4 WebGL canvas early after mount so scrolling into Band 4 is instant (0ms pop-in)
     const win = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
-    const warmCpuMaps = () => {
+    const warmAndPreboot = () => {
       void import("./earthAndStreetTextures").then((m) => m.warmEarthAndStreetTextures()).catch(() => {});
       void import("./wasteTextures").then((m) => m.warmWasteSurfaceMaps()).catch(() => {});
-      void import("./CivicRenewalScene").catch(() => {});
+      void bootBand4();
     };
     const idleTimer =
       typeof win.requestIdleCallback === "function"
-        ? win.requestIdleCallback(warmCpuMaps, { timeout: 1400 })
-        : window.setTimeout(warmCpuMaps, 1000);
+        ? win.requestIdleCallback(warmAndPreboot, { timeout: 900 })
+        : window.setTimeout(warmAndPreboot, 450);
 
     const proximityIo = new IntersectionObserver(
       (entries) => {
@@ -155,7 +155,7 @@ export function CivicRenewalSignature() {
           void bootBand4();
         }
       },
-      { rootMargin: "750px 0px" }
+      { rootMargin: "2000px 0px" }
     );
     proximityIo.observe(section);
 

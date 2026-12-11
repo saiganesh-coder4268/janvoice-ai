@@ -10,6 +10,7 @@ import { LiveHeroMap } from "./LiveHeroMap";
 import { CitizenComplaintCarousel } from "./CitizenComplaintCarousel";
 import { VoiceToVisibleAction } from "./VoiceToVisibleAction";
 import { CivicRenewalSignature } from "./signature/CivicRenewalSignature";
+import { prewarmLivingCityStory } from "@/components/how-it-works/living-city/livingCityPreload";
 import {
   CivicArrowRightGlyph,
   CivicDashboardGlyph,
@@ -25,19 +26,26 @@ export function HomeLanding() {
   const wardCount = new Set(complaints.map((c) => c.location?.ward).filter(Boolean)).size;
 
   useEffect(() => {
-    // Prewarm the How It Works JS module only during an idle slice so landing paints & scrolling stay instant
+    // Prewarm How It Works bundle/assets + Band 4 textures quietly after hero paints so scroll & navigation have zero wait
     const win = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
     const runPrewarm = () => {
-      void import("@/components/how-it-works/living-city/LivingCityDirector").catch(() => {});
+      prewarmLivingCityStory();
+      void import("./signature/earthAndStreetTextures")
+        .then((m) => m.warmEarthAndStreetTextures())
+        .catch(() => {});
+      void import("./signature/wasteTextures")
+        .then((m) => m.warmWasteSurfaceMaps())
+        .catch(() => {});
+      void import("./signature/CivicRenewalScene").catch(() => {});
     };
     if (typeof win.requestIdleCallback === "function") {
-      const idleId = win.requestIdleCallback(runPrewarm, { timeout: 4200 });
+      const idleId = win.requestIdleCallback(runPrewarm, { timeout: 1400 });
       return () => win.cancelIdleCallback?.(idleId);
     }
-    const id = window.setTimeout(runPrewarm, 2800);
+    const id = window.setTimeout(runPrewarm, 900);
     return () => window.clearTimeout(id);
   }, []);
 
@@ -163,7 +171,7 @@ export function HomeLanding() {
              ================================================================ */}
           <section
             id="how-it-works"
-            className="relative scroll-mt-24 bg-[#141416]"
+            className="relative scroll-mt-24 bg-background border-t border-border"
           >
             <VoiceToVisibleAction complaints={complaints} />
           </section>

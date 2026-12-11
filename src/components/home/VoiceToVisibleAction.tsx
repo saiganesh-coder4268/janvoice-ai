@@ -501,14 +501,14 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
   ];
 
   const footerFootnote = (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-[#94A3B8]">
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-muted-foreground">
       {story.footnoteIsExample ? (
         <p>{s3.exampleFootnote}</p>
       ) : (
         <p>Live complaint record #{story.primary.id.slice(0, 8)}</p>
       )}
       {story.aggregateStats && (
-        <p className="font-mono tabular-nums text-[#CBD5E1]">
+        <p className="font-mono tabular-nums text-foreground/80">
           {story.aggregateStats.resolvedCount} / {story.aggregateStats.totalCount}{" "}
           {s3.liveStatsResolvedSuffix}
         </p>
@@ -519,14 +519,18 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
   return (
     <div
       ref={wrapperRef}
-      className="relative bg-[#141416] text-[#F1F1F1]"
+      className="relative bg-background text-foreground"
       aria-label={s3.eyebrow}
     >
-      {/* Pre-baked 4% Monochrome Grain Tile (zero SVG filter rasterization overhead) */}
+      {/* Subtle Shared Architectural Drafting Horizon Pattern */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 civic-architectural-grid opacity-35 dark:opacity-20"
+      />
       {grainTileUrl && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.038]"
+          className="pointer-events-none absolute inset-0 opacity-[0.025] dark:opacity-[0.032]"
           style={{
             backgroundImage: `url("${grainTileUrl}")`,
             backgroundRepeat: "repeat",
@@ -535,14 +539,10 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
         />
       )}
 
-      {/* Eased Top Edge Blend from Section 02 into Charcoal Stage */}
+      {/* Architectural Spine Connector Thread from Section 02 */}
       <div
         aria-hidden="true"
-        className="pointer-events-none relative z-20 h-24 sm:h-32 w-full"
-        style={{
-          background:
-            "linear-gradient(180deg, hsl(var(--background)) 0%, hsl(var(--background) / 0.86) 22%, hsl(var(--background) / 0.56) 46%, hsl(var(--background) / 0.24) 72%, rgba(20, 20, 22, 0) 100%)",
-        }}
+        className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 h-10 w-px bg-gradient-to-b from-blue-600/50 to-transparent"
       />
 
       {/* Screen-Reader Discrete Stage Live Announcer */}
@@ -560,41 +560,45 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
       >
         <div
           ref={pinStageRef}
-          className="sticky top-0 w-full h-[100dvh] flex flex-col justify-between pt-20 pb-7 px-5 sm:px-8 lg:px-12 overflow-x-clip"
+          className="sticky top-0 w-full h-[100dvh] flex flex-col justify-between pt-20 pb-8 px-5 sm:px-8 lg:px-12 overflow-x-clip"
         >
-          <div className="max-w-[1440px] w-full mx-auto flex-1 flex flex-col justify-between gap-4">
-            {/* Top Editorial Progression Rail + Brand-Blue Connecting Ribbon */}
-            <div className="relative pt-1 pb-3.5 border-b border-white/10 flex items-center justify-between gap-6">
+          <div className="max-w-[1440px] w-full mx-auto flex-1 flex flex-col justify-between gap-5">
+            {/* Unified Editorial Progression Header + Architectural Progress Conduit */}
+            <div className="relative pt-1 pb-4 border-b border-border/80 flex items-center justify-between gap-6">
               <div className="flex items-center gap-3">
-                <span aria-hidden="true" className="h-px w-5 bg-blue-500/80" />
-                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#CBD5E1]">
+                <span aria-hidden="true" className="h-px w-6 bg-blue-600/80" />
+                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   {s3.eyebrow}
                 </span>
               </div>
 
-              {/* Subtle Geometric Brand-Blue Connecting Ribbon SVG */}
+              {/* Clean Architectural Progress Conduit SVG */}
               <svg
-                viewBox="0 0 420 14"
+                viewBox="0 0 360 10"
                 fill="none"
-                className="hidden xl:block w-[320px] h-3.5 text-[#2563EB] shrink-0"
+                className="hidden xl:block w-[280px] h-2.5 text-blue-600 dark:text-blue-400 shrink-0"
                 aria-hidden="true"
               >
-                <path
-                  d="M2 7 C110 7, 160 2, 220 7 C280 12, 330 7, 418 7"
-                  stroke="rgba(255,255,255,0.12)"
-                  strokeWidth="1.25"
+                <line
+                  x1="2"
+                  y1="5"
+                  x2="358"
+                  y2="5"
+                  stroke="currentColor"
+                  strokeOpacity="0.16"
+                  strokeWidth="1.5"
                 />
                 <path
                   ref={ribbonPathRef}
-                  d="M2 7 C110 7, 160 2, 220 7 C280 12, 330 7, 418 7"
-                  stroke="#3B82F6"
-                  strokeWidth="1.75"
+                  d="M2 5 L358 5"
+                  stroke="currentColor"
+                  strokeWidth="2"
                   strokeLinecap="round"
                 />
               </svg>
 
               {/* Accessible Keyboard Chapter Jump Controls */}
-              <nav aria-label={s3.eyebrow} className="flex items-center gap-1.5">
+              <nav aria-label={s3.eyebrow} className="flex items-center gap-1.5 rounded-xl border border-border bg-card/85 p-1 shadow-xs">
                 {stagesMeta.map((stage) => {
                   const active = activeStageIdx === stage.idx;
                   return (
@@ -603,13 +607,17 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
                       type="button"
                       onClick={() => jumpToStage(stage.idx)}
                       aria-current={active ? "step" : undefined}
-                      className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 ${
+                      className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
                         active
-                          ? "text-white bg-white/12 border border-white/20"
-                          : "text-[#94A3B8] hover:text-white border border-transparent"
+                          ? "bg-foreground text-background shadow-xs font-semibold"
+                          : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
                       }`}
                     >
-                      <span className="font-mono text-[10px] mr-1.5 text-blue-400">
+                      <span
+                        className={`font-mono text-[10px] mr-1.5 ${
+                          active ? "text-blue-400 dark:text-blue-600" : "text-blue-600 dark:text-blue-400"
+                        }`}
+                      >
                         {stage.num}
                       </span>
                       <span>{stage.label}</span>
@@ -619,8 +627,8 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
               </nav>
             </div>
 
-            {/* Split Stage: Left Headline Stack + Right Luminous Card */}
-            <div className="grid grid-cols-[1.06fr_0.94fr] gap-8 lg:gap-10 items-center my-auto">
+            {/* Split Stage: Left Editorial Narrative + Right Architectural Product Record */}
+            <div className="grid grid-cols-[1.02fr_0.98fr] gap-8 lg:gap-12 items-center my-auto">
               {/* Left Narrative Slot — Fixed Grid Overlap so Zero Collisions */}
               <div className="grid items-center pr-2">
                 {stagesMeta.map((stage) => (
@@ -629,27 +637,30 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
                     ref={(el) => {
                       headlineRefs.current[stage.idx] = el;
                     }}
-                    className={`[grid-area:1/1] space-y-6 pb-2 ${
+                    className={`[grid-area:1/1] space-y-5 pb-2 ${
                       stage.idx === 0 ? "opacity-100" : "opacity-0 pointer-events-none"
                     }`}
                   >
-                    <p className="font-mono text-xs uppercase tracking-[0.2em] text-blue-400 tabular-nums">
-                      {stage.num} / 04
-                    </p>
+                    <div className="inline-flex items-center gap-2.5">
+                      <span className="inline-flex h-6 items-center rounded-full border border-blue-600/25 bg-blue-600/8 px-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-700 dark:text-blue-300 tabular-nums">
+                        Stage {stage.num} / 04
+                      </span>
+                      <span className="h-px w-8 bg-border" aria-hidden="true" />
+                    </div>
 
                     <h2
-                      className="font-editorial font-normal text-white tracking-[-0.032em] leading-[0.95] pb-2"
-                      style={{ fontSize: "clamp(56px, 8vw, 120px)" }}
+                      className="font-editorial font-normal text-foreground tracking-[-0.032em] leading-[0.98] pb-1"
+                      style={{ fontSize: "clamp(46px, 6.2vw, 88px)" }}
                     >
                       {stage.headline}
                     </h2>
 
-                    <p className="text-[19px] xl:text-[20px] leading-[1.55] text-[#E6EAF2] max-w-lg">
+                    <p className="text-[17px] xl:text-[19px] leading-[1.6] text-foreground/80 max-w-lg border-l-2 border-blue-600/55 pl-4">
                       {stage.body}
                     </p>
 
                     {stage.disclaimer && (
-                      <p className="text-xs text-[#94A3B8] border-l-2 border-blue-500/50 pl-3 max-w-md">
+                      <p className="text-xs text-muted-foreground pl-4 max-w-md">
                         {stage.disclaimer}
                       </p>
                     )}
@@ -658,14 +669,14 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
                       <div className="pt-3 flex flex-wrap items-center gap-3">
                         <Link
                           href="/citizen/new"
-                          className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#2563EB] hover:bg-blue-500 text-white text-sm font-semibold px-5 py-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+                          className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-5 py-2.5 shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                         >
                           <span>{s3.ctaReport}</span>
                           <CivicArrowRightGlyph className="w-4 h-4" />
                         </Link>
                         <Link
                           href="/mp"
-                          className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/[0.06] hover:bg-white/[0.12] text-white text-sm font-medium px-5 py-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+                          className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-border bg-card hover:bg-muted text-foreground text-sm font-medium px-5 py-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                         >
                           <span>{s3.ctaDashboard}</span>
                         </Link>
@@ -675,14 +686,14 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
                 ))}
               </div>
 
-              {/* Right Column: ONE Luminous Transforming Primary Card */}
+              {/* Right Column: ONE Unified Architectural Record Card */}
               <div className="flex items-center justify-center">
                 <Section3NarrativeCard story={story} cardRefs={cardRefs} />
               </div>
             </div>
 
             {/* Bottom Single Footnote + Genuine Live Aggregate Stat */}
-            <div className="pt-3 border-t border-white/10">{footerFootnote}</div>
+            <div className="pt-3.5 border-t border-border/80">{footerFootnote}</div>
           </div>
         </div>
       </div>
@@ -692,94 +703,84 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
          ================================================================ */}
       <div className="lg:hidden motion-reduce:block max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 pb-12 space-y-6">
         {/* Top Eyebrow */}
-        <div className="pt-8 pb-5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+        <div className="pt-10 pb-5 border-b border-border/80 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span aria-hidden="true" className="h-px w-5 bg-blue-500/80" />
-            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#CBD5E1]">
+            <span aria-hidden="true" className="h-px w-5 bg-blue-600/80" />
+            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
               {s3.eyebrow}
             </span>
           </div>
-            {story.aggregateStats && (
-              <span className="font-mono text-xs tabular-nums text-[#CBD5E1]">
-                {story.aggregateStats.resolvedCount} / {story.aggregateStats.totalCount}{" "}
-                {s3.liveStatsResolvedSuffix}
-              </span>
-            )}
-          </div>
-
-          <div className="divide-y divide-white/10">
-            {stagesMeta.map((stage) => {
-              const stepNum = (stage.idx + 1) as 1 | 2 | 3 | 4;
-              return (
-                <article
-                  key={stage.num}
-                  id={`section3-stage-${stepNum}`}
-                  className="min-h-[92svh] md:min-h-0 py-14 md:py-16 flex flex-col justify-center gap-8 lg:gap-12"
-                >
-                  {/* Headline First */}
-                  <div className="space-y-4 max-w-2xl">
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono text-xs uppercase tracking-[0.2em] text-blue-400">
-                        {stage.num} / 04
-                      </span>
-                      <span className="h-px flex-1 max-w-[120px] bg-blue-500/45" />
-                    </div>
-
-                    <h2
-                      className="font-editorial font-normal text-white tracking-[-0.03em] leading-[0.98] pb-1"
-                      style={{ fontSize: "clamp(56px, 8vw, 120px)" }}
-                    >
-                      {stage.headline}
-                    </h2>
-
-                    <p className="text-[18px] sm:text-[20px] leading-[1.55] text-[#E6EAF2]">
-                      {stage.body}
-                    </p>
-
-                    {stage.disclaimer && (
-                      <p className="text-xs text-[#94A3B8] border-l-2 border-blue-500/50 pl-3">
-                        {stage.disclaimer}
-                      </p>
-                    )}
-
-                    {stage.showCtas && (
-                      <div className="pt-2 flex flex-wrap items-center gap-3">
-                        <Link
-                          href="/citizen/new"
-                          className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#2563EB] hover:bg-blue-500 text-white text-sm font-semibold px-5 py-3 transition-colors"
-                        >
-                          <span>{s3.ctaReport}</span>
-                          <CivicArrowRightGlyph className="w-4 h-4" />
-                        </Link>
-                        <Link
-                          href="/mp"
-                          className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/[0.06] hover:bg-white/[0.12] text-white text-sm font-medium px-5 py-3 transition-colors"
-                        >
-                          <span>{s3.ctaDashboard}</span>
-                        </Link>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Card Underneath */}
-                  <Section3NarrativeCard story={story} staticStage={stepNum} />
-                </article>
-              );
-            })}
-          </div>
-
-          <div className="pt-4 border-t border-white/10">{footerFootnote}</div>
+          {story.aggregateStats && (
+            <span className="font-mono text-xs tabular-nums text-muted-foreground">
+              {story.aggregateStats.resolvedCount} / {story.aggregateStats.totalCount}{" "}
+              {s3.liveStatsResolvedSuffix}
+            </span>
+          )}
         </div>
 
-      {/* Eased Bottom Edge Blend out of Charcoal Stage into Next Band */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none relative z-20 h-24 sm:h-32 w-full"
-        style={{
-          background:
-            "linear-gradient(0deg, hsl(var(--background)) 0%, hsl(var(--background) / 0.86) 22%, hsl(var(--background) / 0.56) 46%, hsl(var(--background) / 0.24) 72%, rgba(20, 20, 22, 0) 100%)",
-        }}
-      />
+        <div className="divide-y divide-border/80">
+          {stagesMeta.map((stage) => {
+            const stepNum = (stage.idx + 1) as 1 | 2 | 3 | 4;
+            return (
+              <article
+                key={stage.num}
+                id={`section3-stage-${stepNum}`}
+                className="py-12 md:py-16 flex flex-col justify-center gap-8"
+              >
+                {/* Headline First */}
+                <div className="space-y-4 max-w-2xl">
+                  <div className="flex items-center gap-3">
+                    <span className="inline-flex h-6 items-center rounded-full border border-blue-600/25 bg-blue-600/8 px-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-700 dark:text-blue-300">
+                      Stage {stage.num} / 04
+                    </span>
+                    <span className="h-px flex-1 max-w-[100px] bg-border" />
+                  </div>
+
+                  <h2
+                    className="font-editorial font-normal text-foreground tracking-[-0.03em] leading-[0.98] pb-1"
+                    style={{ fontSize: "clamp(42px, 7.5vw, 76px)" }}
+                  >
+                    {stage.headline}
+                  </h2>
+
+                  <p className="text-[17px] sm:text-[19px] leading-[1.6] text-foreground/80 border-l-2 border-blue-600/55 pl-4">
+                    {stage.body}
+                  </p>
+
+                  {stage.disclaimer && (
+                    <p className="text-xs text-muted-foreground pl-4">
+                      {stage.disclaimer}
+                    </p>
+                  )}
+
+                  {stage.showCtas && (
+                    <div className="pt-2 flex flex-wrap items-center gap-3">
+                      <Link
+                        href="/citizen/new"
+                        className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-5 py-3 transition-colors"
+                      >
+                        <span>{s3.ctaReport}</span>
+                        <CivicArrowRightGlyph className="w-4 h-4" />
+                      </Link>
+                      <Link
+                        href="/mp"
+                        className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-border bg-card hover:bg-muted text-foreground text-sm font-medium px-5 py-3 transition-colors"
+                      >
+                        <span>{s3.ctaDashboard}</span>
+                      </Link>
+                    </div>
+                  )}
+                </div>
+
+                {/* Card Underneath */}
+                <Section3NarrativeCard story={story} staticStage={stepNum} />
+              </article>
+            );
+          })}
+        </div>
+
+        <div className="pt-4 border-t border-border/80">{footerFootnote}</div>
+      </div>
     </div>
   );
 }

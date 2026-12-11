@@ -349,9 +349,9 @@ export const te: TranslationDictionary = {
       attribution: "JanVoice · వ్యక్తిగత గళాలు · సమిష్టి చర్య",
       scrollHint: "మార్పును చూడటానికి స్క్రోల్ చేయండి",
       chapters: [
-        { id: "street", label: "01 · నగర వీధి దృశ్యం" },
-        { id: "assembly", label: "02 · వ్యర్థాల కలయిక" },
-        { id: "earth", label: "03 · భూమాత పరిణామం" },
+        { id: "street", label: "01 · నిర్లక్ష్యం చేసిన వీధి" },
+        { id: "assembly", label: "02 · వీధి శుభ్రత" },
+        { id: "earth", label: "03 · స్వచ్ఛమైన భూమి ఆవిష్కరణ" },
         { id: "clouds", label: "04 · సజీవ వాతావరణం" },
         { id: "quote", label: "05 · పౌర బాధ్యత" },
       ],

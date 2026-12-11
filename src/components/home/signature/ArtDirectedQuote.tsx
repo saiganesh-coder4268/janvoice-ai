@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useI18n } from "@/lib/i18n/I18nContext";
 
 interface ArtDirectedQuoteProps {
@@ -77,46 +78,25 @@ export function ArtDirectedQuote({ progress, staticMode = false }: ArtDirectedQu
       className="relative max-w-5xl mx-auto px-6 sm:px-14 py-8 text-center select-none"
       style={{ opacity: containerOpacity }}
     >
-      {/* Minimal Nature Herbarium Emblem & Aligned Horizon Rules */}
+      {/* Authentic Brand Logo Signature & Horizon Rules */}
       <div
         data-quote-header
-        className="flex flex-col items-center gap-3 mb-5 sm:mb-7"
+        className="flex items-center justify-center gap-4 mb-6 sm:mb-8"
         style={{
           opacity: line1P,
           transform: `translate3d(0, ${(1 - line1P) * 12}px, 0)`,
         }}
       >
-        <svg
-          width="36"
-          height="18"
-          viewBox="0 0 36 18"
-          fill="none"
-          aria-hidden="true"
-          className="text-emerald-700/75 dark:text-emerald-400/75"
-        >
-          <path
-            d="M2 15 C9 15, 13 8, 18 3 C23 8, 27 15, 34 15"
-            stroke="currentColor"
-            strokeWidth="1.15"
-            strokeLinecap="round"
-          />
-          <path
-            d="M18 3 C14 9, 10 11, 7 9.5 C10.5 7, 14 5.5, 18 3 Z M18 3 C22 9, 26 11, 29 9.5 C25.5 7, 22 5.5, 18 3 Z"
-            fill="currentColor"
-            fillOpacity="0.22"
-            stroke="currentColor"
-            strokeWidth="0.9"
-            strokeLinejoin="round"
-          />
-        </svg>
-
-        <div className="flex items-center justify-center gap-3.5">
-          <span className="h-px w-10 sm:w-14 bg-emerald-800/25 dark:bg-emerald-300/25" />
-          <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-            {t.common.appName}
-          </span>
-          <span className="h-px w-10 sm:w-14 bg-emerald-800/25 dark:bg-emerald-300/25" />
-        </div>
+        <span className="h-px w-10 sm:w-16 bg-emerald-800/25 dark:bg-emerald-300/25" />
+        <Image
+          src="/janvoice-logo-sticker.png"
+          alt={t.common.appName}
+          width={160}
+          height={46}
+          priority
+          className="h-7 sm:h-8 w-auto object-contain"
+        />
+        <span className="h-px w-10 sm:w-16 bg-emerald-800/25 dark:bg-emerald-300/25" />
       </div>
 
       {/* High-Contrast Botanical-Textured Editorial Typography */}

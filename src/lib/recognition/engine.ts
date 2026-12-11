@@ -273,7 +273,10 @@ export function evaluateCivicContributions(params: {
   let scopedComplaintsEvaluated = 0;
 
   for (const c of complaints) {
-    const author = safeStr(c.createdBy);
+    let author = safeStr(c.createdBy);
+    if (dataSource === "demo" && author === "demo_citizen") {
+      author = "demo_user_vizag";
+    }
     if (
       !author ||
       TEST_ACCOUNT_RE.test(author) ||

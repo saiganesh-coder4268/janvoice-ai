@@ -349,9 +349,9 @@ export const hi: TranslationDictionary = {
       attribution: "JanVoice · व्यक्तिगत आवाज़ें · सामूहिक कार्रवाई",
       scrollHint: "परिवर्तन देखने के लिए स्क्रॉल करें",
       chapters: [
-        { id: "street", label: "01 · शहरी गली का दृश्य" },
-        { id: "assembly", label: "02 · कचरे का संगम" },
-        { id: "earth", label: "03 · धरती माँ में रूपांतरण" },
+        { id: "street", label: "01 · उपेक्षित मोहल्ला गली" },
+        { id: "assembly", label: "02 · गली की सफाई" },
+        { id: "earth", label: "03 · स्वच्छ पृथ्वी का उदय" },
         { id: "clouds", label: "04 · जीवंत वातावरण" },
         { id: "quote", label: "05 · नागरिक ज़िम्मेदारी" },
       ],
