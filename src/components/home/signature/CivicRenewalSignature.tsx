@@ -106,6 +106,17 @@ export function CivicRenewalSignature() {
       engine = newEngine;
       sceneRef.current = newEngine;
 
+      st = ScrollTrigger.create({
+        trigger: section,
+        start: "top top",
+        end: "bottom bottom",
+        scrub: true,
+        onUpdate: (self) => {
+          newEngine.setTargetProgress(self.progress);
+        },
+      });
+      newEngine.setTargetProgress(st ? clamp01((window.scrollY - section.offsetTop) / Math.max(1, section.offsetHeight - window.innerHeight)) : 0);
+
       themeObserver = new MutationObserver(() => {
         newEngine.setDarkTheme(getIsDark());
       });
@@ -118,29 +129,21 @@ export function CivicRenewalSignature() {
         (entries) => {
           newEngine.setVisible(entries[0]?.isIntersecting ?? true);
         },
-        { rootMargin: "160px 0px" }
+        { rootMargin: "240px 0px" }
       );
       visIo.observe(section);
 
-      st = ScrollTrigger.create({
-        trigger: section,
-        start: "top top",
-        end: "bottom bottom",
-        scrub: true,
-        onUpdate: (self) => {
-          newEngine.setTargetProgress(self.progress);
-        },
-      });
+      await newEngine.initAsync();
     };
 
-    // Warm light CPU textures quietly on idle, and boot Band 4 WebGL cleanly when approaching viewport (~1400px margin)
+    // Warm CPU textures in chunked slices cleanly on idle, and boot Band 4 WebGL as user scrolls past Section 2->3
     const win = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
     const warmTexturesOnly = () => {
-      void import("./earthAndStreetTextures").then((m) => m.warmEarthAndStreetTextures()).catch(() => {});
-      void import("./wasteTextures").then((m) => m.warmWasteSurfaceMaps()).catch(() => {});
+      void import("./earthAndStreetTextures").then((m) => m.warmEarthAndStreetTexturesAsync()).catch(() => {});
+      void import("./wasteTextures").then((m) => m.warmWasteSurfaceMapsAsync()).catch(() => {});
     };
     const idleTimer =
       typeof win.requestIdleCallback === "function"
@@ -154,7 +157,7 @@ export function CivicRenewalSignature() {
           void bootBand4();
         }
       },
-      { rootMargin: "1400px 0px" }
+      { rootMargin: "2400px 0px" }
     );
     proximityIo.observe(section);
 

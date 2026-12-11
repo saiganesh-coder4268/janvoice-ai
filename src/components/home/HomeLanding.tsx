@@ -37,6 +37,12 @@ export function HomeLanding() {
     };
     const runPrewarm = () => {
       prewarmLivingCityStory();
+      void import("./signature/earthAndStreetTextures")
+        .then((m) => m.warmEarthAndStreetTexturesAsync())
+        .catch(() => {});
+      void import("./signature/wasteTextures")
+        .then((m) => m.warmWasteSurfaceMapsAsync())
+        .catch(() => {});
     };
     if (typeof win.requestIdleCallback === "function") {
       const idleId = win.requestIdleCallback(runPrewarm, { timeout: 2200 });

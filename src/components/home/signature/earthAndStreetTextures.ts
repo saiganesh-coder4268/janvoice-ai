@@ -92,8 +92,8 @@ const CONTINENT_POLYGONS: Array<Array<[number, number]>> = [
 ];
 
 function buildMotherEarthMaps() {
-  const W = 512;
-  const H = 256;
+  const W = 256;
+  const H = 128;
 
   // Step 1: Rasterize clean land silhouette mask using geographic coordinates
   const maskCanvas = document.createElement("canvas");
@@ -160,8 +160,8 @@ function buildMotherEarthMaps() {
       const sampleY = Math.max(0, Math.min(H - 1, Math.round(y + coastWarp * 18)));
       const landMask = maskData[(sampleY * W + sampleX) * 4] / 255;
 
-      const elevation = fbm2D(lonCos * 5.2 + 4.1, ny * 10 + lonSin * 4.7 + 1.9, 4);
-      const moisture = fbm2D(lonCos * 3.1 + 9.4, ny * 6.5 + lonSin * 3.1 + 3.7, 3);
+      const elevation = fbm2D(lonCos * 5.2 + 4.1, ny * 10 + lonSin * 4.7 + 1.9, 3);
+      const moisture = fbm2D(lonCos * 3.1 + 9.4, ny * 6.5 + lonSin * 3.1 + 3.7, 2);
 
       let r = 0;
       let g = 0;
@@ -172,7 +172,7 @@ function buildMotherEarthMaps() {
       const isPolarIce = lat + coastWarp * 0.3 > 0.84;
 
       // Compute ocean + shallow continental shelf base color cleanly
-      const bathy = fbm2D(lonCos * 4.0 + 2.2, ny * 7.5 + lonSin * 3.8 + 5.1, 3);
+      const bathy = fbm2D(lonCos * 4.0 + 2.2, ny * 7.5 + lonSin * 3.8 + 5.1, 2);
       const shelfMix = Math.max(0, Math.min(1, landMask * 1.45));
       const oceanR = 16 + bathy * 12 + shelfMix * 14;
       const oceanG = 54 + bathy * 19 + shelfMix * 26;
@@ -237,9 +237,9 @@ function buildMotherEarthMaps() {
   rCtx.putImageData(rImg, 0, 0);
   bCtx.putImageData(bImg, 0, 0);
 
-  // Wispy faint high-altitude cloud shimmer texture (384x192 for instant frame-budget generation)
-  const CW = 384;
-  const CH = 192;
+  // Wispy faint high-altitude cloud shimmer texture (192x96 for instant frame-budget generation)
+  const CW = 192;
+  const CH = 96;
   const cloudCanvas = document.createElement("canvas");
   cloudCanvas.width = CW;
   cloudCanvas.height = CH;
@@ -279,53 +279,53 @@ function buildMotherEarthMaps() {
 }
 
 function buildDioramaSurfaceMaps() {
-  // 1. Indian urban neighborhood tarmac with central yellow lane dashes, curb sweep dust, & crosswalk
+  // 1. Indian urban neighborhood tarmac with central yellow lane dashes, curb sweep dust, & crosswalk (scaled cleanly for fast startup)
   const roadCanvas = document.createElement("canvas");
-  roadCanvas.width = 512;
-  roadCanvas.height = 1024;
+  roadCanvas.width = 256;
+  roadCanvas.height = 512;
   const rCtx = roadCanvas.getContext("2d")!;
 
   rCtx.fillStyle = "#484d55";
-  rCtx.fillRect(0, 0, 512, 1024);
+  rCtx.fillRect(0, 0, 256, 512);
 
   // Fine stone aggregate & monsoon-worn road texture
-  for (let i = 0; i < 4200; i++) {
+  for (let i = 0; i < 1100; i++) {
     rCtx.fillStyle = i % 3 === 0 ? "rgba(255,255,255,0.04)" : "rgba(18,22,28,0.065)";
-    rCtx.fillRect(hash2(i, 1) * 512, hash2(i, 2) * 1024, 2, 2);
+    rCtx.fillRect(hash2(i, 1) * 256, hash2(i, 2) * 512, 1.5, 1.5);
   }
 
   // Subtle dusty sandstone edge shoulders along gutters
-  const leftGrad = rCtx.createLinearGradient(0, 0, 54, 0);
+  const leftGrad = rCtx.createLinearGradient(0, 0, 27, 0);
   leftGrad.addColorStop(0, "rgba(155, 138, 114, 0.34)");
   leftGrad.addColorStop(1, "rgba(155, 138, 114, 0)");
   rCtx.fillStyle = leftGrad;
-  rCtx.fillRect(0, 0, 54, 1024);
+  rCtx.fillRect(0, 0, 27, 512);
 
-  const rightGrad = rCtx.createLinearGradient(512, 0, 458, 0);
+  const rightGrad = rCtx.createLinearGradient(256, 0, 229, 0);
   rightGrad.addColorStop(0, "rgba(155, 138, 114, 0.34)");
   rightGrad.addColorStop(1, "rgba(155, 138, 114, 0)");
   rCtx.fillStyle = rightGrad;
-  rCtx.fillRect(458, 0, 54, 1024);
+  rCtx.fillRect(229, 0, 27, 512);
 
   // Edge curb gutter shadow
   rCtx.fillStyle = "#343942";
-  rCtx.fillRect(0, 0, 20, 1024);
-  rCtx.fillRect(492, 0, 20, 1024);
+  rCtx.fillRect(0, 0, 10, 512);
+  rCtx.fillRect(246, 0, 10, 512);
 
   // Subtle outer white shoulder line + iconic warm Indian yellow broken central divider
   rCtx.fillStyle = "rgba(241, 240, 232, 0.62)";
-  rCtx.fillRect(26, 0, 4, 1024);
-  rCtx.fillRect(482, 0, 4, 1024);
+  rCtx.fillRect(13, 0, 2, 512);
+  rCtx.fillRect(241, 0, 2, 512);
 
   rCtx.fillStyle = "rgba(235, 178, 56, 0.88)";
-  for (let y = 24; y < 1024; y += 88) {
-    rCtx.fillRect(250, y, 12, 46);
+  for (let y = 12; y < 512; y += 44) {
+    rCtx.fillRect(125, y, 6, 23);
   }
 
   // Crisp Zebra pedestrian crossing in foreground mid-street
   rCtx.fillStyle = "rgba(242, 240, 234, 0.80)";
-  for (let x = 52; x < 460; x += 58) {
-    rCtx.fillRect(x, 680, 34, 96);
+  for (let x = 26; x < 230; x += 29) {
+    rCtx.fillRect(x, 340, 17, 48);
   }
 
   const roadAlbedoMap = new THREE.CanvasTexture(roadCanvas);
@@ -499,6 +499,20 @@ let cachedWorldBundle: EarthAndStreetTextures | null = null;
 export function warmEarthAndStreetTextures(): void {
   if (typeof document === "undefined" || cachedWorldBundle) return;
   createEarthAndStreetTextures();
+}
+
+export async function warmEarthAndStreetTexturesAsync(): Promise<void> {
+  if (typeof document === "undefined" || cachedWorldBundle) return;
+  const yieldSlice = () => new Promise<void>((r) => setTimeout(r, 0));
+  const earth = buildMotherEarthMaps();
+  await yieldSlice();
+  if (cachedWorldBundle) return;
+  const street = buildDioramaSurfaceMaps();
+  cachedWorldBundle = {
+    ...earth,
+    ...street,
+    dispose: () => {},
+  };
 }
 
 export function createEarthAndStreetTextures(): EarthAndStreetTextures {

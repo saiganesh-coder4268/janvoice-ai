@@ -196,8 +196,8 @@ export function createOfficeEnvironment(
   let officer: MixamoActorRig | null = null;
 
   const loadOfficeAsync = async () => {
-    const yieldFrame = () =>
-      new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const yieldIdle = () =>
+      new Promise<void>((resolve) => setTimeout(() => requestAnimationFrame(() => resolve()), 20));
 
     const [fDiff, fNor, fRough, fAo] = await Promise.all([
       loadPbrTexture("/story/assets/textures/office_floor_diff.webp", { isColor: true, repeatX: 4, repeatY: 4, maxAnisotropy }),
@@ -247,47 +247,41 @@ export function createOfficeEnvironment(
     root.add(leonardRig.root);
     officer = leonardRig;
 
-    // Yield one frame before hydrating secondary interior props to keep scroll input responsive
-    await yieldFrame();
+    // Yield cleanly before loading secondary interior props in pairs so scroll input never freezes
+    await yieldIdle();
 
-    // Batch 2: Secondary office props (`castShadow: false` -> interior pointLight handles room illumination)
-    const [
-      lampAsset,
-      cabinetAsset,
-      drawerAsset,
-      binderAsset,
-      ceilingAsset,
-      clockAsset,
-    ] = await Promise.all([
+    // Batch 2A: Desk lamp & binder
+    const [lampAsset, binderAsset] = await Promise.all([
       loadNormalizedEnvAsset("/story/assets/env/desk_lamp.glb", { targetHeightMeters: 0.46, maxAnisotropy, castShadow: false }),
+      loadNormalizedEnvAsset("/story/assets/env/binder_notebook.glb", { targetHeightMeters: 0.018, maxAnisotropy, castShadow: false }),
+    ]);
+    lampAsset.group.position.set(22.02, 4.76, -34.92);
+    lampAsset.group.rotation.y = Math.PI * 0.24;
+    binderAsset.group.position.set(22.34, 4.76, -33.42);
+    binderAsset.group.rotation.y = 0.22;
+    root.add(lampAsset.group, binderAsset.group);
+    await yieldIdle();
+
+    // Batch 2B: Wood & drawer cabinets
+    const [cabinetAsset, drawerAsset] = await Promise.all([
       loadNormalizedEnvAsset("/story/assets/env/wood_cabinet.glb", { targetHeightMeters: 1.52, maxAnisotropy, castShadow: false }),
       loadNormalizedEnvAsset("/story/assets/env/drawer_cabinet.glb", { targetHeightMeters: 0.7, maxAnisotropy, castShadow: false }),
-      loadNormalizedEnvAsset("/story/assets/env/binder_notebook.glb", { targetHeightMeters: 0.018, maxAnisotropy, castShadow: false }),
+    ]);
+    cabinetAsset.group.position.set(25.1, 4.0, -37.25);
+    cabinetAsset.group.rotation.y = 0;
+    drawerAsset.group.position.set(22.45, 4.0, -35.65);
+    drawerAsset.group.rotation.y = -Math.PI / 2;
+    root.add(cabinetAsset.group, drawerAsset.group);
+    await yieldIdle();
+
+    // Batch 2C: Ceiling lamp & clock
+    const [ceilingAsset, clockAsset] = await Promise.all([
       loadNormalizedEnvAsset("/story/assets/env/ceiling_lamp.glb", { targetHeightMeters: 0.34, maxAnisotropy, castShadow: false, receiveShadow: false }),
       loadNormalizedEnvAsset("/story/assets/env/wall_clock.glb", { targetHeightMeters: 0.38, maxAnisotropy, castShadow: false, receiveShadow: false }),
     ]);
-
-    lampAsset.group.position.set(22.02, 4.76, -34.92);
-    lampAsset.group.rotation.y = Math.PI * 0.24;
-    root.add(lampAsset.group);
-
-    binderAsset.group.position.set(22.34, 4.76, -33.42);
-    binderAsset.group.rotation.y = 0.22;
-    root.add(binderAsset.group);
-
-    cabinetAsset.group.position.set(25.1, 4.0, -37.25);
-    cabinetAsset.group.rotation.y = 0;
-    root.add(cabinetAsset.group);
-
-    drawerAsset.group.position.set(22.45, 4.0, -35.65);
-    drawerAsset.group.rotation.y = -Math.PI / 2;
-    root.add(drawerAsset.group);
-
     ceilingAsset.group.position.set(22.8, 7.01, -33.8);
-    root.add(ceilingAsset.group);
-
     clockAsset.group.position.set(25.2, 6.08, -38.34);
-    root.add(clockAsset.group);
+    root.add(ceilingAsset.group, clockAsset.group);
   };
 
   return {

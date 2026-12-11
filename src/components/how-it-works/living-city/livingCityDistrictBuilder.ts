@@ -1050,62 +1050,32 @@ export function buildLivingCityDistrict(
     if (stage1Done) return;
     stage1Done = true;
 
-    const [
-      aDiff, aNor, aRough,
-      sDiff, sNor, sRough,
-    ] = await Promise.all([
+    const [aDiff, sDiff, commSouthB, aptSouthB, lamp1B, tukAsset] = await Promise.all([
       loadPbrTexture("/story/assets/textures/asphalt_diff.webp", { isColor: true, repeatX: 2.5, repeatY: 28, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/asphalt_nor.webp", { repeatX: 2.5, repeatY: 28, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/asphalt_rough.webp", { repeatX: 2.5, repeatY: 28, maxAnisotropy }),
       loadPbrTexture("/story/assets/textures/sidewalk_diff.webp", { isColor: true, repeatX: 4, repeatY: 26, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/sidewalk_nor.webp", { repeatX: 4, repeatY: 26, maxAnisotropy }),
-      loadPbrTexture("/story/assets/textures/sidewalk_rough.webp", { repeatX: 4, repeatY: 26, maxAnisotropy }),
+      createInstancedCityBatch("/story/assets/city/bld_commercial_01.glb", 15.0, commSouthList, maxAnisotropy, track, { castShadow: false }),
+      createInstancedCityBatch("/story/assets/city/bld_apartment_01.glb", 15.0, aptSouthList, maxAnisotropy, track, { castShadow: false }),
+      createInstancedCityBatch("/story/assets/env/street_lamp_01.glb", 4.9, lamp1List, maxAnisotropy, track, { castShadow: false }),
+      loadNormalizedEnvAsset("/story/assets/env/tuk-tuk.glb", { targetHeightMeters: 1.78, maxAnisotropy, castShadow: false }),
     ]);
 
     const caDiff = track(aDiff.clone());
     caDiff.repeat.set(32, 2.6);
     caDiff.needsUpdate = true;
-    const caNor = track(aNor.clone());
-    caNor.repeat.set(32, 2.6);
-    caNor.needsUpdate = true;
-    const caRough = track(aRough.clone());
-    caRough.repeat.set(32, 2.6);
-    caRough.needsUpdate = true;
 
     roadMat.map = aDiff;
-    roadMat.normalMap = aNor;
-    roadMat.normalScale.set(1.15, 1.15);
-    roadMat.roughnessMap = aRough;
     roadMat.color.set("#b8bec7");
     roadMat.needsUpdate = true;
 
     crossRoadMat.map = caDiff;
-    crossRoadMat.normalMap = caNor;
-    crossRoadMat.normalScale.set(1.15, 1.15);
-    crossRoadMat.roughnessMap = caRough;
     crossRoadMat.color.set("#b8bec7");
     crossRoadMat.needsUpdate = true;
 
     sidewalkMat.map = sDiff;
-    sidewalkMat.normalMap = sNor;
-    sidewalkMat.normalScale.set(0.95, 0.95);
-    sidewalkMat.roughnessMap = sRough;
     sidewalkMat.color.set("#b0aba2");
     sidewalkMat.needsUpdate = true;
 
-    const [
-      commSouthB, commNorthB, aptSouthB, aptNorthB, lamp1B, tukAsset,
-    ] = await Promise.all([
-      createInstancedCityBatch("/story/assets/city/bld_commercial_01.glb", 15.0, commSouthList, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/city/bld_commercial_01.glb", 15.0, commNorthList, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/city/bld_apartment_01.glb", 15.0, aptSouthList, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/city/bld_apartment_01.glb", 15.0, aptNorthList, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/env/street_lamp_01.glb", 4.9, lamp1List, maxAnisotropy, track, { castShadow: false }),
-      loadNormalizedEnvAsset("/story/assets/env/tuk-tuk.glb", { targetHeightMeters: 1.78, maxAnisotropy, castShadow: false }),
-    ]);
-
     southBlockGroup.add(commSouthB.group, aptSouthB.group);
-    northBlockGroup.add(commNorthB.group, aptNorthB.group);
     root.add(lamp1B.group);
 
     tukTuk = tukAsset.group;
@@ -1118,22 +1088,60 @@ export function buildLivingCityDistrict(
     avenuePropsGroup.add(tukTuk);
   };
 
-  // Wave 2A: critical skyline trim, barriers & trees without blocking first paint
+  // Wave 2A: road normal/roughness maps, north corridor blocks, skyline trim, barriers & trees (split into smooth async slices)
   const prebuildStage2CriticalAsync = async (maxAnisotropy: number) => {
     if (stage2CriticalDone) return;
     stage2CriticalDone = true;
+    const yieldSlice = () =>
+      new Promise<void>((resolve) => setTimeout(() => requestAnimationFrame(() => resolve()), 20));
 
-    const [corniceSouthB, corniceNorthB, jacB, barrierB] = await Promise.all([
-      createInstancedCityBatch("/story/assets/city/bld_cornice_cap.glb", 1.35, corniceSouthList, maxAnisotropy, track),
-      createInstancedCityBatch("/story/assets/city/bld_cornice_cap.glb", 1.35, corniceNorthList, maxAnisotropy, track),
+    const [aNor, aRough, sNor, sRough] = await Promise.all([
+      loadPbrTexture("/story/assets/textures/asphalt_nor.webp", { repeatX: 2.5, repeatY: 28, maxAnisotropy }),
+      loadPbrTexture("/story/assets/textures/asphalt_rough.webp", { repeatX: 2.5, repeatY: 28, maxAnisotropy }),
+      loadPbrTexture("/story/assets/textures/sidewalk_nor.webp", { repeatX: 4, repeatY: 26, maxAnisotropy }),
+      loadPbrTexture("/story/assets/textures/sidewalk_rough.webp", { repeatX: 4, repeatY: 26, maxAnisotropy }),
+    ]);
+
+    const caNor = track(aNor.clone());
+    caNor.repeat.set(32, 2.6);
+    caNor.needsUpdate = true;
+    const caRough = track(aRough.clone());
+    caRough.repeat.set(32, 2.6);
+    caRough.needsUpdate = true;
+
+    roadMat.normalMap = aNor;
+    roadMat.normalScale.set(1.15, 1.15);
+    roadMat.roughnessMap = aRough;
+    roadMat.needsUpdate = true;
+
+    crossRoadMat.normalMap = caNor;
+    crossRoadMat.normalScale.set(1.15, 1.15);
+    crossRoadMat.roughnessMap = caRough;
+    crossRoadMat.needsUpdate = true;
+
+    sidewalkMat.normalMap = sNor;
+    sidewalkMat.normalScale.set(0.95, 0.95);
+    sidewalkMat.roughnessMap = sRough;
+    sidewalkMat.needsUpdate = true;
+    await yieldSlice();
+
+    const [commNorthB, aptNorthB, corniceSouthB, corniceNorthB] = await Promise.all([
+      createInstancedCityBatch("/story/assets/city/bld_commercial_01.glb", 15.0, commNorthList, maxAnisotropy, track, { castShadow: false }),
+      createInstancedCityBatch("/story/assets/city/bld_apartment_01.glb", 15.0, aptNorthList, maxAnisotropy, track, { castShadow: false }),
+      createInstancedCityBatch("/story/assets/city/bld_cornice_cap.glb", 1.35, corniceSouthList, maxAnisotropy, track, { castShadow: false }),
+      createInstancedCityBatch("/story/assets/city/bld_cornice_cap.glb", 1.35, corniceNorthList, maxAnisotropy, track, { castShadow: false }),
+    ]);
+    northBlockGroup.add(commNorthB.group, aptNorthB.group, corniceNorthB.group);
+    southBlockGroup.add(corniceSouthB.group);
+    await yieldSlice();
+
+    const [jacB, barrierB] = await Promise.all([
       createInstancedCityBatch("/story/assets/city/jacaranda_tree.glb", 7.8, jacarandaList, maxAnisotropy, track, { castShadow: false }),
       createInstancedCityBatch("/story/assets/env/concrete_barrier.glb", 0.72, [
         { x: -2.25, y: 0, z: 2.35, rotY: Math.PI / 2 },
         { x: -3.1, y: 0, z: 0.85, rotY: 0.05 },
       ], maxAnisotropy, track, { castShadow: false }),
     ]);
-    southBlockGroup.add(corniceSouthB.group);
-    northBlockGroup.add(corniceNorthB.group);
     avenuePropsGroup.add(jacB.group);
     ch5BarriersGroup.add(barrierB.group);
   };
@@ -1283,10 +1291,10 @@ export function buildLivingCityDistrict(
       };
       const inOfficeInterior = globalP >= 0.525 && globalP <= 0.66;
       const inSouthWorkzone = globalP >= 0.68 && globalP <= 0.84;
-      southBlockGroup.visible = !inOfficeInterior;
-      northBlockGroup.visible = !inSouthWorkzone;
+      southBlockGroup.visible = !inOfficeInterior && !(globalP >= 0.44 && globalP <= 0.67);
+      northBlockGroup.visible = globalP >= 0.28 && !inSouthWorkzone;
       avenuePropsGroup.visible = !inOfficeInterior;
-      coastHorizonGroup.visible = globalP >= 0.34 && !inOfficeInterior && !inSouthWorkzone;
+      coastHorizonGroup.visible = !inOfficeInterior && !inSouthWorkzone && ((globalP >= 0.41 && globalP <= 0.51) || globalP >= 0.90);
       potholeMaps.rippleNormalTex.offset.set(elapsed * 0.022, elapsed * 0.016);
       pulseTex.offset.x = -elapsed * 0.9;
 

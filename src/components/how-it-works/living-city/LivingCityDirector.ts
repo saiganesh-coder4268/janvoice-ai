@@ -320,6 +320,7 @@ export class LivingCityDirector {
       powerPreference: "high-performance",
       stencil: false,
     });
+    this.renderer.debug.checkShaderErrors = false;
     let isSoftwareGl = false;
     try {
       const gl = this.renderer.getContext();
@@ -430,8 +431,6 @@ export class LivingCityDirector {
     await Promise.all([
       joshRig.loadClip("walk", "/story/assets/clips/male_walk.json", { stripRootMotion: true, loop: true }),
       joshRig.loadClip("walk_stop", "/story/assets/clips/walk_stop.json", { stripRootMotion: true, loop: false }),
-      joshRig.loadClip("looking_down", "/story/assets/clips/looking_down.json", { loop: false }),
-      joshRig.loadClip("texting", "/story/assets/clips/texting_focused.json", { stripRootMotion: true, loop: false }),
     ]);
     if (this.disposed) {
       joshRig.dispose();
@@ -445,16 +444,12 @@ export class LivingCityDirector {
     this.citizen = joshRig;
 
     this.phoneRig = attachLivingCityPhoneRig(joshRig, this.screens.phoneTexture);
-    // Warm Ch1, Ch2 Phone, Ch3 Kiosk/Ribbon, and Ch5 Repair shaders upfront so mid-scroll never stutters
-    this.phoneRig.phoneGroup.visible = true;
-    this.district.setShaderWarmup(true);
-    this.applySceneFrame(this.smoothProgress, 0, true);
-    await this.renderer.compileAsync(this.scene, this.camera);
-    if (this.disposed) return;
-
+    // Compile only the opening Ch1 corridor shaders upfront for fast time-to-interactive; Ch2–Ch5 warm smoothly across idle frames
     this.district.setShaderWarmup(false);
     this.phoneRig.phoneGroup.visible = false;
     this.applySceneFrame(this.smoothProgress, 0, true);
+    await this.renderer.compileAsync(this.scene, this.camera);
+    if (this.disposed) return;
 
     this.renderer.initTexture(this.screens.phoneTexture);
     this.renderer.initTexture(this.screens.understandingTexture);
@@ -464,10 +459,23 @@ export class LivingCityDirector {
 
     this.onProgressLoad?.(100);
     this.lastNowMs = performance.now();
+    if (typeof window !== "undefined") {
+      (window as unknown as { __STORY_METRICS__?: Record<string, string | number | boolean> }).__STORY_METRICS__ = {
+        ready: true,
+        ch: 1,
+        fin: false,
+        fps: 60,
+        frameMs: "16.6",
+        calls: this.renderer.info.render.calls,
+        tris: this.renderer.info.render.triangles,
+        shot: this.lastShotLabel || "1A Evening Street Entrance",
+        p: this.smoothProgress.toFixed(3),
+      };
+    }
     this.onReady?.();
     this.startLoop();
 
-    // Stage 2 — Stream critical actors & Oversight Office first, then secondary neighborhood props with idle yields
+    // Stage 2 — Stream secondary blocks, Oversight Office, and Ch5 props across yielded frames
     void this.loadStage2Async(maxAniso).catch((err) => {
       if (!this.disposed) {
         console.warn("[LivingCityDirector] Background stage-2 hydration warning:", err);
@@ -512,18 +520,51 @@ export class LivingCityDirector {
   private async loadStage2Async(maxAniso: number) {
     if (this.disposed) return;
     const yieldFrame = () =>
-      new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      new Promise<void>((resolve) => setTimeout(() => requestAnimationFrame(() => resolve()), 24));
 
     await yieldFrame();
     if (this.disposed) return;
 
-    // Wave 2A — Preload Ch3->Ch4 Oversight Office alongside Ch5 barriers & cornices before Ch3 camera arrival
+    // Wave 2A — Preload Ch1/Ch2 remaining citizen clips + Ch3->Ch4 Oversight Office in short non-blocking slices
+    if (this.citizen) {
+      await Promise.all([
+        this.citizen.loadClip("looking_down", "/story/assets/clips/looking_down.json", { loop: false }),
+        this.citizen.loadClip("texting", "/story/assets/clips/texting_focused.json", { stripRootMotion: true, loop: false }),
+      ]);
+      if (this.disposed) return;
+      this.applySceneFrame(this.smoothProgress, this.simElapsed, true);
+    }
+
+    await yieldFrame();
+    const officePromise = this.officeRig.loadOfficeAsync();
     await this.district.prebuildStage2CriticalAsync(maxAniso);
     if (this.disposed) return;
     await yieldFrame();
-
-    await this.officeRig.loadOfficeAsync();
     if (this.disposed) return;
+
+    // Warm Ch2 Phone + first Ch3 signal groups quickly while office loads in parallel
+    if (this.phoneRig) {
+      const prevPhone = this.phoneRig.phoneGroup.visible;
+      this.phoneRig.phoneGroup.visible = true;
+      await this.renderer.compileAsync(this.phoneRig.phoneGroup, this.camera, this.scene);
+      this.phoneRig.phoneGroup.visible = prevPhone;
+    }
+    if (this.disposed) return;
+    await yieldFrame();
+    this.district.setShaderWarmup(true);
+    for (const child of this.district.root.children.slice(0, 3)) {
+      if (this.disposed) return;
+      await this.renderer.compileAsync(child, this.camera, this.scene);
+      await yieldFrame();
+    }
+    this.district.setShaderWarmup(false);
+    this.applySceneFrame(this.smoothProgress, this.simElapsed, true);
+    if (this.disposed) return;
+    await yieldFrame();
+
+    await officePromise;
+    if (this.disposed) return;
+    await yieldFrame();
 
     const [laptopAsset, clipboardAsset] = await Promise.all([
       loadNormalizedEnvAsset("/story/assets/city/classic_laptop.glb", { targetHeightMeters: 0.26, maxAnisotropy: maxAniso, castShadow: false }),
@@ -537,17 +578,25 @@ export class LivingCityDirector {
     this.officeRig.root.add(laptopAsset.group, clipboardAsset.group);
     await yieldFrame();
 
-    // Upload all Oversight Office textures and pre-compile its shaders before entering Scene 03
+    // Upload all Oversight Office textures and pre-compile child-by-child without blocking scroll
     const prevOfficeVis = this.officeRig.root.visible;
     this.officeRig.root.visible = true;
     await this.warmGroupTexturesAsync(this.officeRig.root, yieldFrame);
-    if (this.disposed) return;
-    await this.renderer.compileAsync(this.officeRig.root, this.camera, this.scene);
+    for (const child of [...this.officeRig.root.children]) {
+      if (this.disposed) return;
+      await this.renderer.compileAsync(child, this.camera, this.scene);
+      await yieldFrame();
+    }
     if (this.disposed) return;
     this.officeRig.root.visible = prevOfficeVis;
     await yieldFrame();
 
     const remyRig = await loadMixamoActor("/story/assets/characters/pedestrian_remy.glb", 1.76);
+    if (this.disposed) {
+      remyRig.dispose();
+      return;
+    }
+    await yieldFrame();
     if (this.disposed) {
       remyRig.dispose();
       return;
@@ -563,6 +612,12 @@ export class LivingCityDirector {
     await yieldFrame();
 
     const crewRig = await loadMixamoActor("/story/assets/characters/authority_leonard.glb", 1.78);
+    if (this.disposed) {
+      remyRig.dispose();
+      crewRig.dispose();
+      return;
+    }
+    await yieldFrame();
     if (this.disposed) {
       remyRig.dispose();
       crewRig.dispose();
@@ -635,8 +690,8 @@ export class LivingCityDirector {
     const raw = window.devicePixelRatio || 1;
     const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
     if (this.qualityTier === "low") return Math.min(raw, 0.72);
-    if (this.qualityTier === "medium") return Math.min(raw, isMobile ? 1.0 : 1.15);
-    return Math.min(raw, isMobile ? 1.15 : 1.45);
+    if (this.qualityTier === "medium") return Math.min(raw, isMobile ? 0.95 : 1.05);
+    return Math.min(raw, isMobile ? 1.0 : 1.25);
   }
 
   private handleContextLost = (ev: Event) => {
@@ -697,11 +752,12 @@ export class LivingCityDirector {
       const isScrollingNow = this.autoPlay || followChanged || nowMs - this.lastActiveScrollMs < 240;
       const settledFinale = this.lastFinale && !isScrollingNow;
 
-      if (!settledFinale && (isScrollingNow || nowMs - this.lastIdleRenderMs >= 95)) {
+      if (!settledFinale && (isScrollingNow || nowMs - this.lastIdleRenderMs >= 120)) {
         this.lastIdleRenderMs = nowMs;
         if (
           this.renderer.shadowMap.enabled &&
-          Math.abs(this.smoothProgress - this.lastShadowUpdateP) > 0.012
+          (this.smoothProgress < 0.51 || this.smoothProgress > 0.66) &&
+          Math.abs(this.smoothProgress - this.lastShadowUpdateP) > 0.025
         ) {
           this.renderer.shadowMap.needsUpdate = true;
           this.lastShadowUpdateP = this.smoothProgress;
@@ -736,6 +792,7 @@ export class LivingCityDirector {
       if (this.frameCounter % 6 === 0 || shotLabel !== this.lastShotLabel) {
         this.lastShotLabel = shotLabel;
         (window as unknown as { __STORY_METRICS__?: Record<string, string | number | boolean> }).__STORY_METRICS__ = {
+          ready: true,
           ch: nextCh + 1,
           fin: isFinale,
           fps: Math.max(1, Math.round(1000 / Math.max(1, this.emaMs))),

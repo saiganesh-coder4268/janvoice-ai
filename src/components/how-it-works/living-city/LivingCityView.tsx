@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import Lenis from "lenis";
 import { ArrowDown, ArrowRight, ArrowUpRight, MapPin, Pause, Play } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { StoryHeaderV3 } from "../v3/StoryHeaderV3";
@@ -37,7 +36,6 @@ export function LivingCityView() {
   const hairlineRef = useRef<HTMLDivElement>(null);
   const scrollCueRef = useRef<HTMLDivElement>(null);
   const directorRef = useRef<DirectorType | null>(null);
-  const lenisRef = useRef<Lenis | null>(null);
   const copyRef = useRef(t.howItWorksV3);
   const scrollProgressRef = useRef(0);
 
@@ -137,39 +135,13 @@ export function LivingCityView() {
       directorRef.current?.setTargetProgress(p);
     };
 
-    let rafId = 0;
-    let lenis: Lenis | null = null;
-    if (!reducedMotion) {
-      lenis = new Lenis({
-        lerp: 0.14,
-        smoothWheel: true,
-        wheelMultiplier: 0.96,
-        touchMultiplier: 1.25,
-      });
-      lenisRef.current = lenis;
-      lenis.on("scroll", applyScrollProgress);
-      const raf = (time: number) => {
-        lenis?.raf(time);
-        rafId = requestAnimationFrame(raf);
-      };
-      rafId = requestAnimationFrame(raf);
-    } else {
-      window.addEventListener("scroll", applyScrollProgress, { passive: true });
-    }
-
+    window.addEventListener("scroll", applyScrollProgress, { passive: true });
     applyScrollProgress();
 
     return () => {
       ro.disconnect();
       window.removeEventListener("resize", updateMaxScroll);
-      if (reducedMotion) {
-        window.removeEventListener("scroll", applyScrollProgress);
-      }
-      if (rafId) cancelAnimationFrame(rafId);
-      if (lenis) {
-        lenis.destroy();
-        lenisRef.current = null;
-      }
+      window.removeEventListener("scroll", applyScrollProgress);
     };
   }, [reducedMotion]);
 
@@ -178,14 +150,10 @@ export function LivingCityView() {
       const clampedIdx = Math.max(0, Math.min(5, idx));
       const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       const targetTop = Math.round(CHAPTER_TARGETS[clampedIdx] * maxS);
-      if (lenisRef.current && !reducedMotion) {
-        lenisRef.current.scrollTo(targetTop, { duration: 1.1 });
-      } else {
-        window.scrollTo({
-          top: targetTop,
-          behavior: reducedMotion ? "auto" : "smooth",
-        });
-      }
+      window.scrollTo({
+        top: targetTop,
+        behavior: reducedMotion ? "auto" : "smooth",
+      });
     },
     [reducedMotion]
   );
@@ -216,9 +184,6 @@ export function LivingCityView() {
   }, [activeChapterIdx, jumpToChapter]);
 
   const handleExitStory = useCallback(() => {
-    lenisRef.current?.stop();
-    lenisRef.current?.destroy();
-    lenisRef.current = null;
     directorRef.current?.prepareExit();
   }, []);
 

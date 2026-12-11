@@ -60,10 +60,12 @@ export class CivicRenewalScene {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
 
-  private wasteTextures: WasteTextureBundle;
-  private worldTextures: EarthAndStreetTextures;
-  private streetDiorama: StreetDioramaRig;
-  private earthRig: EarthAndCloudsRig;
+  private wasteTextures: WasteTextureBundle | null = null;
+  private worldTextures: EarthAndStreetTextures | null = null;
+  private streetDiorama: StreetDioramaRig | null = null;
+  private earthRig: EarthAndCloudsRig | null = null;
+  private initialized = false;
+  private pendingDark: boolean;
 
   private assemblyPivot: THREE.Group;
   private wasteActors: WasteActor[] = [];
@@ -99,6 +101,7 @@ export class CivicRenewalScene {
     onProgressSync?: (p: number) => void
   ) {
     this.container = container;
+    this.pendingDark = initialDark;
     this.onProgressSync = onProgressSync;
 
     const width = Math.max(container.clientWidth, 1);
@@ -109,6 +112,7 @@ export class CivicRenewalScene {
       alpha: true,
       powerPreference: "high-performance",
     });
+    this.renderer.debug.checkShaderErrors = false;
     let isSoftwareGl = false;
     try {
       const gl = this.renderer.getContext();
@@ -118,26 +122,23 @@ export class CivicRenewalScene {
         isSoftwareGl = /swiftshader|llvmpipe|softpipe|mesa/i.test(ren);
       }
     } catch {}
-    this.activeDpr = isSoftwareGl ? 0.72 : Math.min(window.devicePixelRatio || 1, 1.5);
+    this.activeDpr = isSoftwareGl ? 0.72 : Math.min(window.devicePixelRatio || 1, 1.3);
     this.renderer.setPixelRatio(this.activeDpr);
     this.renderer.setSize(width, height);
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = !isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.domElement.style.display = "block";
     this.renderer.domElement.style.width = "100%";
     this.renderer.domElement.style.height = "100%";
+    this.renderer.domElement.style.opacity = "0";
+    this.renderer.domElement.style.transition = "opacity 240ms ease-out";
     container.appendChild(this.renderer.domElement);
 
-    this.wasteTextures = createWasteTextureBundle(this.renderer);
-    this.worldTextures = createEarthAndStreetTextures();
-
     this.scene = new THREE.Scene();
-    this.scene.environment = this.wasteTextures.envMap;
-    // Distance fog matches the exact light/dark site ground so far miniature buildings feather out seamlessly
     this.scene.fog = new THREE.Fog(initialDark ? "#0f0f0f" : "#ffffff", 7.8, 17.5);
 
     this.camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 60);
@@ -149,7 +150,7 @@ export class CivicRenewalScene {
 
     this.keyLight = new THREE.DirectionalLight("#fffaf0", initialDark ? 2.15 : 1.95);
     this.keyLight.position.set(5.2, 8.6, 5.8);
-    this.keyLight.castShadow = true;
+    this.keyLight.castShadow = !isSoftwareGl;
     this.keyLight.shadow.mapSize.set(512, 512);
     this.keyLight.shadow.camera.near = 1;
     this.keyLight.shadow.camera.far = 26;
@@ -176,66 +177,117 @@ export class CivicRenewalScene {
     this.scene.add(shadowPlane);
     this.disposables.push(shadowGeo, this.shadowPlaneMat);
 
-    // Miniature Illustrated Urban Street Diorama
-    this.streetDiorama = createStreetDiorama(this.worldTextures, initialDark);
-    this.scene.add(this.streetDiorama.group);
-
-    // Mother Earth + Two Animated Soft Clouds + Stage 5 Dissolve Mist
-    this.earthRig = createEarthAndCloudsRig(this.worldTextures);
-    this.scene.add(this.earthRig.earthGroup);
-    this.earthRig.clouds.forEach((c) => this.scene.add(c.group));
-    this.scene.add(this.earthRig.dissolvePoints);
-
     // Pivot for interconnected spherical waste mass + multi-axis rotation
     this.assemblyPivot = new THREE.Group();
     this.assemblyPivot.position.set(0, 1.78, 0);
     this.scene.add(this.assemblyPivot);
 
-    this.buildScatteredWasteActors();
     this.bindEvents();
+  }
 
-    // Warm initial Street + Waste shaders now; compile Earth & Clouds quietly on next frame so scroll never stalls >400ms
+  /**
+   * Builds assets and compiles WebGL shaders across yielded slices so Band 4 never blocks scrolling.
+   */
+  public async initAsync() {
+    const yieldSlice = () =>
+      new Promise<void>((r) => setTimeout(() => requestAnimationFrame(() => r()), 16));
+
+    if (this.disposed) return;
+    this.wasteTextures = createWasteTextureBundle(this.renderer);
+    this.scene.environment = this.wasteTextures.envMap;
+    await yieldSlice();
+    if (this.disposed) return;
+
+    this.worldTextures = createEarthAndStreetTextures();
+    await yieldSlice();
+    if (this.disposed) return;
+
+    this.streetDiorama = createStreetDiorama(this.worldTextures, this.pendingDark);
+    this.scene.add(this.streetDiorama.group);
+    await yieldSlice();
+    if (this.disposed) return;
+
+    this.earthRig = createEarthAndCloudsRig(this.worldTextures);
+    this.scene.add(this.earthRig.earthGroup);
+    this.earthRig.clouds.forEach((c) => this.scene.add(c.group));
+    this.scene.add(this.earthRig.dissolvePoints);
+    await yieldSlice();
+    if (this.disposed) return;
+
+    this.buildScatteredWasteActors();
+    await yieldSlice();
+    if (this.disposed) return;
+
+    this.initialized = true;
+    this.setDarkTheme(this.pendingDark);
+    this.smoothProgress = this.targetProgress;
     this.updateFrame(0, 0.016);
-    this.renderer.shadowMap.needsUpdate = true;
-    this.renderer.compile(this.scene, this.camera);
+
+    // Compile diorama + representative waste materials in small increments so scroll remains unblocked
+    for (const dChild of [...this.streetDiorama.group.children]) {
+      if (this.disposed) return;
+      await this.renderer.compileAsync(dChild, this.camera, this.scene);
+      await yieldSlice();
+    }
+    if (this.disposed) return;
+    for (let i = 0; i < Math.min(8, this.assemblyPivot.children.length); i++) {
+      if (this.disposed) return;
+      await this.renderer.compileAsync(this.assemblyPivot.children[i], this.camera, this.scene);
+      await yieldSlice();
+    }
+    if (this.disposed) return;
+
+    if (this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.domElement.style.opacity = "1";
 
     this.clock.start();
     this.lastRafTime = performance.now();
-    if (this.isVisible) {
+    if (this.isVisible && this.rafId === null) {
       this.rafId = requestAnimationFrame(this.animate);
     }
 
-    requestAnimationFrame(() => {
+    await yieldSlice();
+    if (this.disposed || !this.earthRig) return;
+
+    const prevEarth = this.earthRig.earthGroup.visible;
+    const prevMist = this.earthRig.dissolvePoints.visible;
+    const prevCloudVis = this.earthRig.clouds.map((c) => c.group.visible);
+    this.earthRig.earthGroup.visible = true;
+    await this.renderer.compileAsync(this.earthRig.earthGroup, this.camera, this.scene);
+    this.earthRig.earthGroup.visible = prevEarth;
+    if (this.disposed) return;
+
+    await yieldSlice();
+    if (this.disposed || !this.earthRig) return;
+    this.earthRig.dissolvePoints.visible = true;
+    this.earthRig.clouds.forEach((c) => {
+      c.group.visible = true;
+    });
+    for (let i = 0; i < this.earthRig.clouds.length; i++) {
+      await this.renderer.compileAsync(this.earthRig.clouds[i].group, this.camera, this.scene);
       if (this.disposed) return;
-      const prevEarth = this.earthRig.earthGroup.visible;
-      const prevMist = this.earthRig.dissolvePoints.visible;
-      const prevCloudVis = this.earthRig.clouds.map((c) => c.group.visible);
-      this.earthRig.earthGroup.visible = true;
-      this.earthRig.dissolvePoints.visible = true;
-      this.earthRig.clouds.forEach((c) => {
-        c.group.visible = true;
-      });
-      this.renderer.compile(this.earthRig.earthGroup, this.camera, this.scene);
-      this.earthRig.clouds.forEach((c) => {
-        this.renderer.compile(c.group, this.camera, this.scene);
-      });
-      this.renderer.compile(this.earthRig.dissolvePoints, this.camera, this.scene);
-      this.earthRig.earthGroup.visible = prevEarth;
-      this.earthRig.dissolvePoints.visible = prevMist;
-      this.earthRig.clouds.forEach((c, idx) => {
-        c.group.visible = prevCloudVis[idx] ?? false;
-      });
+      await yieldSlice();
+    }
+    if (this.disposed) return;
+    await this.renderer.compileAsync(this.earthRig.dissolvePoints, this.camera, this.scene);
+    this.earthRig.dissolvePoints.visible = prevMist;
+    this.earthRig.clouds.forEach((c, idx) => {
+      c.group.visible = prevCloudVis[idx] ?? false;
     });
   }
 
   public setDarkTheme(isDark: boolean) {
+    this.pendingDark = isDark;
     if (this.scene.fog instanceof THREE.Fog) {
       this.scene.fog.color.set(isDark ? "#0f0f0f" : "#ffffff");
     }
     this.shadowPlaneMat.opacity = isDark ? 0.34 : 0.16;
     this.fillLight.intensity = isDark ? 0.92 : 0.78;
     this.keyLight.intensity = isDark ? 2.15 : 1.95;
-    this.streetDiorama.setTheme(isDark);
+    this.streetDiorama?.setTheme(isDark);
   }
 
   private cloneMaterialWithFade(mat: THREE.Material, baseOpacity = 1) {
@@ -251,6 +303,8 @@ export class CivicRenewalScene {
   }
 
   private buildScatteredWasteActors() {
+    const wt = this.wasteTextures;
+    if (!wt) return;
     const rand = mulberry32(2026);
 
     const bottleGeo = createPlasticBottleGeometry();
@@ -292,44 +346,44 @@ export class CivicRenewalScene {
     });
     const baseCapMat = new THREE.MeshStandardMaterial({ color: "#1d5b8f", roughness: 0.36 });
     const baseLabelMat = new THREE.MeshStandardMaterial({
-      map: this.wasteTextures.bottleLabelMap,
+      map: wt.bottleLabelMap,
       roughness: 0.42,
       side: THREE.DoubleSide,
     });
-    const baseCanMats = this.wasteTextures.canMaps.map(
+    const baseCanMats = wt.canMaps.map(
       (map) =>
         new THREE.MeshStandardMaterial({
           map,
-          roughnessMap: this.wasteTextures.canRoughness,
+          roughnessMap: wt.canRoughness,
           roughness: 0.28,
           metalness: 0.9,
           envMapIntensity: 1.6,
         })
     );
     const baseNewsMat = new THREE.MeshStandardMaterial({
-      map: this.wasteTextures.newsprintMap,
-      bumpMap: this.wasteTextures.newsprintBump,
+      map: wt.newsprintMap,
+      bumpMap: wt.newsprintBump,
       bumpScale: 0.015,
       roughness: 0.92,
       metalness: 0.02,
       side: THREE.DoubleSide,
     });
     const baseKraftMat = new THREE.MeshStandardMaterial({
-      map: this.wasteTextures.kraftMap,
-      bumpMap: this.wasteTextures.kraftBump,
+      map: wt.kraftMap,
+      bumpMap: wt.kraftBump,
       bumpScale: 0.022,
       roughness: 0.88,
       metalness: 0.02,
     });
     const baseCupMat = new THREE.MeshStandardMaterial({
-      map: this.wasteTextures.cupSleeveMap,
+      map: wt.cupSleeveMap,
       roughness: 0.78,
       metalness: 0.03,
       side: THREE.DoubleSide,
     });
     const baseLidMat = new THREE.MeshStandardMaterial({ color: "#f3f1ec", roughness: 0.32 });
     const baseFoilMat = new THREE.MeshStandardMaterial({
-      map: this.wasteTextures.foilMap,
+      map: wt.foilMap,
       roughness: 0.26,
       metalness: 0.82,
       envMapIntensity: 1.5,
@@ -347,7 +401,7 @@ export class CivicRenewalScene {
       baseFoilMat
     );
 
-    const count = 22;
+    const count = 16;
     const kinds = [
       "bottle",
       "can",
@@ -545,7 +599,7 @@ export class CivicRenewalScene {
   private handlePointerMove = (e: PointerEvent) => {
     this.pointerX = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
     this.pointerY = (e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1;
-    if (this.isVisible && this.rafId === null && !this.disposed) {
+    if (this.initialized && this.isVisible && this.rafId === null && !this.disposed) {
       this.lastRafTime = performance.now();
       this.clock.getDelta();
       this.rafId = requestAnimationFrame(this.animate);
@@ -554,7 +608,7 @@ export class CivicRenewalScene {
 
   public setTargetProgress(p: number) {
     this.targetProgress = clamp01(p);
-    if (this.isVisible && this.rafId === null && !this.disposed) {
+    if (this.initialized && this.isVisible && this.rafId === null && !this.disposed) {
       this.lastRafTime = performance.now();
       this.clock.getDelta();
       this.rafId = requestAnimationFrame(this.animate);
@@ -568,7 +622,7 @@ export class CivicRenewalScene {
       this.rafId = null;
       return;
     }
-    if (visible && this.rafId === null && !this.disposed) {
+    if (this.initialized && visible && this.rafId === null && !this.disposed) {
       this.lastRafTime = performance.now();
       this.clock.getDelta();
       this.rafId = requestAnimationFrame(this.animate);
@@ -581,6 +635,7 @@ export class CivicRenewalScene {
   private tmpEuler = new THREE.Euler();
 
   private updateFrame(elapsed: number, dt: number) {
+    if (!this.initialized || !this.streetDiorama || !this.earthRig) return;
     const progressDamp = 1 - Math.exp(-9.0 * dt);
     const pointerDamp = 1 - Math.exp(-6.0 * dt);
     this.smoothProgress += (this.targetProgress - this.smoothProgress) * progressDamp;
@@ -691,7 +746,11 @@ export class CivicRenewalScene {
     }
 
     // Re-rasterize shadows only during diorama/waste movement phases and significant scroll delta
-    if (p < 0.62 && (this.lastShadowProgress < 0 || Math.abs(p - this.lastShadowProgress) >= 0.015)) {
+    if (
+      this.renderer.shadowMap.enabled &&
+      p < 0.62 &&
+      (this.lastShadowProgress < 0 || Math.abs(p - this.lastShadowProgress) >= 0.035)
+    ) {
       this.lastShadowProgress = p;
       this.renderer.shadowMap.needsUpdate = true;
     }
@@ -742,11 +801,11 @@ export class CivicRenewalScene {
     window.removeEventListener("resize", this.handleResize);
     window.removeEventListener("pointermove", this.handlePointerMove);
 
-    this.streetDiorama.dispose();
-    this.earthRig.dispose();
+    this.streetDiorama?.dispose();
+    this.earthRig?.dispose();
     this.disposables.forEach((d) => d.dispose());
-    this.wasteTextures.dispose();
-    this.worldTextures.dispose();
+    this.wasteTextures?.dispose();
+    this.worldTextures?.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
