@@ -158,7 +158,7 @@ export function LiveHeroMap({
               fullBleed={fullBleed}
               onZoomChange={setGlobalZoom}
             />
-            {sortedComplaints.map((complaint, idx) => {
+            {sortedComplaints.map((complaint) => {
               const style = getJanVoiceMarkerStyle(complaint.priorityScore, complaint.status);
               const markerSize =
                 globalZoom > 13
@@ -167,24 +167,23 @@ export function LiveHeroMap({
                   ? "w-4 h-4 border-[1.5px]"
                   : "w-3 h-3 border-[1px]";
 
+              const hash = (complaint.id || "").split("").reduce((a, b) => a + b.charCodeAt(0), 0);
+              const latJitter = ((hash % 100) - 50) * 0.00005;
+              const lngJitter = (((hash * 7) % 100) - 50) * 0.00005;
+
               const lat = Number(complaint.location?.lat);
               const lng = Number(complaint.location?.lng);
-              if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return null;
-
-              const isSelected = activeComplaint?.id === complaint.id;
+              if (isNaN(lat) || isNaN(lng)) return null;
 
               return (
                 <AdvancedMarker
-                  key={complaint.id || `hero-pin-${idx}`}
-                  position={{ lat, lng }}
-                  zIndex={isSelected ? 999 : complaint.status === "resolved" ? 10 : Math.round(Number(complaint.priorityScore) || 50)}
+                  key={complaint.id}
+                  position={{ lat: lat + latJitter, lng: lng + lngJitter }}
                   title={complaint.title}
                   onClick={() => setActiveComplaint(complaint)}
                 >
                   <div
-                    className={`${markerSize} rounded-full border-white shadow-lg cursor-pointer transition-transform duration-150 relative ${
-                      isSelected ? "scale-125 ring-4 ring-blue-500/45" : "hover:scale-110"
-                    }`}
+                    className={`${markerSize} rounded-full border-white shadow-lg cursor-pointer hover:scale-110 transition-transform duration-150 relative`}
                     style={{
                       backgroundColor: style.bg,
                       boxShadow: style.glow,
