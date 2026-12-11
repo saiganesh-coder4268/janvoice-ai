@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { evaluateCivicContributions } from "@/lib/recognition/engine";
+import { recordFirestoreNotification } from "@/lib/notifications/store";
 import {
   fetchAuthenticatedUserDoc,
   fetchServerRecognitionInputs,
@@ -48,7 +49,7 @@ export async function POST(req: Request) {
     }
 
     // Server-side deterministic re-evaluation (explicitly ignores any client-submitted scores/badges)
-    const { complaints, aiAnalyses, votes, dataSource } =
+    const { complaints, aiAnalyses, votes, appreciations, dataSource } =
       await fetchServerRecognitionInputs(
         caller.isDemoCaller && Array.isArray(body.demoComplaints)
           ? body.demoComplaints
@@ -71,6 +72,7 @@ export async function POST(req: Request) {
       complaints,
       aiAnalyses,
       votes,
+      appreciations,
       userPrefsMap,
       dataSource,
       viewerUid: caller.uid,
@@ -90,6 +92,24 @@ export async function POST(req: Request) {
         contributorLevel: summary.level,
         earnedAchievementIds: earnedIds,
       });
+      await Promise.allSettled(
+        newlyAwardedForPresentation.map((badge) =>
+          recordFirestoreNotification(
+            {
+              eventKey: `${caller.uid}__badge__${badge.badgeId}`,
+              recipientUid: caller.uid,
+              type: "achievement",
+              title: `Medal unlocked: ${badge.title}`,
+              message: badge.reason,
+              badgeId: badge.badgeId,
+              ...(badge.qualifyingComplaintId
+                ? { complaintId: badge.qualifyingComplaintId }
+                : {}),
+            },
+            caller.idToken
+          )
+        )
+      );
       invalidateRecognitionServerCache(caller.uid);
     }
 
@@ -98,7 +118,7 @@ export async function POST(req: Request) {
       dataSource,
       uid: caller.uid,
       score: summary?.score || 0,
-      level: summary?.level || "Active Resident",
+      level: summary?.level || "New Contributor",
       rank: summary?.rank || null,
       earnedBadges,
       newlyAwardedForPresentation,

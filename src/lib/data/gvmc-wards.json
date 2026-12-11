@@ -22,21 +22,28 @@
   },
   {
     "wardNumber": "14",
-    "wardName": "Sample High Density Ward",
-    "localities": ["Sample Locality A"],
+    "wardName": "Seethammadhara / Maddilapalem",
+    "localities": ["Seethammadhara", "Maddilapalem", "HB Colony"],
     "population": 35000,
     "densityTier": "High"
   },
   {
-    "wardNumber": "98",
-    "wardName": "Sample Low Density Ward",
-    "localities": ["Sample Locality B"],
-    "population": 12000,
-    "densityTier": "Low"
+    "wardNumber": "18",
+    "wardName": "Pandurangapuram / Beach Road",
+    "localities": ["Pandurangapuram", "Beach Road", "RK Beach", "Maharanipeta"],
+    "population": 32400,
+    "densityTier": "High"
+  },
+  {
+    "wardNumber": "65",
+    "wardName": "Gajuwaka / Canal Road",
+    "localities": ["Gajuwaka", "Canal Road", "New Gajuwaka"],
+    "population": 38500,
+    "densityTier": "High"
   },
   {
     "wardNumber": "other",
-    "wardName": "Other Location / Outside City",
+    "wardName": "Other Location / Outside Listed Wards",
     "localities": [],
     "population": 0,
     "densityTier": "Low"

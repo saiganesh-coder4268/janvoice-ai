@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
   Bell,
   Check,
+  CheckCheck,
   CheckCircle2,
   Languages,
   MapPin,
@@ -19,7 +20,7 @@ import { useAuth } from "@/lib/auth/AuthContext";
 import { useUIStore } from "@/store/useUIStore";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/types";
-import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
+import { useLiveComplaints, useUserNotifications } from "@/lib/hooks/useLiveComplaints";
 import GameAvatar from "@/components/profile/GameAvatar";
 
 type ExpandMode = "idle" | "lang" | "search" | "notifications";
@@ -56,6 +57,7 @@ export function DynamicUtilityIsland({
   const { user, signInWithGoogle, error: authError, clearError } = useAuth();
   const { toggleProfilePanel, selectedAvatarId } = useUIStore();
   const { complaints } = useLiveComplaints();
+  const { notifications, unreadCount, markRead, markAllRead } = useUserNotifications();
 
   const [mode, setMode] = useState<ExpandMode>("idle");
   const [quickQuery, setQuickQuery] = useState("");
@@ -65,10 +67,7 @@ export function DynamicUtilityIsland({
   const currentLocale =
     SUPPORTED_LOCALES.find((l) => l.code === locale) || SUPPORTED_LOCALES[0];
 
-  const resolvedUpdates = useMemo(
-    () => complaints.filter((c) => c.status === "resolved").slice(0, 3),
-    [complaints]
-  );
+  const recentNotifications = useMemo(() => notifications.slice(0, 4), [notifications]);
 
   const quickResults = useMemo(() => {
     const q = quickQuery.trim().toLowerCase();
@@ -138,19 +137,16 @@ export function DynamicUtilityIsland({
   };
 
   return (
-    <LayoutGroup id={layoutPrefix}>
       <div ref={containerRef} className="relative flex items-center shrink-0">
         {/* Unified Floating Utility Island (exact 44px height & matching radius across header) */}
-        <motion.div
-          layout
-          transition={ISLAND_SPRING}
+        <div
           className={`relative flex h-11 items-center gap-1 px-1.5 rounded-[14px] janvoice-dock-surface transition-colors ${
             mode !== "idle" ? "ring-1 ring-blue-600/25" : ""
           }`}
         >
           {/* 1. Language Switcher Segment (omitted when rendered in the left header zone) */}
           {!hideLanguage && (
-            <motion.div layout transition={ISLAND_SPRING} className="flex items-center">
+            <div className="flex items-center">
             {mode === "lang" ? (
               <>
                 {/* Desktop & Tablet inline Dynamic-Island horizontal selector */}
@@ -232,18 +228,18 @@ export function DynamicUtilityIsland({
                 </span>
               </button>
             )}
-            </motion.div>
+            </div>
           )}
 
           {/* 2. Expandable Quick Search Segment (desktop/tablet) */}
-          <motion.div layout transition={ISLAND_SPRING} className="hidden sm:flex items-center">
+          <div className="hidden sm:flex items-center">
             {mode === "search" ? (
               <motion.form
                 key="search-inline"
                 onSubmit={handleSearchSubmit}
-                initial={{ opacity: 0, width: 32 }}
-                animate={{ opacity: 1, width: "auto" }}
-                exit={{ opacity: 0, width: 32 }}
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
                 transition={ISLAND_SPRING}
                 className="flex items-center gap-1.5 rounded-[9px] bg-background border border-border/90 pl-2.5 pr-1 py-1"
               >
@@ -280,10 +276,10 @@ export function DynamicUtilityIsland({
                 <Search className="h-4 w-4" />
               </button>
             )}
-          </motion.div>
+          </div>
 
           {/* 3. Civic Updates / Notifications Expandable Control */}
-          <motion.div layout transition={ISLAND_SPRING} className="flex items-center">
+          <div className="flex items-center">
             <button
               type="button"
               onClick={() => toggleMode("notifications")}
@@ -296,14 +292,14 @@ export function DynamicUtilityIsland({
               }`}
             >
               <Bell className="h-4 w-4" />
-              {resolvedUpdates.length > 0 && (
+              {unreadCount > 0 && (
                 <span
                   aria-hidden="true"
                   className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500 ring-2 ring-card"
                 />
               )}
             </button>
-          </motion.div>
+          </div>
 
           {/* Subtle Architectural Micro-Divider */}
           <span
@@ -312,7 +308,7 @@ export function DynamicUtilityIsland({
           />
 
           {/* 4. Integrated Auth / User Identity Segment */}
-          <motion.div layout transition={ISLAND_SPRING} className="flex items-center">
+          <div className="flex items-center">
             {user ? (
               <button
                 type="button"
@@ -373,8 +369,8 @@ export function DynamicUtilityIsland({
                 {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
               </button>
             )}
-          </motion.div>
-        </motion.div>
+          </div>
+        </div>
 
         {/* Attached Dynamic Drop Trays (anchored flush underneath the utility island) */}
         <AnimatePresence>
@@ -494,52 +490,79 @@ export function DynamicUtilityIsland({
               transition={ISLAND_SPRING}
               className="absolute right-0 top-[calc(100%+8px)] w-72 sm:w-80 rounded-[14px] border border-border bg-card shadow-[0_14px_36px_-8px_rgba(15,23,42,0.18)] overflow-hidden z-[95]"
             >
-              <div className="px-3.5 py-2.5 border-b border-border/70 flex items-center justify-between">
+            <div className="px-3.5 py-2.5 border-b border-border/70 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      unreadCount > 0 ? "bg-emerald-500" : "bg-muted-foreground/40"
+                    }`}
+                  />
                   <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-foreground">
                     {t.notifications.title}
                   </span>
                 </div>
-                <Link
-                  href="/notifications"
-                  onClick={() => setMode("idle")}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:underline"
-                >
-                  <span>{t.mp.dashboard.viewAll}</span>
-                  <ArrowRight className="h-3 w-3" />
-                </Link>
+                <div className="flex items-center gap-2.5">
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => void markAllRead()}
+                      title="Mark all read"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      <CheckCheck className="h-3 w-3" />
+                      <span>Read</span>
+                    </button>
+                  )}
+                  <Link
+                    href="/notifications"
+                    onClick={() => setMode("idle")}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:underline"
+                  >
+                    <span>{t.mp.dashboard.viewAll}</span>
+                    <ArrowRight className="h-3 w-3" />
+                  </Link>
+                </div>
               </div>
 
               <div className="p-1.5 space-y-0.5">
-                {resolvedUpdates.length > 0 ? (
-                  resolvedUpdates.map((item) => (
-                    <Link
-                      key={item.id}
-                      href="/notifications"
-                      onClick={() => setMode("idle")}
-                      className="flex items-start gap-2.5 px-2.5 py-2 rounded-[9px] hover:bg-muted/85 transition-colors"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-medium text-foreground line-clamp-1">
-                          {item.title || item.description || t.notifications.fallbackTitle}
+                {recentNotifications.length > 0 ? (
+                  recentNotifications.map((item) => {
+                    const href = item.complaintId
+                      ? `/citizen?issue=${encodeURIComponent(item.complaintId)}`
+                      : item.type === "achievement" || item.type === "appreciation"
+                        ? "/profile"
+                        : "/notifications";
+                    return (
+                      <Link
+                        key={item.id}
+                        href={href}
+                        onClick={() => {
+                          if (!item.read) void markRead(item.id);
+                          setMode("idle");
+                        }}
+                        className={`flex items-start gap-2.5 px-2.5 py-2 rounded-[9px] hover:bg-muted/85 transition-colors ${
+                          item.read ? "opacity-75" : ""
+                        }`}
+                      >
+                        <CheckCircle2
+                          className={`h-3.5 w-3.5 mt-0.5 shrink-0 ${
+                            item.read ? "text-muted-foreground" : "text-emerald-600 dark:text-emerald-400"
+                          }`}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-medium text-foreground line-clamp-1">
+                            {item.title}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">
+                            {item.message}
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
-                          <span>{t.notifications.resolvedBadge}</span>
-                          {item.location?.ward && (
-                            <>
-                              <span>·</span>
-                              <span className="truncate">{item.location.ward}</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </Link>
-                  ))
+                      </Link>
+                    );
+                  })
                 ) : (
                   <p className="px-2.5 py-3 text-xs text-muted-foreground">
-                    {t.notifications.emptyTitle}
+                    {user ? t.notifications.emptyTitle : "Sign in to view your notifications."}
                   </p>
                 )}
               </div>
@@ -547,6 +570,5 @@ export function DynamicUtilityIsland({
           )}
         </AnimatePresence>
       </div>
-    </LayoutGroup>
   );
 }

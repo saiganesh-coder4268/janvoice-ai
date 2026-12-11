@@ -14,13 +14,17 @@ const VIZAG_CENTER = { lat: 17.6868, lng: 83.2185 };
 
 function MapController({
   complaints,
+  source,
+  activeComplaint,
   onZoomChange,
 }: {
   complaints: Complaint[];
+  source: "firestore" | "demo";
+  activeComplaint: Complaint | null;
   onZoomChange: (z: number) => void;
 }) {
   const map = useMap();
-  const fittedRef = useRef(false);
+  const fitKeyRef = useRef<string>("");
 
   useEffect(() => {
     if (!map) return;
@@ -35,14 +39,17 @@ function MapController({
   }, [map, onZoomChange]);
 
   useEffect(() => {
-    if (!map || fittedRef.current || complaints.length === 0 || !window.google?.maps) return;
+    if (!map || complaints.length === 0 || !window.google?.maps) return;
+    const key = `${source}:${complaints.length}:${complaints[0]?.id || ""}`;
+    if (fitKeyRef.current === key) return;
+
     const bounds = new window.google.maps.LatLngBounds();
     let hasValidPoints = false;
 
     complaints.forEach((c) => {
       const lat = Number(c.location?.lat);
       const lng = Number(c.location?.lng);
-      if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
+      if (Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)) {
         bounds.extend({ lat, lng });
         hasValidPoints = true;
       }
@@ -50,18 +57,28 @@ function MapController({
 
     if (hasValidPoints) {
       map.fitBounds(bounds, 56);
-      fittedRef.current = true;
+      fitKeyRef.current = key;
     }
-  }, [map, complaints]);
+  }, [map, complaints, source]);
+
+  useEffect(() => {
+    if (!map || !activeComplaint) return;
+    const lat = Number(activeComplaint.location?.lat);
+    const lng = Number(activeComplaint.location?.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)) {
+      map.panTo({ lat, lng });
+    }
+  }, [map, activeComplaint]);
 
   return null;
 }
 
 export default function PublicMapPage() {
   const { t } = useI18n();
-  const { complaints } = useLiveComplaints();
+  const { complaints, source } = useLiveComplaints();
   const [activeComplaint, setActiveComplaint] = useState<Complaint | null>(null);
   const [globalZoom, setGlobalZoom] = useState(13);
+  const mapsApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
 
   const [showLegend, setShowLegend] = useState(true);
   const legendTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -106,21 +123,28 @@ export default function PublicMapPage() {
         onMouseMove={resetLegendTimeout}
         onMouseLeave={() => setShowLegend(false)}
       >
-        <APIProvider apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || ""}>
+        {mapsApiKey ? (
+        <APIProvider apiKey={mapsApiKey}>
           <Map
             defaultCenter={VIZAG_CENTER}
             defaultZoom={13}
-            mapId="DEMO_PUBLIC_MAP_ID"
+            mapId="DEMO_MAP_ID"
             disableDefaultUI={false}
+            onClick={() => setActiveComplaint(null)}
           >
-            <MapController complaints={complaints} onZoomChange={setGlobalZoom} />
+            <MapController
+              complaints={complaints}
+              source={source}
+              activeComplaint={activeComplaint}
+              onZoomChange={setGlobalZoom}
+            />
             {[...complaints]
               .sort((a, b) => {
-                if (a.status === "resolved" && b.status !== "resolved") return 1;
-                if (b.status === "resolved" && a.status !== "resolved") return -1;
+                if (a.status === "resolved" && b.status !== "resolved") return -1;
+                if (b.status === "resolved" && a.status !== "resolved") return 1;
                 return (Number(a.priorityScore) || 0) - (Number(b.priorityScore) || 0);
               })
-              .map((complaint) => {
+              .map((complaint, idx) => {
                 const style = getMarkerStyle(complaint.priorityScore, complaint.status);
                 const markerSize =
                   globalZoom > 13
@@ -129,32 +153,40 @@ export default function PublicMapPage() {
                     ? "w-4 h-4 border-[1.5px]"
                     : "w-3 h-3 border-[1px]";
 
-                const hash = (complaint.id || "").split("").reduce((a, b) => a + b.charCodeAt(0), 0);
-                const latJitter = ((hash % 100) - 50) * 0.00005;
-                const lngJitter = (((hash * 7) % 100) - 50) * 0.00005;
-
                 const lat = Number(complaint.location?.lat);
                 const lng = Number(complaint.location?.lng);
-                if (isNaN(lat) || isNaN(lng)) return null;
+                if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+                  return null;
+                }
+                const isSelected = activeComplaint?.id === complaint.id;
 
                 return (
                   <AdvancedMarker
-                    key={complaint.id}
-                    position={{ lat: lat + latJitter, lng: lng + lngJitter }}
+                    key={complaint.id || `pub-pin-${idx}`}
+                    position={{ lat, lng }}
+                    zIndex={
+                      isSelected
+                        ? 999
+                        : complaint.status === "resolved"
+                        ? 10
+                        : Math.round(Number(complaint.priorityScore) || 50)
+                    }
                     title={complaint.title}
                     onClick={() => setActiveComplaint(complaint)}
                   >
                     <div
-                      className={`${markerSize} rounded-full border-white shadow-lg cursor-pointer hover:scale-110 transition-all`}
+                      className={`relative ${markerSize} rounded-full border-white shadow-lg cursor-pointer transition-transform ${
+                        isSelected ? "scale-125 ring-4 ring-blue-500/50" : "hover:scale-110"
+                      }`}
                       style={{
                         backgroundColor: style.bg,
                         boxShadow: style.glow,
                       }}
                     >
-                      {style.blink && (
+                      {style.blink && complaint.status !== "resolved" && (
                         <div
-                          className="absolute inset-0 rounded-full animate-ping opacity-30"
-                          style={{ backgroundColor: style.bg, animationDuration: "2s" }}
+                          className="pointer-events-none absolute inset-0 rounded-full animate-ping opacity-25"
+                          style={{ backgroundColor: style.bg, animationDuration: "2.4s" }}
                         />
                       )}
                     </div>
@@ -163,6 +195,11 @@ export default function PublicMapPage() {
               })}
           </Map>
         </APIProvider>
+        ) : (
+          <div className="w-full h-full flex items-center justify-center p-8 text-center text-sm text-muted-foreground">
+            Google Maps API key (<code className="mx-1 font-mono">NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code>) is missing.
+          </div>
+        )}
 
         {/* Animated Issue Card Overlay */}
         <AnimatePresence>
@@ -185,7 +222,7 @@ export default function PublicMapPage() {
               <div className="mb-3 pr-6">
                 <h3 className="font-bold text-foreground text-lg leading-tight">{activeComplaint.title}</h3>
                 <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-                  <MapPin className="h-3 w-3 shrink-0" /> {activeComplaint.location.address}
+                  <MapPin className="h-3 w-3 shrink-0" /> {activeComplaint.location?.address || "—"}
                 </p>
               </div>
 

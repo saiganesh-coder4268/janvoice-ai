@@ -10,6 +10,7 @@ import { isDemoMode } from "@/lib/demo/demoData";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { ComplaintTranslator } from "@/components/i18n/ComplaintTranslator";
 import { useCommunityVotes, useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
+import { computeLivePlatformStats } from "@/lib/complaints/stats";
 import {
   CivicCategoryArtwork,
   CivicPinGlyph,
@@ -37,8 +38,11 @@ function CitizenDashboardContent() {
   const { t } = useI18n();
   const searchParams = useSearchParams();
   const focusedIssueId = searchParams.get("issue");
-  const { complaints, loading } = useLiveComplaints();
-  const { votedIds, toggleVote } = useCommunityVotes();
+  const { complaints: rawComplaints, source, loading } = useLiveComplaints();
+  const { votedIds, voteCounts, toggleVote, voteError } = useCommunityVotes();
+  const { scopedComplaints: complaints } = computeLivePlatformStats(rawComplaints, {
+    allowDemoIds: source === "demo",
+  });
   const [activeTab, setActiveTab] = useState<"all" | "pending" | "resolved">("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
 
@@ -106,6 +110,11 @@ function CitizenDashboardContent() {
       </div>
 
       {/* Tabs & Category Filters */}
+      {voteError && (
+        <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-800 dark:text-amber-200">
+          {voteError}
+        </div>
+      )}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-1">
         <div className="flex space-x-8 overflow-x-auto whitespace-nowrap [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           <button
@@ -273,7 +282,7 @@ function CitizenDashboardContent() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => toggleVote(id)}
+                        onClick={() => void toggleVote(id)}
                         className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${
                           isVoted
                             ? "bg-blue-600 text-white border-blue-600"
@@ -282,6 +291,9 @@ function CitizenDashboardContent() {
                       >
                         <ThumbsUp className="w-3 h-3" />
                         <span>{isVoted ? t.citizen.feed.supported : t.citizen.feed.supportIssue}</span>
+                        {(voteCounts[id] || 0) > 0 && (
+                          <span className="tabular-nums opacity-85">({voteCounts[id]})</span>
+                        )}
                       </button>
                     </div>
                     <div className="flex items-center text-xs text-muted-foreground gap-2">

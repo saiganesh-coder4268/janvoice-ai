@@ -475,6 +475,40 @@ export class LivingCityDirector {
     });
   }
 
+  private async warmGroupTexturesAsync(
+    rootObj: THREE.Object3D,
+    yieldFrame: () => Promise<void>
+  ) {
+    const texSet = new Set<THREE.Texture>();
+    rootObj.traverse((obj) => {
+      const m = (obj as THREE.Mesh).material;
+      if (!m) return;
+      const mats = Array.isArray(m) ? m : [m];
+      for (const mat of mats) {
+        const std = mat as THREE.MeshStandardMaterial;
+        for (const t of [
+          std.map,
+          std.normalMap,
+          std.roughnessMap,
+          std.aoMap,
+          std.bumpMap,
+          std.emissiveMap,
+        ]) {
+          if (t) texSet.add(t);
+        }
+      }
+    });
+    let idx = 0;
+    for (const tex of texSet) {
+      if (this.disposed) return;
+      this.renderer.initTexture(tex);
+      idx++;
+      if (idx % 3 === 0) {
+        await yieldFrame();
+      }
+    }
+  }
+
   private async loadStage2Async(maxAniso: number) {
     if (this.disposed) return;
     const yieldFrame = () =>
@@ -483,12 +517,34 @@ export class LivingCityDirector {
     await yieldFrame();
     if (this.disposed) return;
 
-    // Wave 2A — Preload Ch3->Ch4 Oversight Office early alongside Ch5 barriers & cornices so Ch4 arrival has 0ms freeze
-    await Promise.all([
-      this.district.prebuildStage2CriticalAsync(maxAniso),
-      this.officeRig.loadOfficeAsync(),
+    // Wave 2A — Preload Ch3->Ch4 Oversight Office alongside Ch5 barriers & cornices before Ch3 camera arrival
+    await this.district.prebuildStage2CriticalAsync(maxAniso);
+    if (this.disposed) return;
+    await yieldFrame();
+
+    await this.officeRig.loadOfficeAsync();
+    if (this.disposed) return;
+
+    const [laptopAsset, clipboardAsset] = await Promise.all([
+      loadNormalizedEnvAsset("/story/assets/city/classic_laptop.glb", { targetHeightMeters: 0.26, maxAnisotropy: maxAniso, castShadow: false }),
+      loadNormalizedEnvAsset("/story/assets/city/clipboard.glb", { targetHeightMeters: 0.025, maxAnisotropy: maxAniso, castShadow: false }),
     ]);
     if (this.disposed) return;
+    laptopAsset.group.position.set(22.24, 4.76, -34.56);
+    laptopAsset.group.rotation.y = 0.98;
+    clipboardAsset.group.position.set(22.58, 4.76, -33.24);
+    clipboardAsset.group.rotation.y = -0.32;
+    this.officeRig.root.add(laptopAsset.group, clipboardAsset.group);
+    await yieldFrame();
+
+    // Upload all Oversight Office textures and pre-compile its shaders before entering Scene 03
+    const prevOfficeVis = this.officeRig.root.visible;
+    this.officeRig.root.visible = true;
+    await this.warmGroupTexturesAsync(this.officeRig.root, yieldFrame);
+    if (this.disposed) return;
+    await this.renderer.compileAsync(this.officeRig.root, this.camera, this.scene);
+    if (this.disposed) return;
+    this.officeRig.root.visible = prevOfficeVis;
     await yieldFrame();
 
     const remyRig = await loadMixamoActor("/story/assets/characters/pedestrian_remy.glb", 1.76);
@@ -547,37 +603,23 @@ export class LivingCityDirector {
     this.pedestrian = remyRig;
     this.repairWorker = crewRig;
 
-    // Compile only officeRig shaders (Remy/Crew share Josh's already-compiled skinned MeshStandardMaterial GLSL program)
-    const prevOfficeVis = this.officeRig.root.visible;
-    this.officeRig.root.visible = true;
-    await this.renderer.compileAsync(this.officeRig.root, this.camera, this.scene);
+    // Upload Remy/Crew textures & compile shaders ahead of Scene 05
+    await this.warmGroupTexturesAsync(remyRig.root, yieldFrame);
+    await this.renderer.compileAsync(remyRig.root, this.camera, this.scene);
     if (this.disposed) return;
-    this.officeRig.root.visible = prevOfficeVis;
 
     this.applySceneFrame(this.smoothProgress, this.simElapsed, true);
     if (typeof window !== "undefined") {
       (window as unknown as { __STORY_STAGE2_DONE__?: boolean }).__STORY_STAGE2_DONE__ = true;
     }
 
-    // Wave 2B — Stream remaining neighborhood props immediately on next idle frame without stalling scroll
-    await yieldFrame();
-    if (this.disposed) return;
-
-    const [laptopAsset, clipboardAsset] = await Promise.all([
-      loadNormalizedEnvAsset("/story/assets/city/classic_laptop.glb", { targetHeightMeters: 0.26, maxAnisotropy: maxAniso, castShadow: false }),
-      loadNormalizedEnvAsset("/story/assets/city/clipboard.glb", { targetHeightMeters: 0.025, maxAnisotropy: maxAniso, castShadow: false }),
-    ]);
-    if (this.disposed) return;
-    laptopAsset.group.position.set(22.24, 4.76, -34.56);
-    laptopAsset.group.rotation.y = 0.98;
-    clipboardAsset.group.position.set(22.58, 4.76, -33.24);
-    clipboardAsset.group.rotation.y = -0.32;
-    this.officeRig.root.add(laptopAsset.group, clipboardAsset.group);
-
+    // Wave 2B — Stream remaining neighborhood props across idle slices and warm GPU textures cleanly
     await yieldFrame();
     if (this.disposed) return;
 
     await this.district.prebuildStage2Async(maxAniso);
+    if (this.disposed) return;
+    await this.warmGroupTexturesAsync(this.district.root, yieldFrame);
     if (this.disposed) return;
 
     if (this.smoothedDirtyNeeded()) {
@@ -816,7 +858,7 @@ export class LivingCityDirector {
       const wWalk = Math.max(wS1Walk, wMWalk);
 
       const wLook =
-        smoothstep(0.125, 0.145, clampedP) * (1 - smoothstep(0.17, 0.195, clampedP)) * 0.2;
+        smoothstep(0.115, 0.145, clampedP) * (1 - smoothstep(0.175, 0.21, clampedP)) * 0.78;
       const wTexting = phoneHoldW;
       const wStand = Math.max(0.001, 1 - Math.min(1, wWalk + wLook + wTexting));
       const sumW = Math.max(0.001, wWalk + wLook + wTexting + wStand);

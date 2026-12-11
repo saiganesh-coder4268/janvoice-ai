@@ -1,4 +1,5 @@
 import TopBar, { Tab } from "@/components/layout/TopBar";
+import { MPRouteGuard } from "@/components/auth/MPRouteGuard";
 
 const mpTabs: Tab[] = [
   { name: "Dashboard", href: "/mp", i18nKey: "dashboard" },
@@ -13,7 +14,7 @@ export default function MPLayout({ children }: { children: React.ReactNode }) {
     <div className="flex flex-col h-screen bg-muted overflow-hidden">
       <TopBar tabs={mpTabs} />
       <main className="flex-1 flex overflow-hidden">
-        {children}
+        <MPRouteGuard>{children}</MPRouteGuard>
       </main>
     </div>
   );

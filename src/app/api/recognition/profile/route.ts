@@ -8,6 +8,7 @@ import {
   invalidateRecognitionServerCache,
   patchAuthenticatedUserDoc,
   resolveVerifiedCaller,
+  syncPublicProfileDoc,
 } from "@/lib/recognition/serverData";
 import { RecognitionProfileResponse } from "@/lib/recognition/types";
 import { GAME_AVATAR_IDS } from "@/components/profile/GameAvatar";
@@ -24,11 +25,17 @@ async function handleProfileRead(
 ) {
   try {
     const caller = await resolveVerifiedCaller(req, demoUid);
-    const targetUid = requestedUid || caller?.uid || "demo_user_vizag";
+    const targetUid = requestedUid || caller?.uid || null;
+    if (!targetUid) {
+      return NextResponse.json(
+        { error: "Sign in or specify a public contributor identifier." },
+        { status: 400 }
+      );
+    }
     const isOwnProfile = Boolean(caller && caller.uid === targetUid);
     const allowSandboxMerge = Boolean(caller?.isDemoCaller && isOwnProfile);
 
-    const { complaints, aiAnalyses, votes, dataSource } =
+    const { complaints, aiAnalyses, votes, appreciations, dataSource } =
       await fetchServerRecognitionInputs(
         allowSandboxMerge ? demoComplaints : [],
         allowSandboxMerge
@@ -52,6 +59,7 @@ async function handleProfileRead(
       complaints,
       aiAnalyses,
       votes,
+      appreciations,
       userPrefsMap,
       dataSource,
       viewerUid: caller?.uid || null,
@@ -85,6 +93,7 @@ async function handleProfileRead(
       earnedPoints: r.totalPoints,
       hasEvidence: r.hasEvidence,
       corroborated: r.corroborated,
+      reasons: r.reasons || [],
     }));
 
     const payload: RecognitionProfileResponse = {
@@ -195,6 +204,31 @@ export async function PATCH(req: Request) {
     const persisted = caller.idToken
       ? await patchAuthenticatedUserDoc(caller.uid, caller.idToken, sanitizedUpdates)
       : false;
+    if (caller.idToken) {
+      const existing = await fetchAuthenticatedUserDoc(caller.uid, caller.idToken);
+      await syncPublicProfileDoc(caller.uid, caller.idToken, {
+        displayName:
+          (typeof sanitizedUpdates.name === "string"
+            ? sanitizedUpdates.name
+            : existing?.displayName) || caller.displayName,
+        publicUsername:
+          typeof sanitizedUpdates.publicUsername === "string"
+            ? sanitizedUpdates.publicUsername
+            : existing?.publicUsername,
+        avatarId:
+          typeof sanitizedUpdates.avatarId === "string"
+            ? sanitizedUpdates.avatarId
+            : existing?.avatarId,
+        isPublicProfile:
+          typeof sanitizedUpdates.isPublicProfile === "boolean"
+            ? sanitizedUpdates.isPublicProfile
+            : existing?.isPublicProfile,
+        showActivityPublic:
+          typeof sanitizedUpdates.showActivityPublic === "boolean"
+            ? sanitizedUpdates.showActivityPublic
+            : existing?.showActivityPublic,
+      }).catch(() => {});
+    }
     invalidateRecognitionServerCache(caller.uid);
 
     return NextResponse.json({

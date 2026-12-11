@@ -7,6 +7,8 @@ import { Lightbulb, MapPin, X, Info } from "lucide-react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
+import { useAuth } from "@/lib/auth/AuthContext";
+import { computeLivePlatformStats } from "@/lib/complaints/stats";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { ComplaintTranslator } from "@/components/i18n/ComplaintTranslator";
 
@@ -60,10 +62,14 @@ function MapController({ center, zoom, complaints, onZoomChange }: { center: { l
 
 export default function MPDashboard() {
   const { t } = useI18n();
-  const { complaints: liveComplaints } = useLiveComplaints();
+  const { firebaseUser } = useAuth();
+  const { complaints: rawComplaints, source, loading: complaintsLoading } = useLiveComplaints();
+  const { scopedComplaints } = computeLivePlatformStats(rawComplaints, {
+    allowDemoIds: source === "demo",
+  });
   const complaints = useMemo(
-    () => [...liveComplaints].sort((a, b) => (Number(b.priorityScore) || 0) - (Number(a.priorityScore) || 0)),
-    [liveComplaints]
+    () => [...scopedComplaints].sort((a, b) => (Number(b.priorityScore) || 0) - (Number(a.priorityScore) || 0)),
+    [scopedComplaints]
   );
   const [activeCenter, setActiveCenter] = useState<{ lat: number, lng: number } | null>(null);
   const [activeComplaint, setActiveComplaint] = useState<Complaint | null>(null);
@@ -73,7 +79,7 @@ export default function MPDashboard() {
 
   const [insights, setInsights] = useState<string[] | null>(null);
   const hasFetchedInsightsRef = useRef(false);
-  const loadingInsights = insights === null;
+  const loadingInsights = !complaintsLoading && complaints.length > 0 && insights === null;
 
   const resetLegendTimeout = () => {
     setShowLegend(true);
@@ -106,28 +112,33 @@ export default function MPDashboard() {
       ];
     };
 
-    fetch('/api/recommendations', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ complaints: complaints.slice(0, 15) })
-    })
-      .then((res) => res.json())
-      .then((data) => {
+    (async () => {
+      try {
+        const token = firebaseUser ? await firebaseUser.getIdToken() : null;
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const res = await fetch("/api/recommendations", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ complaints: complaints.slice(0, 15) }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
         if (cancelled) return;
         if (Array.isArray(data.recommendations) && data.recommendations.length > 0) {
           setInsights(data.recommendations);
         } else {
           setInsights(buildFallbackInsights());
         }
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) setInsights(buildFallbackInsights());
-      });
+      }
+    })();
 
     return () => {
       cancelled = true;
     };
-  }, [complaints]);
+  }, [complaints, firebaseUser]);
 
   const getMarkerStyle = (score: number | string, status: string) => {
     const priorityScore = Number(score) || 0;

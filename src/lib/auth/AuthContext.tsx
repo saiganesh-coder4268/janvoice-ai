@@ -59,6 +59,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const clearError = useCallback(() => setError(null), []);
 
   const signInAsDemo = useCallback((role: "citizen" | "mp" = "citizen") => {
+    if (!isDemoMode()) {
+      setError("Demo sandbox mode is disabled in this environment.");
+      return;
+    }
     const demoProfile = role === "mp" ? DEMO_MP_USER : DEMO_USER;
     setUser(demoProfile);
     setIsDemo(true);
@@ -71,29 +75,32 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     let cancelled = false;
     const checkDemoMode = isDemoMode();
 
-    // Defer local demo hydration out of synchronous effect body
+    // Only hydrate localStorage demo persona when NEXT_PUBLIC_DEMO_MODE=true
     if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("janvoice_demo_logged_in_user");
-      if (saved) {
-        Promise.resolve().then(() => {
-          if (cancelled) return;
-          try {
-            const parsed = JSON.parse(saved);
-            setUser(parsed);
-            if (typeof parsed?.uid === "string" && parsed.uid.startsWith("demo_")) {
+      if (!checkDemoMode) {
+        try {
+          localStorage.removeItem("janvoice_demo_logged_in_user");
+        } catch {}
+      } else {
+        const saved = localStorage.getItem("janvoice_demo_logged_in_user");
+        if (saved) {
+          Promise.resolve().then(() => {
+            if (cancelled) return;
+            try {
+              const parsed = JSON.parse(saved);
+              setUser(parsed);
               setIsDemo(true);
-            }
-          } catch {}
-          setLoading(false);
-        });
-        return () => {
-          cancelled = true;
-        };
-      }
-      if (checkDemoMode) {
+            } catch {}
+            setLoading(false);
+          });
+          return () => {
+            cancelled = true;
+          };
+        }
         Promise.resolve().then(() => {
           if (cancelled) return;
           setUser(DEMO_USER);
+          setIsDemo(true);
           setLoading(false);
         });
         return () => {
@@ -105,7 +112,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (!auth || typeof auth.onAuthStateChanged !== "function") {
       Promise.resolve().then(() => {
         if (cancelled) return;
-        setUser(DEMO_USER);
+        setUser(checkDemoMode ? DEMO_USER : null);
         setLoading(false);
       });
       return () => {
@@ -139,6 +146,20 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                     { merge: true }
                   ).catch(() => {});
                 }
+                const publicProfileRef = doc(db, "publicProfiles", fbUser.uid);
+                await setDoc(
+                  publicProfileRef,
+                  {
+                    uid: fbUser.uid,
+                    displayName: existing.name || fbUser.displayName || "Citizen",
+                    avatarId: existing.avatarId || null,
+                    publicUsername: existing.publicUsername || null,
+                    isPublicProfile: existing.isPublicProfile ?? true,
+                    showActivityPublic: existing.showActivityPublic ?? true,
+                    updatedAt: new Date(),
+                  },
+                  { merge: true }
+                ).catch(() => {});
                 setUser({
                   ...existing,
                   isPublicProfile: existing.isPublicProfile ?? true,
@@ -155,6 +176,20 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                   createdAt: new Date(),
                 };
                 await setDoc(userDocRef, newUser).catch(() => {});
+                const publicProfileRef = doc(db, "publicProfiles", fbUser.uid);
+                await setDoc(
+                  publicProfileRef,
+                  {
+                    uid: fbUser.uid,
+                    displayName: newUser.name,
+                    avatarId: null,
+                    publicUsername: null,
+                    isPublicProfile: true,
+                    showActivityPublic: true,
+                    updatedAt: new Date(),
+                  },
+                  { merge: true }
+                ).catch(() => {});
                 setUser(newUser);
               }
             } else {
@@ -187,9 +222,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setLoading(false);
       },
       (authError) => {
-        console.warn("Auth state change error, falling back to demo mode:", authError);
-        setUser(DEMO_USER);
-        setIsDemo(true);
+        console.warn("Auth state change error:", authError);
+        if (isDemoMode()) {
+          setUser(DEMO_USER);
+          setIsDemo(true);
+        } else {
+          setFirebaseUser(null);
+          setUser(null);
+          setIsDemo(false);
+          setError("Authentication state could not be verified.");
+        }
         setLoading(false);
       }
     );
@@ -210,35 +252,44 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     try {
       await signInWithPopup(auth, provider);
     } catch (err: unknown) {
-      console.warn("Google sign-in error, falling back to demo mode:", err);
-      const authErr = err as { code?: string };
+      const authErr = err as { code?: string; message?: string };
       if (authErr?.code === "auth/popup-closed-by-user") return;
-      // Auto-fallback to Demo user so user is never blocked
-      signInAsDemo("citizen");
-      setError("Switched to Demo Mode (Firebase login unavailable in current environment)");
+      if (isDemoMode()) {
+        signInAsDemo("citizen");
+        setError("Switched to Demo Mode (sandbox fallback active)");
+        return;
+      }
+      const message = authErr?.message || "Google sign-in failed. Please try again.";
+      setError(message);
+      throw new Error(message);
     }
   }, [signInAsDemo]);
 
   const signInWithEmail = useCallback(async (email: string, password: string) => {
     setError(null);
+    const normalized = email.trim().toLowerCase();
     if (isDemoMode() || !auth || !auth.app) {
-      // Demo authentication: if email has 'mp', login as MP
-      const role = email.toLowerCase().includes("mp") ? "mp" : "citizen";
+      if (!isDemoMode()) {
+        throw new Error("Authentication service is unavailable.");
+      }
+      const role = normalized === "mp@vizag.gov.in" ? "mp" : "citizen";
       signInAsDemo(role);
       return;
     }
 
     try {
-      await signInWithEmailAndPassword(auth, email, password);
+      await signInWithEmailAndPassword(auth, normalized, password);
     } catch (err: unknown) {
       const authErr = err as { code?: string; message?: string };
-      // If it's a demo credential or network issue, fallback to demo mode
-      if (email.includes("mp@") || email.includes("demo@") || authErr?.code === "auth/network-request-failed") {
-        const role = email.toLowerCase().includes("mp") ? "mp" : "citizen";
+      // Demo credential fallback is strictly restricted to NEXT_PUBLIC_DEMO_MODE=true
+      if (isDemoMode() && (normalized === "mp@vizag.gov.in" || normalized === "demo@vizag.gov.in")) {
+        const role = normalized === "mp@vizag.gov.in" ? "mp" : "citizen";
         signInAsDemo(role);
         return;
       }
-      throw new Error(authErr?.message || "Failed to sign in.");
+      const message = authErr?.message || "Invalid email or password.";
+      setError(message);
+      throw new Error(message);
     }
   }, [signInAsDemo]);
 
@@ -260,7 +311,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     async (newName: string) => {
       if (!user) return;
       setUser((prev) => (prev ? { ...prev, name: newName } : prev));
-      if (typeof window !== "undefined") {
+      if (typeof window !== "undefined" && isDemoMode()) {
         const updated = { ...user, name: newName };
         localStorage.setItem("janvoice_demo_logged_in_user", JSON.stringify(updated));
       }
@@ -270,6 +321,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           if (db && typeof db.type === "string") {
             const userDocRef = doc(db, "users", auth.currentUser.uid);
             await setDoc(userDocRef, { name: newName }, { merge: true });
+            const publicRef = doc(db, "publicProfiles", auth.currentUser.uid);
+            await setDoc(
+              publicRef,
+              { uid: auth.currentUser.uid, displayName: newName, updatedAt: new Date() },
+              { merge: true }
+            ).catch(() => {});
           }
         } catch {}
       }
@@ -281,7 +338,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     async (avatarId: string) => {
       if (!user) return;
       setUser((prev) => (prev ? { ...prev, avatarId } : prev));
-      if (typeof window !== "undefined") {
+      if (typeof window !== "undefined" && isDemoMode()) {
         const updated = { ...user, avatarId };
         localStorage.setItem("janvoice_demo_logged_in_user", JSON.stringify(updated));
       }
@@ -289,6 +346,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         try {
           const userDocRef = doc(db, "users", auth.currentUser.uid);
           await setDoc(userDocRef, { avatarId }, { merge: true });
+          const publicRef = doc(db, "publicProfiles", auth.currentUser.uid);
+          await setDoc(
+            publicRef,
+            { uid: auth.currentUser.uid, avatarId, updatedAt: new Date() },
+            { merge: true }
+          ).catch(() => {});
         } catch {}
       }
     },

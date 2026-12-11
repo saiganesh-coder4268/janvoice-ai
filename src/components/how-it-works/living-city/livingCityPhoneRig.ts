@@ -81,9 +81,9 @@ export function attachLivingCityPhoneRig(
 
   phoneGroup.add(chassis, display, camBump);
 
-  // Seated cleanly in palm (+Z = 5.25 so back casing rests behind all curled fingertips & front OLED glass stays 100% clear in Ch2 & Ch6)
-  phoneGroup.position.set(-0.25, 10.6, 5.25);
-  phoneGroup.rotation.set(0.16, 0.06, -0.04);
+  // Snug, natural palm seating inside curled right hand (well within wrist/palm bounds)
+  phoneGroup.position.set(0.08, 8.75, 2.75);
+  phoneGroup.rotation.set(0.08, 0.04, -0.02);
   phoneGroup.visible = false;
 
   if (rightHand) {
@@ -94,14 +94,14 @@ export function attachLivingCityPhoneRig(
 
   const screenFillLight = new THREE.PointLight("#9ac8ff", 0, 0.85, 1.0);
 
-  // Relax deep Mixamo texting fist slightly behind phone chassis so fingertips never pierce the OLED glass
+  // Relax deep Mixamo texting fist slightly only to fit the chassis cleanly without backward hyperextension
   const palmCradleBones = [
     "righthandindex1",
     "righthandmiddle1",
     "righthandring1",
   ].map(getBone);
 
-  const distalUncurlBones = [
+  const distalCurlBones = [
     "righthandindex2",
     "righthandindex3",
     "righthandmiddle2",
@@ -110,19 +110,17 @@ export function attachLivingCityPhoneRig(
     "righthandring3",
   ].map(getBone);
 
-  const thumb1 = getBone("righthandthumb1");
-  const thumb2 = getBone("righthandthumb2");
+  // Natural real-world smartphone documentation reach:
+  // extends right upper arm & forearm forward, angles wrist stably toward road hazard
+  // while keeping head/neck comfortably angled (not buried into chest).
+  const armReachDeltaQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.34, 0.14, 0.06));
+  const forearmExtendDeltaQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, 0.05, -0.14));
+  const handOrientDeltaQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.22, 0.1, 0.08));
+  const neckSteadyDeltaQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.14, 0.04, 0));
+  const headSteadyDeltaQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.1, 0, 0));
 
-  // Minimal natural human posture check-phone lift (keep forearm Y torsion gentle so suit sleeve cuff stays smooth)
-  const armReachDeltaQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.14, 0.08, -0.04));
-  const forearmSupinateDeltaQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.06, -0.05));
-  const handOrientDeltaQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0.14, -0.02));
-  const gentleCradleQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.08, 0, 0));
-  const openBehindPhoneQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.56, 0, 0));
-
-  // Subtle lower-right thumb tap onto "Submit Report" without crossing screen text
-  const thumbTap1Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.08, -0.12, 0.1));
-  const thumbTap2Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.06, -0.06, 0.06));
+  const gentleCradleQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.04, 0, 0));
+  const snugBackGripQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.18, 0, 0));
 
   const tmpQ = new THREE.Quaternion();
   const phoneWorld = new THREE.Vector3();
@@ -133,6 +131,7 @@ export function attachLivingCityPhoneRig(
     update: (phoneActiveW, waveStrength, tapProgress = 0, forceVisible = false) => {
       const show = forceVisible || phoneActiveW > 0.14;
       phoneGroup.visible = show;
+      void tapProgress;
 
       const scaleFade = forceVisible ? 1 : smoothstep(0.14, 0.25, phoneActiveW);
       const s = Math.max(0.001, scaleFade);
@@ -141,17 +140,26 @@ export function attachLivingCityPhoneRig(
       if (show && phoneActiveW > 0.14) {
         const w = clamp01((phoneActiveW - 0.14) / 0.56);
 
+        // Clean single-frame relative adjustments applied on top of restored pure clip pose
         if (rightArm) {
           tmpQ.copy(rightArm.quaternion).multiply(armReachDeltaQ);
           rightArm.quaternion.slerp(tmpQ, w);
         }
         if (rightForeArm) {
-          tmpQ.copy(rightForeArm.quaternion).multiply(forearmSupinateDeltaQ);
+          tmpQ.copy(rightForeArm.quaternion).multiply(forearmExtendDeltaQ);
           rightForeArm.quaternion.slerp(tmpQ, w);
         }
         if (rightHand) {
           tmpQ.copy(rightHand.quaternion).multiply(handOrientDeltaQ);
           rightHand.quaternion.slerp(tmpQ, w);
+        }
+        if (actor.neckBone) {
+          tmpQ.copy(actor.neckBone.quaternion).multiply(neckSteadyDeltaQ);
+          actor.neckBone.quaternion.slerp(tmpQ, w);
+        }
+        if (actor.headBone) {
+          tmpQ.copy(actor.headBone.quaternion).multiply(headSteadyDeltaQ);
+          actor.headBone.quaternion.slerp(tmpQ, w);
         }
 
         palmCradleBones.forEach((fb) => {
@@ -160,23 +168,11 @@ export function attachLivingCityPhoneRig(
           fb.quaternion.slerp(tmpQ, w);
         });
 
-        distalUncurlBones.forEach((fb) => {
+        distalCurlBones.forEach((fb) => {
           if (!fb) return;
-          tmpQ.copy(fb.quaternion).multiply(openBehindPhoneQ);
+          tmpQ.copy(fb.quaternion).multiply(snugBackGripQ);
           fb.quaternion.slerp(tmpQ, w);
         });
-
-        const pressPulse =
-          tapProgress <= 0 ? 0 : Math.sin(clamp01((tapProgress - 0.08) / 0.58) * Math.PI);
-
-        if (thumb1 && pressPulse > 0.01) {
-          tmpQ.copy(thumb1.quaternion).multiply(thumbTap1Q);
-          thumb1.quaternion.slerp(tmpQ, w * pressPulse * 0.7);
-        }
-        if (thumb2 && pressPulse > 0.01) {
-          tmpQ.copy(thumb2.quaternion).multiply(thumbTap2Q);
-          thumb2.quaternion.slerp(tmpQ, w * pressPulse * 0.6);
-        }
       }
 
       phoneGroup.updateWorldMatrix(true, true);

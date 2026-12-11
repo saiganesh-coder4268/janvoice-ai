@@ -185,10 +185,11 @@ export async function fetchProfileData(params: {
   firebaseUser?: FirebaseUser | null;
 }): Promise<RecognitionProfileResponse> {
   const headers = await buildAuthHeaders(params.firebaseUser);
-  const demoComplaints = params.demoUid ? getDemoComplaintsFromStorage() : [];
-  const hints = getLocalAppliedProfileHints();
+  const demoComplaints =
+    params.demoUid && isDemoMode() ? getDemoComplaintsFromStorage() : [];
+  const hints = isDemoMode() ? getLocalAppliedProfileHints() : {};
 
-  if (params.demoUid && demoComplaints.length > 0) {
+  if (params.demoUid && isDemoMode() && demoComplaints.length > 0) {
     const res = await fetch("/api/recognition/profile", {
       method: "POST",
       headers,
@@ -286,4 +287,26 @@ export async function patchProfilePreferencesClient(params: {
   }
   emitRecognitionRefresh();
   return res.json();
+}
+
+export async function toggleContributorAppreciationClient(params: {
+  targetUid: string;
+  firebaseUser?: FirebaseUser | null;
+  demoUid?: string;
+}): Promise<{ ok: boolean; appreciated: boolean; appreciationCount: number }> {
+  const headers = await buildAuthHeaders(params.firebaseUser);
+  const res = await fetch("/api/recognition/appreciate", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      targetUid: params.targetUid,
+      demoUid: params.demoUid,
+    }),
+  });
+  const payload = await res.json().catch(() => ({ error: "Unable to record appreciation" }));
+  if (!res.ok) {
+    throw new Error(payload.error || `Appreciation request failed (${res.status})`);
+  }
+  emitRecognitionRefresh();
+  return payload as { ok: boolean; appreciated: boolean; appreciationCount: number };
 }

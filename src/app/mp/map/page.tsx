@@ -11,39 +11,59 @@ import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
 
 const VIZAG_CENTER = { lat: 17.6868, lng: 83.2185 };
 
-function MapBoundsFitter({ complaints }: { complaints: Complaint[] }) {
+function MapBoundsFitter({
+  complaints,
+  source,
+  activeComplaint,
+}: {
+  complaints: Complaint[];
+  source: "firestore" | "demo";
+  activeComplaint: Complaint | null;
+}) {
   const map = useMap();
-  const fittedRef = useRef(false);
+  const fitKeyRef = useRef<string>("");
 
   useEffect(() => {
-    if (map && !fittedRef.current && complaints && complaints.length > 0 && window.google?.maps) {
-      const bounds = new window.google.maps.LatLngBounds();
-      let hasValidPoints = false;
+    if (!map || !complaints || complaints.length === 0 || !window.google?.maps) return;
+    const key = `${source}:${complaints.length}:${complaints[0]?.id || ""}`;
+    if (fitKeyRef.current === key) return;
 
-      complaints.forEach((c) => {
-        const lat = Number(c.location?.lat);
-        const lng = Number(c.location?.lng);
-        if (!isNaN(lat) && !isNaN(lng) && lat !== 0 && lng !== 0) {
-          bounds.extend({ lat, lng });
-          hasValidPoints = true;
-        }
-      });
+    const bounds = new window.google.maps.LatLngBounds();
+    let hasValidPoints = false;
 
-      if (hasValidPoints) {
-        map.fitBounds(bounds, 50);
-        fittedRef.current = true;
+    complaints.forEach((c) => {
+      const lat = Number(c.location?.lat);
+      const lng = Number(c.location?.lng);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)) {
+        bounds.extend({ lat, lng });
+        hasValidPoints = true;
       }
+    });
+
+    if (hasValidPoints) {
+      map.fitBounds(bounds, 50);
+      fitKeyRef.current = key;
     }
-  }, [map, complaints]);
+  }, [map, complaints, source]);
+
+  useEffect(() => {
+    if (!map || !activeComplaint) return;
+    const lat = Number(activeComplaint.location?.lat);
+    const lng = Number(activeComplaint.location?.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)) {
+      map.panTo({ lat, lng });
+    }
+  }, [map, activeComplaint]);
 
   return null;
 }
 
 export default function FullMapPage() {
   const { t } = useI18n();
-  const { complaints, loading } = useLiveComplaints();
+  const { complaints, source, loading } = useLiveComplaints();
   const [activeComplaint, setActiveComplaint] = useState<Complaint | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
+  const mapsApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
 
   const getPriorityColor = (priorityScore: number, status: string) => {
     if (status === "resolved") return "#00FF40";
@@ -65,42 +85,64 @@ export default function FullMapPage() {
 
   return (
     <div className="flex-1 relative bg-muted h-full w-full overflow-hidden">
-      <APIProvider apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || ""}>
+      {mapsApiKey ? (
+      <APIProvider apiKey={mapsApiKey}>
         <Map
           defaultCenter={VIZAG_CENTER}
           defaultZoom={13}
-          mapId="DEMO_FULL_MAP_ID"
+          mapId="DEMO_MAP_ID"
           disableDefaultUI={false}
+          onClick={() => setActiveComplaint(null)}
         >
-          <MapBoundsFitter complaints={complaints} />
-          {complaints.map((complaint) => {
-            const hash = (complaint.id || "").split("").reduce((a, b) => a + b.charCodeAt(0), 0);
-            const latJitter = ((hash % 100) - 50) * 0.00005;
-            const lngJitter = (((hash * 7) % 100) - 50) * 0.00005;
+          <MapBoundsFitter complaints={complaints} source={source} activeComplaint={activeComplaint} />
+          {[...complaints]
+            .sort((a, b) => {
+              if (a.status === "resolved" && b.status !== "resolved") return -1;
+              if (b.status === "resolved" && a.status !== "resolved") return 1;
+              return (Number(a.priorityScore) || 0) - (Number(b.priorityScore) || 0);
+            })
+            .map((complaint, idx) => {
+              const lat = Number(complaint.location?.lat);
+              const lng = Number(complaint.location?.lng);
+              if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+                return null;
+              }
+              const score = Number(complaint.priorityScore) || 0;
+              const isSelected = activeComplaint?.id === complaint.id;
 
-            return (
-              <AdvancedMarker
-                key={complaint.id}
-                position={{
-                  lat: Number(complaint.location.lat) + latJitter,
-                  lng: Number(complaint.location.lng) + lngJitter,
-                }}
-                title={complaint.title}
-                onClick={() => {
-                  setIsExpanded(false);
-                  setActiveComplaint(complaint);
-                }}
-              >
-                <Pin
-                  background={getPriorityColor(complaint.priorityScore, complaint.status)}
-                  borderColor={getPriorityColor(complaint.priorityScore, complaint.status)}
-                  glyphColor="#fff"
-                />
-              </AdvancedMarker>
-            );
-          })}
+              return (
+                <AdvancedMarker
+                  key={complaint.id || `mp-pin-${idx}`}
+                  position={{ lat, lng }}
+                  zIndex={
+                    isSelected
+                      ? 999
+                      : complaint.status === "resolved"
+                      ? 10
+                      : Math.round(score)
+                  }
+                  title={complaint.title}
+                  onClick={() => {
+                    setIsExpanded(false);
+                    setActiveComplaint(complaint);
+                  }}
+                >
+                  <Pin
+                    background={getPriorityColor(score, complaint.status)}
+                    borderColor={isSelected ? "#2563eb" : getPriorityColor(score, complaint.status)}
+                    glyphColor="#fff"
+                    scale={isSelected ? 1.25 : 1}
+                  />
+                </AdvancedMarker>
+              );
+            })}
         </Map>
       </APIProvider>
+      ) : (
+        <div className="w-full h-full flex items-center justify-center p-8 text-center text-sm text-muted-foreground">
+          Google Maps API key (<code className="mx-1 font-mono">NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code>) is missing.
+        </div>
+      )}
 
       {/* Slide-out Issue Panel */}
       <AnimatePresence>
@@ -158,8 +200,8 @@ export default function FullMapPage() {
                   <p className="text-muted-foreground text-xs mb-1 flex items-center gap-1.5">
                     <MapPin size={14} /> {t.common.location}
                   </p>
-                  <p className="font-medium text-foreground line-clamp-2" title={activeComplaint.location.address}>
-                    {activeComplaint.location.address}
+                  <p className="font-medium text-foreground line-clamp-2" title={activeComplaint.location?.address}>
+                    {activeComplaint.location?.address || "—"}
                   </p>
                 </div>
               </div>
@@ -181,9 +223,9 @@ export default function FullMapPage() {
                 </span>
                 <span
                   className={`px-3 py-1.5 rounded-full text-xs font-semibold border flex items-center gap-1 ${
-                    activeComplaint.priorityScore >= 70
+                    Number(activeComplaint.priorityScore) >= 70
                       ? "bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/20"
-                      : activeComplaint.priorityScore >= 45
+                      : Number(activeComplaint.priorityScore) >= 45
                       ? "bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/20"
                       : "bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/20"
                   }`}

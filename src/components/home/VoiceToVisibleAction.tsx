@@ -444,7 +444,7 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
       ctxRevert?.();
       scrollTriggerRef.current = null;
     };
-  }, [useDesktopPinned, story]);
+  }, [useDesktopPinned, story.mode, story.primary.id, story.lifecycleMaxIndex, story.primary.priorityScore]);
 
   const jumpToStage = useCallback((idx: 0 | 1 | 2 | 3) => {
     const trackEl = pinTrackRef.current;

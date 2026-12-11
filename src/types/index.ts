@@ -3,6 +3,7 @@ export type ComplaintStatus = "reported" | "under_review" | "assigned" | "resolv
 export type ComplaintCategory = "roads" | "water" | "health" | "sanitation" | "safety" | "electricity" | "other";
 export type ComplaintSeverity = "critical" | "high" | "medium" | "low";
 export type VoteType = "yes" | "no";
+export type LocationSource = "gps" | "pin" | "search" | "manual";
 
 export interface User {
   uid: string;
@@ -27,17 +28,26 @@ export interface Complaint {
   id?: string; // Firestore document ID
   title: string;
   description: string;
+  originalTranscript?: string; // Preserved verbatim voice transcript (never overwritten by user edits or translations)
   originalLanguage?: string;
   translatedText?: string;
   category: ComplaintCategory;
   severity: ComplaintSeverity;
   priorityScore: number;
   status: ComplaintStatus;
+  archived?: boolean;
+  deletedAt?: Date | string | null;
+  idempotencyKey?: string;
+  resolvedImageURLs?: string[];
+  authorityNote?: string;
   location: {
     lat: number;
     lng: number;
     address: string;
     ward: string; // GVMC ward number
+    accuracyMeters?: number;
+    locationSource?: LocationSource;
+    locationConfirmed?: boolean;
   };
   imageURLs: string[];
   voiceURL: string | null;
@@ -56,8 +66,18 @@ export interface AIAnalysis {
   summary: string;
   keywords: string[];
   duplicateOf: string | null; // complaintId or null
+  duplicateHint?: string | null;
   confidenceScore: number;
   recommendation: string;
+  model?: string;
+  ruleVersion?: string;
+  isFallback?: boolean;
+  completenessAssessment?: {
+    hasSpecificLocation: boolean;
+    hasActionableDescription: boolean;
+    hasClearEvidence: boolean;
+    qualityFlags: string[];
+  };
   priorityBreakdown: {
     frequency: number;
     severity: number;
@@ -85,6 +105,34 @@ export interface CommunityVote {
   vote: VoteType;
   comment?: string;
   timestamp: Date;
+}
+
+export interface ContributorAppreciation {
+  id?: string;
+  targetUid: string;
+  fromUid: string;
+  createdAt: Date;
+}
+
+export type AppNotificationType =
+  | "status_change"
+  | "authority_update"
+  | "appreciation"
+  | "achievement";
+
+export interface AppNotification {
+  id: string;
+  eventKey: string;
+  recipientUid: string;
+  type: AppNotificationType;
+  title: string;
+  message: string;
+  complaintId?: string;
+  badgeId?: string;
+  actorUid?: string;
+  read: boolean;
+  readAt?: Date | string | null;
+  createdAt: Date | string;
 }
 
 export interface DevelopmentRecommendation {

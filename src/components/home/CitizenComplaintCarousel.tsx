@@ -393,7 +393,8 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
                   src={media.src}
                   alt={cleanTitle}
                   fill
-                  loading="eager"
+                  loading={isCentered ? "eager" : "lazy"}
+                  decoding="async"
                   unoptimized={media.isRemote}
                   sizes="(max-width: 640px) 290px, 372px"
                   onError={() => {
@@ -426,7 +427,7 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
                 <div className="relative z-10 h-full p-5 flex flex-col justify-between text-white">
                   {/* Top Row: Category Label & Honest Source Transparency Label */}
                   <div className="flex items-start justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-black/50 backdrop-blur-xs border border-white/15 px-2.5 py-1 text-[11px] font-medium text-white/95">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-black/72 border border-white/15 px-2.5 py-1 text-[11px] font-medium text-white/95">
                       <span
                         className="w-1.5 h-1.5 rounded-full shrink-0"
                         style={{ backgroundColor: marker.bg }}
@@ -436,10 +437,10 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
                     </span>
 
                     <span
-                      className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-medium border backdrop-blur-xs ${
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-medium border ${
                         media.isCitizenSubmitted
-                          ? "bg-blue-950/65 text-blue-100 border-blue-400/30"
-                          : "bg-black/45 text-white/78 border-white/15"
+                          ? "bg-blue-950/85 text-blue-100 border-blue-400/30"
+                          : "bg-black/68 text-white/82 border-white/15"
                       }`}
                     >
                       {evidenceBadge}

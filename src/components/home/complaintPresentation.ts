@@ -1,4 +1,5 @@
-import { INITIAL_DEMO_COMPLAINTS } from "@/lib/demo/demoData";
+import { INITIAL_DEMO_COMPLAINTS, isDemoMode } from "@/lib/demo/demoData";
+import { deduplicateComplaints, isEligibleLiveComplaint } from "@/lib/complaints/stats";
 import { Complaint, ComplaintCategory } from "@/types";
 
 export interface ResolvedCardMedia {
@@ -192,15 +193,20 @@ export function curateHomepageComplaints(
   wardLabel: string,
   brokenUrls: Record<string, boolean>
 ): CuratedHomepageComplaint[] {
-  const presentableLive = (Array.isArray(complaints) ? complaints : []).filter(
-    isPresentableHomepageComplaint
+  const allowDemo = isDemoMode();
+  const presentableLive = deduplicateComplaints(
+    Array.isArray(complaints) ? complaints : []
+  ).filter(
+    (c) =>
+      isEligibleLiveComplaint(c, { allowDemoIds: allowDemo }) &&
+      isPresentableHomepageComplaint(c)
   );
 
-  // Deduplicate near-identical complaints while keeping curated INITIAL_DEMO_COMPLAINTS diversity
+  // Only include illustrative demo items when explicitly running in Demo Mode
   const mergedSource =
-    presentableLive.length >= 5
-      ? presentableLive
-      : [...presentableLive, ...INITIAL_DEMO_COMPLAINTS];
+    allowDemo && presentableLive.length < 5
+      ? [...presentableLive, ...INITIAL_DEMO_COMPLAINTS]
+      : presentableLive;
 
   const bySlug = new Map<string, Complaint>();
   for (const item of mergedSource) {

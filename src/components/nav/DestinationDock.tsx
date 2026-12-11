@@ -45,7 +45,6 @@ export function DestinationDock({
 }: DestinationDockProps) {
   const router = useRouter();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [sheen, setSheen] = useState({ x: 50, y: 50 });
   const hrefKey = items.map((i) => i.href).join("|");
 
   useEffect(() => {
@@ -64,7 +63,8 @@ export function DestinationDock({
     const rect = e.currentTarget.getBoundingClientRect();
     const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 100));
     const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 100));
-    setSheen({ x, y });
+    e.currentTarget.style.setProperty("--sheen-x", `${x.toFixed(1)}%`);
+    e.currentTarget.style.setProperty("--sheen-y", `${y.toFixed(1)}%`);
   };
 
   return (
@@ -122,7 +122,8 @@ export function DestinationDock({
                     <span
                       className="pointer-events-none absolute inset-0"
                       style={{
-                        background: `radial-gradient(64px circle at ${sheen.x}% ${sheen.y}%, rgba(37, 99, 235, 0.08), transparent 72%)`,
+                        background:
+                          "radial-gradient(64px circle at var(--sheen-x, 50%) var(--sheen-y, 50%), rgba(37, 99, 235, 0.08), transparent 72%)",
                       }}
                     />
                   </motion.span>

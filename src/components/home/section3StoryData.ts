@@ -107,9 +107,16 @@ function hasGenuineCitizenPhoto(complaint: Complaint): string | null {
  * falls back cleanly to a clearly footnoted illustrative example report.
  */
 export function selectSection3Story(complaints: Complaint[]): Section3StoryData {
+  const dedupedIds = new Set<string>();
   const validLive = (Array.isArray(complaints) ? complaints : []).filter((c) => {
     const id = safeText(c?.id);
-    return id && !id.startsWith("demo-") && safeText(c.title).length >= 8;
+    if (!id || dedupedIds.has(id)) return false;
+    if (c.archived || c.deletedAt || c.status === "flagged") return false;
+    const creator = safeText(c.createdBy);
+    if (/^(smoke-test|test_user_\d+|dummy_user_\d+)$/i.test(creator)) return false;
+    if (id.startsWith("demo-") || safeText(c.title).length < 8) return false;
+    dedupedIds.add(id);
+    return true;
   });
 
   const aggregateStats =
@@ -117,11 +124,6 @@ export function selectSection3Story(complaints: Complaint[]): Section3StoryData 
       ? {
           totalCount: validLive.length,
           resolvedCount: validLive.filter((c) => c.status === "resolved").length,
-        }
-      : complaints.length > 0
-      ? {
-          totalCount: complaints.length,
-          resolvedCount: complaints.filter((c) => c.status === "resolved").length,
         }
       : null;
 

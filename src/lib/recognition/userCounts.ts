@@ -1,6 +1,11 @@
 import { Complaint } from "@/types";
+import { deduplicateComplaints, isEligibleLiveComplaint } from "@/lib/complaints/stats";
 
-const SYNTHETIC_TEST_UID_RE = /^(smoke-test|test_user_\d+|dummy_user_\d+)$/i;
+export const SYNTHETIC_TEST_UID_RE = /^(smoke-test|test_user_\d+|dummy_user_\d+)$/i;
+
+export function isSyntheticTestUid(uid: string): boolean {
+  return SYNTHETIC_TEST_UID_RE.test(uid.trim());
+}
 
 export interface UserComplaintCounts {
   items: Complaint[];
@@ -19,12 +24,13 @@ export function filterComplaintsForUser(
   options?: { isDemoSession?: boolean }
 ): Complaint[] {
   if (!uid) {
-    return complaints.filter((c) => !SYNTHETIC_TEST_UID_RE.test(c.createdBy || ""));
+    return [];
   }
-  const isDemoUser = options?.isDemoSession || uid.startsWith("demo_");
-  return complaints.filter((c) => {
+  const isDemoUser = Boolean(options?.isDemoSession || uid.startsWith("demo_"));
+  const deduped = deduplicateComplaints(complaints);
+  return deduped.filter((c) => {
+    if (!isEligibleLiveComplaint(c, { allowDemoIds: isDemoUser })) return false;
     const creator = c.createdBy || "";
-    if (SYNTHETIC_TEST_UID_RE.test(creator)) return false;
     if (creator === uid) return true;
     if (isDemoUser && uid === "demo_user_vizag" && creator === "demo_citizen") return true;
     return false;

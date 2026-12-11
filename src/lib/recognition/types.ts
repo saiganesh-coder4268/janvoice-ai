@@ -74,6 +74,8 @@ export interface ContributorSummary {
   isCurrentUser?: boolean;
   isAnonymousFallback?: boolean;
   isDemoContributor?: boolean;
+  appreciationCount?: number;
+  hasAppreciated?: boolean;
 }
 
 export type CivicActivityType =
@@ -157,5 +159,6 @@ export interface RecognitionProfileResponse {
     earnedPoints: number;
     hasEvidence: boolean;
     corroborated: boolean;
+    reasons?: string[];
   }[];
 }

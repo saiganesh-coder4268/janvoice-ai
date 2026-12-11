@@ -3,9 +3,8 @@
 let prewarmed = false;
 
 /**
- * Silently warms the Stage-1 Living City module chunk and critical street/character
- * assets into the browser HTTP cache upon nav hover/focus or idle arrival so
- * tapping `/how-it-works` opens immediately without a waiting screen.
+ * Silently warms Stage-1 Living City module chunks, Draco WASM decoder, character clips,
+ * and Stage-1 road/building assets into HTTP cache so `/how-it-works` starts promptly.
  */
 export function prewarmLivingCityStory(): void {
   if (prewarmed || typeof window === "undefined") return;
@@ -15,13 +14,23 @@ export function prewarmLivingCityStory(): void {
 
   const stage1Urls = [
     "/how-it-works/city-opening-frame.webp",
+    "/story/draco/draco_decoder.wasm",
+    "/story/draco/draco_wasm_wrapper.js",
     "/story/assets/characters/citizen_josh.glb",
     "/story/assets/clips/male_walk.json",
     "/story/assets/clips/walk_stop.json",
     "/story/assets/clips/looking_down.json",
     "/story/assets/clips/texting_focused.json",
+    "/story/assets/textures/asphalt_diff.webp",
+    "/story/assets/textures/asphalt_nor.webp",
+    "/story/assets/textures/asphalt_rough.webp",
+    "/story/assets/textures/sidewalk_diff.webp",
+    "/story/assets/textures/sidewalk_nor.webp",
+    "/story/assets/textures/sidewalk_rough.webp",
     "/story/assets/city/bld_commercial_01.glb",
     "/story/assets/city/bld_apartment_01.glb",
+    "/story/assets/env/street_lamp_01.glb",
+    "/story/assets/env/tuk-tuk.glb",
   ];
 
   for (const url of stage1Urls) {

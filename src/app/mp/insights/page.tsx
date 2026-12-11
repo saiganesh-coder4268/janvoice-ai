@@ -7,10 +7,12 @@ import { WeeklySummary } from "@/types";
 import { Lightbulb, Calendar, TrendingUp, AlertTriangle, RefreshCw, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/I18nContext";
+import { useAuth } from "@/lib/auth/AuthContext";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
 
 export default function InsightsPage() {
   const { t } = useI18n();
+  const { firebaseUser } = useAuth();
   const { complaints, loading: complaintsLoading } = useLiveComplaints();
   const [summary, setSummary] = useState<WeeklySummary | null>(null);
   const [recommendations, setRecommendations] = useState<string[] | null>(null);
@@ -21,14 +23,19 @@ export default function InsightsPage() {
   const loadRecommendations = useCallback(async () => {
     if (complaints.length === 0) return [] as string[];
     try {
+      const token = firebaseUser ? await firebaseUser.getIdToken() : null;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetch("/api/recommendations", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ complaints: complaints.slice(0, 20) }),
       });
-      const data = await res.json();
-      if (Array.isArray(data.recommendations) && data.recommendations.length > 0) {
-        return data.recommendations as string[];
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.recommendations) && data.recommendations.length > 0) {
+          return data.recommendations as string[];
+        }
       }
     } catch {
       // Fallback derived from live complaints
@@ -37,7 +44,7 @@ export default function InsightsPage() {
     return open[0]
       ? [`Prioritize ${open[0].title} (Ward ${open[0].location.ward}, Score ${open[0].priorityScore}).`]
       : [];
-  }, [complaints]);
+  }, [complaints, firebaseUser]);
 
   const handleRefresh = async () => {
     if (complaints.length === 0) return;
@@ -71,7 +78,11 @@ export default function InsightsPage() {
         const docRef = doc(db, "weeklySummaries", "week_current");
         const docSnap = await getDoc(docRef);
         if (docSnap.exists()) {
-          setSummary(docSnap.data() as WeeklySummary);
+          const docData = docSnap.data() as WeeklySummary;
+          // Reject stale static 2026-07-06 seed fixture when live complaints exist
+          if (docData.weekOf && docData.weekOf !== "2026-07-06") {
+            setSummary(docData);
+          }
         }
       } catch {
         // Compute live weekly summary fallback below

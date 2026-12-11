@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { motion, MotionConfig } from "framer-motion";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
+import { computeLivePlatformStats } from "@/lib/complaints/stats";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { HomeNav } from "./HomeNav";
 import { LiveHeroMap } from "./LiveHeroMap";
@@ -19,33 +20,29 @@ import {
 } from "@/components/icons/CivicIcons";
 
 export function HomeLanding() {
-  const { complaints, source } = useLiveComplaints();
+  const { complaints, source, loading } = useLiveComplaints();
   const { t } = useI18n();
 
-  const openCount = complaints.filter((c) => c.status !== "resolved").length;
-  const wardCount = new Set(complaints.map((c) => c.location?.ward).filter(Boolean)).size;
+  const { scopedComplaints, stats } = computeLivePlatformStats(complaints, {
+    allowDemoIds: source === "demo",
+  });
+  const openCount = stats.activeOpenCount;
+  const wardCount = stats.activeWardsCount;
 
   useEffect(() => {
-    // Prewarm How It Works bundle/assets + Band 4 textures quietly after hero paints so scroll & navigation have zero wait
+    // Gently prewarm How It Works Stage-1 bundle on browser idle after initial hero paint
     const win = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
     const runPrewarm = () => {
       prewarmLivingCityStory();
-      void import("./signature/earthAndStreetTextures")
-        .then((m) => m.warmEarthAndStreetTextures())
-        .catch(() => {});
-      void import("./signature/wasteTextures")
-        .then((m) => m.warmWasteSurfaceMaps())
-        .catch(() => {});
-      void import("./signature/CivicRenewalScene").catch(() => {});
     };
     if (typeof win.requestIdleCallback === "function") {
-      const idleId = win.requestIdleCallback(runPrewarm, { timeout: 1400 });
+      const idleId = win.requestIdleCallback(runPrewarm, { timeout: 2200 });
       return () => win.cancelIdleCallback?.(idleId);
     }
-    const id = window.setTimeout(runPrewarm, 900);
+    const id = window.setTimeout(runPrewarm, 1400);
     return () => window.clearTimeout(id);
   }, []);
 
@@ -61,7 +58,7 @@ export function HomeLanding() {
           <section className="relative min-h-[100svh] lg:h-[100svh] lg:min-h-[680px] border-b border-border overflow-hidden bg-background flex flex-col">
             {/* Desktop Full-Bleed Live Map Layer */}
             <div className="hidden lg:block absolute inset-0 z-0">
-              <LiveHeroMap complaints={complaints} source={source} fullBleed />
+              <LiveHeroMap complaints={scopedComplaints} source={source} fullBleed />
             </div>
 
             {/* Feathered Multi-Stop Edge Merge (Zero Hard Dividing Border) */}
@@ -128,8 +125,8 @@ export function HomeLanding() {
               {/* Grounded Bottom Telemetry Line */}
               <div className="pt-8 mt-8 max-w-md flex flex-wrap items-center justify-between gap-4 text-xs font-mono text-muted-foreground pointer-events-auto">
                 <span className="tabular-nums">
-                  {openCount} {t.home.hero.activeSignals.toUpperCase()} · {wardCount}{" "}
-                  {t.home.spotlight.metricWards.toUpperCase()}
+                  {loading ? "—" : openCount} {t.home.hero.activeSignals.toUpperCase()} ·{" "}
+                  {loading ? "—" : wardCount} {t.home.spotlight.metricWards.toUpperCase()}
                 </span>
                 <span className="hidden lg:inline">{t.home.hero.mapHint}</span>
               </div>
@@ -144,7 +141,7 @@ export function HomeLanding() {
                   background: "linear-gradient(180deg, hsl(var(--background)) 0%, transparent 100%)",
                 }}
               />
-              <LiveHeroMap complaints={complaints} source={source} />
+              <LiveHeroMap complaints={scopedComplaints} source={source} />
             </div>
           </section>
 
@@ -163,7 +160,7 @@ export function HomeLanding() {
               aria-hidden="true"
               className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 h-9 w-px bg-gradient-to-b from-blue-600/50 to-transparent"
             />
-            <CitizenComplaintCarousel complaints={complaints} />
+            <CitizenComplaintCarousel complaints={scopedComplaints} />
           </motion.section>
 
           {/* ================================================================
@@ -173,7 +170,7 @@ export function HomeLanding() {
             id="how-it-works"
             className="relative scroll-mt-24 bg-background border-t border-border"
           >
-            <VoiceToVisibleAction complaints={complaints} />
+            <VoiceToVisibleAction complaints={scopedComplaints} />
           </section>
 
           {/* ================================================================

@@ -27,7 +27,10 @@ export function HomeNav() {
   const [mobileQuery, setMobileQuery] = useState("");
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
+    const onScroll = () => {
+      const next = window.scrollY > 24;
+      setScrolled((prev) => (prev === next ? prev : next));
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -52,13 +55,9 @@ export function HomeNav() {
   return (
     <>
       <header className="fixed top-0 left-0 right-0 z-50 pointer-events-none pt-3 sm:pt-3.5 px-4 sm:px-6 lg:px-8">
-        <motion.div
-          animate={{
-            y: scrolled ? -1 : 0,
-            scale: scrolled ? 0.994 : 1,
-          }}
-          transition={{ type: "spring", stiffness: 360, damping: 32 }}
-          className="max-w-[1440px] mx-auto flex items-center justify-between lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center gap-2.5 lg:gap-4"
+        <div
+          style={{ transform: scrolled ? "translateY(-1px) scale(0.994)" : "translateY(0) scale(1)" }}
+          className="max-w-[1440px] mx-auto flex items-center justify-between lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center gap-2.5 lg:gap-4 transition-transform duration-200 will-change-transform"
         >
           {/* Left Zone: Brand Capsule + Balanced Language Switcher */}
           <div className="pointer-events-auto justify-self-start flex items-center gap-2 shrink-0">
@@ -102,7 +101,7 @@ export function HomeNav() {
               }}
             />
           </div>
-        </motion.div>
+        </div>
 
         {/* Dynamic-Island-Inspired Mobile Expandable Drawer */}
         <AnimatePresence>

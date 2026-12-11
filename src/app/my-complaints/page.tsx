@@ -50,8 +50,8 @@ export default function MyComplaintsPage() {
     return "all";
   });
 
-  const userUid = user?.uid || "demo_user_vizag";
-  const isDemoSession = isDemo || userUid.startsWith("demo_");
+  const isDemoSession = isDemo || Boolean(user?.uid?.startsWith("demo_"));
+  const userUid = user?.uid || (isDemoSession ? "demo_user_vizag" : null);
   const effectiveSource = isClientReady && isDemoSession ? getDemoComplaints() : allComplaints;
   const counts = summarizeUserComplaints(effectiveSource, userUid, { isDemoSession });
   const myComplaints = counts.items;

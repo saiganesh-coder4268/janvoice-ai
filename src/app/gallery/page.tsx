@@ -12,6 +12,8 @@ import Link from "next/link";
 import TopBar from "@/components/layout/TopBar";
 import { MoveHorizontal } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nContext";
+import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
+import { isDemoMode } from "@/lib/demo/demoData";
 import {
   CivicArrowRightGlyph,
   CivicCategoryArtwork,
@@ -186,31 +188,52 @@ function InteractiveResolutionPair({
 
 export default function GalleryPage() {
   const { t } = useI18n();
+  const { complaints, source, loading } = useLiveComplaints();
 
-  const verifiedResolutions = [
-    {
-      id: "1",
-      category: "roads" as ComplaintCategory,
-      title: t.home.proof.cases[0]?.title || "Arterial Road Resurfacing",
-      summary:
-        t.home.proof.cases[0]?.summary ||
-        "Deep hazard reported by commuters, resurfaced and verified against the original photo.",
-      before: "/before-pothole.jpg",
-      after: "/after-pothole.jpg",
-      ward: "2 · School Corridor",
-    },
-    {
-      id: "2",
-      category: "sanitation" as ComplaintCategory,
-      title: t.home.proof.cases[1]?.title || "Market Street Waste Clearance",
-      summary:
-        t.home.proof.cases[1]?.summary ||
-        "Recurring waste pile cleared and street surface verified unobstructed.",
-      before: "/before-garbage.jpg",
-      after: "/after-garbage.jpg",
-      ward: "1 · Market Corridor",
-    },
-  ];
+  const livePairedResolutions = complaints
+    .filter(
+      (c) =>
+        c.status === "resolved" &&
+        Boolean(c.imageURLs?.[0]) &&
+        Boolean(c.resolvedImageURLs?.[0])
+    )
+    .map((c, idx) => ({
+      id: c.id || `resolved-${idx}`,
+      category: c.category,
+      title: c.title,
+      summary: c.description,
+      before: c.imageURLs[0],
+      after: c.resolvedImageURLs![0],
+      ward: c.location?.ward || "—",
+    }));
+
+  const showDemoPairs = isDemoMode() && source === "demo" && livePairedResolutions.length === 0;
+  const verifiedResolutions = showDemoPairs
+    ? [
+        {
+          id: "demo-1",
+          category: "roads" as ComplaintCategory,
+          title: t.home.proof.cases[0]?.title || "Arterial Road Resurfacing",
+          summary:
+            t.home.proof.cases[0]?.summary ||
+            "Illustrative before/after comparison for Demo Mode preview.",
+          before: "/before-pothole.jpg",
+          after: "/after-pothole.jpg",
+          ward: "2 · Demo Corridor",
+        },
+        {
+          id: "demo-2",
+          category: "sanitation" as ComplaintCategory,
+          title: t.home.proof.cases[1]?.title || "Market Street Waste Clearance",
+          summary:
+            t.home.proof.cases[1]?.summary ||
+            "Illustrative before/after comparison for Demo Mode preview.",
+          before: "/before-garbage.jpg",
+          after: "/after-garbage.jpg",
+          ward: "1 · Demo Corridor",
+        },
+      ]
+    : livePairedResolutions;
 
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
@@ -245,24 +268,40 @@ export default function GalleryPage() {
         </div>
 
         {/* Interactive Before & After Verification Cases */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {verifiedResolutions.map((res) => (
-            <InteractiveResolutionPair
-              key={res.id}
-              title={res.title}
-              summary={res.summary}
-              before={res.before}
-              after={res.after}
-              ward={res.ward}
-              category={res.category}
-              beforeLabel={t.gallery.before}
-              afterLabel={t.gallery.after}
-              verifiedLabel={t.gallery.verified}
-              wardLabel={t.common.ward}
-              dragHint={t.home.proof.dragHint}
-            />
-          ))}
-        </div>
+        {loading ? (
+          <div className="flex justify-center py-16">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+          </div>
+        ) : verifiedResolutions.length > 0 ? (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            {verifiedResolutions.map((res) => (
+              <InteractiveResolutionPair
+                key={res.id}
+                title={res.title}
+                summary={res.summary}
+                before={res.before}
+                after={res.after}
+                ward={res.ward}
+                category={res.category}
+                beforeLabel={t.gallery.before}
+                afterLabel={t.gallery.after}
+                verifiedLabel={t.gallery.verified}
+                wardLabel={t.common.ward}
+                dragHint={t.home.proof.dragHint}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="bg-card rounded-2xl border border-border border-dashed p-12 text-center space-y-3">
+            <CivicGalleryGlyph className="w-8 h-8 mx-auto text-muted-foreground/70" />
+            <h2 className="text-lg font-semibold text-foreground">
+              No verified before/after photo pairs yet
+            </h2>
+            <p className="text-sm text-muted-foreground max-w-md mx-auto">
+              Completed civic complaints with both citizen-submitted problem photos and official post-repair photographs will appear here automatically.
+            </p>
+          </div>
+        )}
       </main>
     </div>
   );

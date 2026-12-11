@@ -15,6 +15,7 @@ import {
   getCachedLeaderboardSnapshot,
   getEffectiveDemoUid,
   subscribeRecognitionRefresh,
+  toggleContributorAppreciationClient,
 } from "@/lib/recognition/client";
 import { RecognitionLeaderboardResponse } from "@/lib/recognition/types";
 
@@ -37,6 +38,65 @@ export default function CommunityPage() {
   );
   const [error, setError] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [appreciatingUid, setAppreciatingUid] = useState<string | null>(null);
+  const [appreciationNotice, setAppreciationNotice] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const handleAppreciate = useCallback(
+    async (targetUid: string) => {
+      if (!user) {
+        setAppreciationNotice({
+          type: "error",
+          text: "Sign in to appreciate a contributor.",
+        });
+        return;
+      }
+      setAppreciatingUid(targetUid);
+      setAppreciationNotice(null);
+      try {
+        const result = await toggleContributorAppreciationClient({
+          targetUid,
+          firebaseUser,
+          demoUid: getEffectiveDemoUid(user, firebaseUser, isDemo),
+        });
+        setData((prev) => {
+          if (!prev) return prev;
+          const patchSummary = (c: (typeof prev.rankedList)[number]) =>
+            c.uid === targetUid
+              ? {
+                  ...c,
+                  appreciationCount: result.appreciationCount,
+                  hasAppreciated: result.appreciated,
+                }
+              : c;
+          return {
+            ...prev,
+            topThree: prev.topThree.map(patchSummary),
+            rankedList: prev.rankedList.map(patchSummary),
+            currentUserSummary: prev.currentUserSummary
+              ? patchSummary(prev.currentUserSummary)
+              : null,
+          };
+        });
+        setAppreciationNotice({
+          type: "success",
+          text: result.appreciated
+            ? "Community appreciation recorded (independent of score and rank)."
+            : "Appreciation removed.",
+        });
+      } catch (err) {
+        setAppreciationNotice({
+          type: "error",
+          text: err instanceof Error ? err.message : "Could not record appreciation.",
+        });
+      } finally {
+        setAppreciatingUid(null);
+      }
+    },
+    [user, firebaseUser, isDemo]
+  );
 
   const triggerReload = useCallback(() => {
     setLoading(true);
@@ -420,9 +480,25 @@ export default function CommunityPage() {
                   </span>
                 </div>
 
+                {appreciationNotice && (
+                  <div
+                    role="status"
+                    className={`rounded-xl border px-3.5 py-2 text-xs ${
+                      appreciationNotice.type === "error"
+                        ? "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                        : "border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                    }`}
+                  >
+                    {appreciationNotice.text}
+                  </div>
+                )}
+
                 <LeaderboardLedger
                   contributors={data.rankedList}
                   currentUserSummary={data.currentUserSummary}
+                  onAppreciate={handleAppreciate}
+                  appreciatingUid={appreciatingUid}
+                  canAppreciate={Boolean(user)}
                 />
 
                 {/* Balanced Honor Tiers Showcase Bar inside Left Column (Collectibles-first preview) */}

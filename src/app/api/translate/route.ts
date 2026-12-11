@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { z } from "zod";
+import { checkRateLimit, getClientIp } from "@/lib/auth/serverAuth";
+import { callGeminiStructuredJson, hasGeminiKey } from "@/lib/gemini/client";
 
 type TargetLocale = "en" | "te" | "hi";
 
@@ -9,14 +11,7 @@ const LANGUAGE_NAMES: Record<TargetLocale, string> = {
   hi: "Hindi (हिन्दी)",
 };
 
-/**
- * Curated exact translations for built-in demo/seed complaints so common sample
- * issues translate accurately and instantaneously across EN / TE / HI even offline.
- */
-const CURATED_TRANSLATIONS: Record<
-  string,
-  Record<TargetLocale, { title: string; description: string }>
-> = {
+const CURATED_TRANSLATIONS: Record<string, Record<TargetLocale, { title: string; description: string }>> = {
   "Large pothole on main road causing accidents": {
     en: {
       title: "Large pothole on main road causing accidents",
@@ -24,14 +19,14 @@ const CURATED_TRANSLATIONS: Record<
         "Deep dangerous pothole near Zilla Parishad high school gate. Two wheelers are skidding and traffic is heavily backed up during school hours.",
     },
     te: {
-      title: "ప్రధాన రహదారిపై పెద్ద గుంత ప్రమాదాలకు కారణమవుతోంది",
+      title: "ప్రధాన రహదారిపై ప్రమాదాలకు కారణమవుతున్న భారీ గుంత",
       description:
-        "జిల్లా పరిషత్ హైస్కూల్ గేటు వద్ద లోతైన ప్రమాదకర గుంత ఉంది. ద్విచక్ర వాహనాలు జారిపడుతున్నాయి మరియు పాఠశాల సమయాల్లో ట్రాఫిక్ తీవ్రంగా నిలిచిపోతోంది.",
+        "జిల్లా పరిషత్ హైస్కూల్ గేటు దగ్గర లోతైన ప్రమాదకర గుంత ఉంది. ద్విచక్ర వాహనాలు జారి పడుతున్నాయి మరియు పాఠశాల వేళల్లో ట్రాఫిక్ తీవ్రంగా నిలిచిపోతోంది.",
     },
     hi: {
       title: "मुख्य सड़क पर बड़ा गड्ढा दुर्घटनाओं का कारण बन रहा है",
       description:
-        "जिला परिषद हाई स्कूल गेट के पास गहरा और खतरनाक गड्ढा है। दोपहिया वाहन फिसल रहे हैं और स्कूल के समय यातायात बुरी तरह जाम हो जाता है।",
+        "जिला परिषद हाई स्कूल गेट के पास गहरा और खतरनाक गड्ढा है। दोपहिया वाहन फिसल रहे हैं और स्कूल के समय यातायात जाम हो रहा है।",
     },
   },
   "Overflowing garbage bin spreading onto street": {
@@ -43,12 +38,12 @@ const CURATED_TRANSLATIONS: Record<
     te: {
       title: "వీధిలోకి పొంగిపొర్లుతున్న చెత్త డబ్బా",
       description:
-        "కొండపేట మార్కెట్ ప్రాంతంలో 4 రోజులుగా పారిశుద్ధ్య డబ్బాలను ఖాళీ చేయలేదు. పశువులు చెత్తను చెదరగొడుతున్నాయి మరియు నివాస కాలనీ అంతటా దుర్వాసన వ్యాపిస్తోంది.",
+        "కొండపేట మార్కెట్ ప్రాంతంలో 4 రోజులుగా పారిశుధ్య డబ్బాలను శుభ్రం చేయలేదు. వీధిలో చెత్త వ్యాపించి నివాస కాలనీ అంతా దుర్వాసన వస్తోంది.",
     },
     hi: {
-      title: "सड़क पर फैलता उफनता हुआ कचरा डिब्बा",
+      title: "सड़क पर फैलता ओवरफ्लो कचरा डिब्बा",
       description:
-        "कोंडापेटा बाज़ार क्षेत्र में 4 दिनों से स्वच्छता डिब्बे खाली नहीं किए गए हैं। आवारा पशु कचरा फैला रहे हैं और पूरी आवासीय कॉलोनी में दुर्गंध फैल रही है।",
+        "कोंडापेटा बाजार क्षेत्र में 4 दिनों से सफाई डिब्बे खाली नहीं किए गए हैं। कचरा सड़क पर फैल रहा है और पूरी कॉलोनी में बदबू फैल रही है।",
     },
   },
   "Broken streetlights leaving lane in total darkness": {
@@ -58,14 +53,14 @@ const CURATED_TRANSLATIONS: Record<
         "All streetlights along Lane 4 in Marikavalasa have been dark for over a week. Residents and women feel unsafe walking after 7 PM.",
     },
     te: {
-      title: "పగిలిన వీధి దీపాల వల్ల లేన్ పూర్తిగా చీకటిగా మారింది",
+      title: "వీధి దీపాలు పగిలిపోయి చీకటిగా మారిన లేన్",
       description:
-        "మరికవలసలోని లేన్ 4 వెంబడి ఉన్న వీధి దీపాలన్నీ వారం రోజులకు పైగా వెలగడం లేదు. రాత్రి 7 గంటల తర్వాత నడవడానికి నివాసితులు మరియు మహిళలు అభద్రతగా భావిస్తున్నారు.",
+        "మరికవలసలోని లేన్ 4 లో అన్ని వీధి దీపాలు వారం రోజులుగా పనిచేయడం లేదు. రాత్రి 7 గంటల తర్వాత నడవడానికి నివాసితులు మరియు మహిళలు భయపడుతున్నారు.",
     },
     hi: {
-      title: "खराब स्ट्रीटलाइट के कारण गली में घोर अंधेरा",
+      title: "खराब स्ट्रीटलाइट के कारण गली में घना अंधेरा",
       description:
-        "मरीकावलसा की लेन 4 में सभी स्ट्रीटलाइट एक सप्ताह से अधिक समय से बंद हैं। शाम 7 बजे के बाद निवासियों और महिलाओं को चलने में असुरक्षित महसूस होता है।",
+        "मारिकावलसा की लेन 4 में एक सप्ताह से अधिक समय से सभी स्ट्रीटलाइट खराब हैं। शाम 7 बजे के बाद स्थानीय निवासियों और महिलाओं को चलने में असुरक्षा महसूस हो रही है।",
     },
   },
   "Drinking water pipeline leak wasting municipal supply": {
@@ -75,14 +70,14 @@ const CURATED_TRANSLATIONS: Record<
         "Major drinking water pipeline cracked near Beach Road junction. Potable water continuously gushing onto the road since yesterday morning.",
     },
     te: {
-      title: "తాగునీటి పైప్‌లైన్ లీక్ వల్ల మున్సిపల్ నీరు వృథా అవుతోంది",
+      title: "తాగునీటి పైప్‌లైన్ లీకేజీ వల్ల మున్సిపల్ నీరు వృథా అవుతోంది",
       description:
-        "బీచ్ రోడ్ జంక్షన్ వద్ద ప్రధాన తాగునీటి పైప్‌లైన్ పగిలిపోయింది. నిన్న ఉదయం నుండి శుభ్రమైన తాగునీరు నిరంతరాయంగా రోడ్డుపైకి వృథాగా పోతోంది.",
+        "బీచ్ రోడ్ జంక్షన్ వద్ద ప్రధాన తాగునీటి పైప్‌లైన్ పగిలిపోయింది. నిన్న ఉదయం నుండి శుద్ధమైన తాగునీరు రోడ్డుపై నిరంతరం వృథాగా పోతోంది.",
     },
     hi: {
-      title: "पेयजल पाइपलाइन रिसाव से नगरपालिका आपूर्ति बर्बाद",
+      title: "पीने के पानी की पाइपलाइन लीकेज से जल आपूर्ति बर्बाद",
       description:
-        "बीच रोड जंक्शन के पास मुख्य पेयजल पाइपलाइन फट गई है। कल सुबह से पीने का पानी लगातार सड़क पर बह रहा है।",
+        "बीच रोड जंक्शन के पास मुख्य पेयजल पाइपलाइन टूट गई है। कल सुबह से लगातार पीने का पानी सड़क पर बहकर बर्बाद हो रहा है।",
     },
   },
   "Cleared storm drain overflow after desilting": {
@@ -104,11 +99,25 @@ const CURATED_TRANSLATIONS: Record<
   },
 };
 
+const TranslationOutputSchema = z.object({
+  title: z.string().max(300),
+  description: z.string().min(1).max(3200),
+});
+
 export async function POST(request: Request) {
+  const rl = checkRateLimit(`translate:${getClientIp(request)}`, 35, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Rate limit exceeded." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
+
   try {
     const body = await request.json();
-    const description = typeof body.description === "string" ? body.description.trim() : "";
-    const title = typeof body.title === "string" ? body.title.trim() : "";
+    const description =
+      typeof body.description === "string" ? body.description.trim().slice(0, 2500) : "";
+    const title = typeof body.title === "string" ? body.title.trim().slice(0, 250) : "";
     const targetLanguage = body.targetLanguage as TargetLocale;
 
     if (!description || !["en", "te", "hi"].includes(targetLanguage)) {
@@ -118,7 +127,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // 1. Check curated exact match first
     const curated = CURATED_TRANSLATIONS[title]?.[targetLanguage];
     if (curated) {
       return NextResponse.json({
@@ -129,40 +137,42 @@ export async function POST(request: Request) {
       });
     }
 
-    // 2. Call Gemini AI if key is available
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (apiKey && apiKey !== "your_gemini_api_key" && !apiKey.includes("your_")) {
+    if (hasGeminiKey()) {
       try {
-        const genAI = new GoogleGenerativeAI(apiKey);
-        const model = genAI.getGenerativeModel({ model: "gemini-4-hydrogen" });
-
-        const prompt = `Translate the following civic complaint into ${LANGUAGE_NAMES[targetLanguage]}.
+        const prompt = `Translate the following civic complaint faithfully into ${LANGUAGE_NAMES[targetLanguage]}.
 Rules:
-- Preserve proper names of places, landmarks, ward numbers, and IDs naturally (transliterate place names smoothly into the target script if needed, do not invent facts).
-- Use clear, respectful, everyday civic language.
-- Return ONLY a valid JSON object with keys "title" and "description" (omit markdown fences).
+- Input may contain Telugu, Hindi, Indian English, or mixed code-switching. Preserve exact meaning without adding or omitting facts.
+- Preserve proper names of streets, localities, wards, and issue IDs (transliterate smoothly if needed).
+- Do not fabricate locations or severity claims.
 
 Input Title: ${title || "(none)"}
 Input Description: ${description}`;
 
-        const result = await model.generateContent(prompt);
-        const rawText = result.response.text().trim().replace(/```json|```/g, "").trim();
-        const parsed = JSON.parse(rawText);
+        const { data, modelUsed } = await callGeminiStructuredJson({
+          prompt,
+          schema: TranslationOutputSchema,
+          jsonSchema: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              description: { type: "string" },
+            },
+            required: ["title", "description"],
+          },
+          timeoutMs: 7000,
+        });
 
-        if (parsed && typeof parsed.description === "string") {
-          return NextResponse.json({
-            title: typeof parsed.title === "string" ? parsed.title : title,
-            description: parsed.description,
-            targetLanguage,
-            provider: "gemini",
-          });
-        }
+        return NextResponse.json({
+          title: data.title || title,
+          description: data.description,
+          targetLanguage,
+          provider: modelUsed,
+        });
       } catch (err) {
         console.warn("Gemini translation fallback triggered:", err);
       }
     }
 
-    // 3. Graceful fallback when Gemini is unavailable
     return NextResponse.json({
       title,
       description,

@@ -1,8 +1,12 @@
 import { collection, getDocs, orderBy, query } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
 import { INITIAL_DEMO_COMPLAINTS, isDemoMode } from "@/lib/demo/demoData";
+import {
+  listFirestoreCollection,
+  setFirestoreDoc,
+} from "@/lib/firebase/restServer";
 import { AIAnalysis, Complaint } from "@/types";
-import { VoteRecord } from "./engine";
+import { AppreciationRecord, VoteRecord } from "./engine";
 import { PublicProfilePreferences } from "./types";
 
 const FIREBASE_API_KEY = process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "";
@@ -14,6 +18,7 @@ interface CachedRecognitionInputs {
     complaints: Complaint[];
     aiAnalyses: AIAnalysis[];
     votes: VoteRecord[];
+    appreciations: AppreciationRecord[];
     dataSource: "firestore" | "demo";
   };
 }
@@ -93,24 +98,21 @@ export async function resolveVerifiedCaller(
     return null;
   }
 
-  // Only permit sandbox demo callers when explicitly in demo mode or matching demo_ prefix
-  if (fallbackDemoUid && isSandboxDemoUid(fallbackDemoUid) && (isDemoMode() || process.env.NODE_ENV !== "production" || true)) {
-    // Note: demo UIDs are strictly sandbox-scoped and never touch real Firestore user docs
-    if (isSandboxDemoUid(fallbackDemoUid)) {
-      return {
-        uid: fallbackDemoUid,
-        idToken: null,
-        isDemoCaller: true,
-      };
-    }
+  // Only permit sandbox demo callers when explicit Demo Mode is active (never in live production)
+  if (fallbackDemoUid && isSandboxDemoUid(fallbackDemoUid) && isDemoMode()) {
+    return {
+      uid: fallbackDemoUid,
+      idToken: null,
+      isDemoCaller: true,
+    };
   }
 
   return null;
 }
 
 /**
- * Fetches complaints, aiAnalysis, and communityVotes directly from Firestore
- * server-side with graceful demo fallback only when DB is unconfigured.
+ * Fetches complaints, aiAnalysis, communityVotes (yes only), and contributorAppreciations
+ * directly from Firestore server-side with demo fallback strictly when configured in Demo Mode.
  */
 export async function fetchServerRecognitionInputs(
   extraClientComplaints: Complaint[] = [],
@@ -119,41 +121,56 @@ export async function fetchServerRecognitionInputs(
   let complaints: Complaint[] = [];
   let aiAnalyses: AIAnalysis[] = [];
   let votes: VoteRecord[] = [];
-  let dataSource: "firestore" | "demo" = "demo";
+  let appreciations: AppreciationRecord[] = [];
+  let dataSource: "firestore" | "demo" = isDemoMode() ? "demo" : "firestore";
 
   const now = Date.now();
   if (serverInputsCache && now < serverInputsCache.expiresAt) {
     complaints = [...serverInputsCache.data.complaints];
     aiAnalyses = [...serverInputsCache.data.aiAnalyses];
     votes = [...serverInputsCache.data.votes];
+    appreciations = [...serverInputsCache.data.appreciations];
     dataSource = serverInputsCache.data.dataSource;
   } else {
     if (db && typeof db.type === "string" && !isDemoMode()) {
       try {
-        const [cSnap, aSnap, vSnap] = await Promise.all([
+        const [cSnap, aSnap, vSnap, appDocs] = await Promise.all([
           getDocs(query(collection(db, "complaints"), orderBy("createdAt", "desc"))),
           getDocs(collection(db, "aiAnalysis")),
           getDocs(collection(db, "communityVotes")),
+          listFirestoreCollection<{ targetUid?: string; fromUid?: string }>(
+            "contributorAppreciations",
+            500
+          ),
         ]);
 
         complaints = cSnap.docs.map((d) => ({ id: d.id, ...d.data() } as Complaint));
         aiAnalyses = aSnap.docs.map((d) => ({ id: d.id, ...d.data() } as AIAnalysis));
-        votes = vSnap.docs.map((d) => {
-          const data = d.data() as { complaintId?: string; userId?: string };
-          return {
+        votes = vSnap.docs
+          .map((d) => d.data() as { complaintId?: string; userId?: string; vote?: string })
+          .filter((data) => Boolean(data.complaintId) && data.vote === "yes")
+          .map((data) => ({
             complaintId: String(data.complaintId || ""),
             userId: String(data.userId || ""),
-          };
-        });
-        if (complaints.length > 0) {
-          dataSource = "firestore";
-        }
+          }));
+        appreciations = appDocs
+          .filter(
+            (a) =>
+              typeof a.targetUid === "string" &&
+              typeof a.fromUid === "string" &&
+              a.targetUid !== a.fromUid
+          )
+          .map((a) => ({
+            targetUid: String(a.targetUid),
+            fromUid: String(a.fromUid),
+          }));
+        dataSource = "firestore";
       } catch {
-        // Fallback gracefully below
+        dataSource = "firestore";
       }
     }
 
-    if (complaints.length === 0) {
+    if (complaints.length === 0 && isDemoMode()) {
       complaints = [...INITIAL_DEMO_COMPLAINTS];
       dataSource = "demo";
     }
@@ -164,13 +181,14 @@ export async function fetchServerRecognitionInputs(
         complaints: [...complaints],
         aiAnalyses: [...aiAnalyses],
         votes: [...votes],
+        appreciations: [...appreciations],
         dataSource,
       },
     };
   }
 
-  // Merge local/demo sandbox complaints safely when explicitly evaluating sandbox caller
-  if (extraClientComplaints.length > 0 && (dataSource === "demo" || allowSandboxMerge)) {
+  // Merge local/demo sandbox complaints strictly when explicit Demo Mode sandbox caller is evaluated
+  if (extraClientComplaints.length > 0 && isDemoMode() && (dataSource === "demo" || allowSandboxMerge)) {
     const byId = new Map<string, Complaint>();
     for (const c of complaints) {
       if (c.id) byId.set(c.id, c);
@@ -183,7 +201,7 @@ export async function fetchServerRecognitionInputs(
     complaints = Array.from(byId.values());
   }
 
-  return { complaints, aiAnalyses, votes, dataSource };
+  return { complaints, aiAnalyses, votes, appreciations, dataSource };
 }
 
 /**
@@ -255,6 +273,25 @@ export async function fetchAccessibleUserPrefsMap(
   callerAppliedOverrides?: { avatarId?: string | null; displayName?: string | null }
 ): Promise<Record<string, PublicProfilePreferences>> {
   const userPrefsMap: Record<string, PublicProfilePreferences> = {};
+
+  // Always consult privacy-safe `publicProfiles` (zero emails/PII) so `isPublicProfile: false`
+  // opt-outs are honored even for anonymous visitors on `/community` or `/profile`.
+  if (!isDemoMode()) {
+    const publicDocs = await listFirestoreCollection<PublicProfilePreferences>(
+      "publicProfiles",
+      300
+    );
+    for (const doc of publicDocs) {
+      userPrefsMap[doc.id] = {
+        displayName: doc.displayName,
+        publicUsername: doc.publicUsername,
+        avatarId: doc.avatarId,
+        isPublicProfile: doc.isPublicProfile,
+        showActivityPublic: doc.showActivityPublic,
+      };
+    }
+  }
+
   if (!caller) return userPrefsMap;
 
   const uniqueUids = new Set<string>();
@@ -267,28 +304,19 @@ export async function fetchAccessibleUserPrefsMap(
   }
 
   if (caller.idToken) {
-    const uidList = Array.from(uniqueUids);
-    const docs = await Promise.allSettled(
-      uidList.map((uid) => fetchAuthenticatedUserDoc(uid, caller.idToken))
-    );
-
-    docs.forEach((res, idx) => {
-      const uid = uidList[idx];
-      if (res.status === "fulfilled" && res.value) {
-        const docData = res.value;
-        userPrefsMap[uid] = {
-          displayName:
-            docData.displayName || (uid === caller.uid ? caller.displayName : undefined),
-          publicUsername: docData.publicUsername,
-          avatarId: docData.avatarId,
-          isPublicProfile: docData.isPublicProfile,
-          showActivityPublic: docData.showActivityPublic,
-        };
-      }
-    });
+    const callerOwnDoc = await fetchAuthenticatedUserDoc(caller.uid, caller.idToken);
+    if (callerOwnDoc) {
+      userPrefsMap[caller.uid] = {
+        displayName: callerOwnDoc.displayName || caller.displayName,
+        publicUsername: callerOwnDoc.publicUsername,
+        avatarId: callerOwnDoc.avatarId,
+        isPublicProfile: callerOwnDoc.isPublicProfile,
+        showActivityPublic: callerOwnDoc.showActivityPublic,
+      };
+    }
   }
 
-  // Ensure caller's verified identity & applied avatar always stay synced without letting stale localStorage override DB avatar
+  // Keep caller identity synced cleanly
   const baseCallerPref = userPrefsMap[caller.uid] || {};
   const validLocalAvatar =
     callerAppliedOverrides?.avatarId &&
@@ -307,6 +335,31 @@ export async function fetchAccessibleUserPrefsMap(
   };
 
   return userPrefsMap;
+}
+
+/**
+ * Mirrors strictly privacy-safe public fields to `publicProfiles/{uid}` (never storing email/role/scores).
+ */
+export async function syncPublicProfileDoc(
+  uid: string,
+  idToken: string | null,
+  prefs: PublicProfilePreferences
+): Promise<boolean> {
+  if (!idToken) return false;
+  return setFirestoreDoc(
+    "publicProfiles",
+    uid,
+    {
+      uid,
+      ...(prefs.displayName ? { displayName: prefs.displayName } : {}),
+      ...(prefs.publicUsername !== undefined ? { publicUsername: prefs.publicUsername } : {}),
+      ...(prefs.avatarId ? { avatarId: prefs.avatarId } : {}),
+      isPublicProfile: prefs.isPublicProfile !== false,
+      showActivityPublic: prefs.showActivityPublic !== false,
+      updatedAt: new Date(),
+    },
+    idToken
+  );
 }
 
 function encodeFsValue(val: unknown): Record<string, unknown> {

@@ -2,7 +2,7 @@
 
 import * as THREE from "three";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
-import { getGltfLoader, MixamoActorRig } from "../cinema/mixamoAssetLoader";
+import { getGltfLoader, MixamoActorRig, sanitizeSinglePassMaterial } from "../cinema/mixamoAssetLoader";
 
 let sharedKtx2: KTX2Loader | null = null;
 
@@ -84,6 +84,7 @@ export async function createInstancedCityBatch(
     if (!mesh.isMesh || !mesh.geometry) return;
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     mats.forEach((m) => {
+      sanitizeSinglePassMaterial(m);
       const std = m as THREE.MeshStandardMaterial;
       if (!std) return;
       if (opts.envMapIntensity !== undefined) std.envMapIntensity = opts.envMapIntensity;
@@ -150,6 +151,7 @@ export function tuneHumanRealismMaterials(actor: MixamoActorRig) {
     if (!mesh.isMesh) return;
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     mats.forEach((m) => {
+      sanitizeSinglePassMaterial(m);
       const std = m as THREE.MeshStandardMaterial;
       if (!std) return;
       const n = (std.name || mesh.name || "").toLowerCase();

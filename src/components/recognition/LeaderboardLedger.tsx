@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Heart } from "lucide-react";
 import { ACHIEVEMENT_BY_ID } from "@/lib/recognition/badges";
 import { ContributorSummary } from "@/lib/recognition/types";
 import { CivicMedal } from "./CivicMedal";
@@ -11,6 +11,9 @@ import { ContributorAvatar } from "./ContributorAvatar";
 interface LeaderboardLedgerProps {
   contributors: ContributorSummary[];
   currentUserSummary: ContributorSummary | null;
+  onAppreciate?: (targetUid: string) => void;
+  appreciatingUid?: string | null;
+  canAppreciate?: boolean;
 }
 
 const PAGE_SIZE = 6;
@@ -18,6 +21,9 @@ const PAGE_SIZE = 6;
 export function LeaderboardLedger({
   contributors,
   currentUserSummary,
+  onAppreciate,
+  appreciatingUid,
+  canAppreciate = false,
 }: LeaderboardLedgerProps) {
   const [page, setPage] = useState(0);
   const [expandedUid, setExpandedUid] = useState<string | null>(null);
@@ -176,6 +182,48 @@ export function LeaderboardLedger({
                       <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-0.5 transition-transform shrink-0" />
                     </div>
                   </Link>
+
+                  {onAppreciate && (
+                    <button
+                      type="button"
+                      disabled={
+                        Boolean(person.isCurrentUser) ||
+                        appreciatingUid === person.uid
+                      }
+                      onClick={() => onAppreciate(person.uid)}
+                      aria-pressed={Boolean(person.hasAppreciated)}
+                      aria-label={
+                        person.isCurrentUser
+                          ? `You have ${person.appreciationCount ?? 0} community appreciations`
+                          : !canAppreciate
+                            ? "Sign in to appreciate this contributor"
+                            : person.hasAppreciated
+                              ? `Remove appreciation from ${person.displayName}`
+                              : `Appreciate ${person.displayName}'s civic contributions`
+                      }
+                      title={
+                        person.isCurrentUser
+                          ? "Self-appreciation is disabled"
+                          : !canAppreciate
+                            ? "Sign in to appreciate contributors"
+                            : "Community appreciation (does not affect rank or verified score)"
+                      }
+                      className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2 text-[11px] font-mono tabular-nums transition-colors ${
+                        person.isCurrentUser
+                          ? "border-border/50 bg-muted/20 text-muted-foreground cursor-not-allowed opacity-70"
+                          : person.hasAppreciated
+                            ? "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300 cursor-pointer hover:bg-rose-500/15"
+                            : "border-border/70 bg-background text-muted-foreground hover:border-rose-500/35 hover:text-foreground cursor-pointer"
+                      }`}
+                    >
+                      <Heart
+                        className={`h-3 w-3 ${
+                          person.hasAppreciated ? "fill-current" : ""
+                        }`}
+                      />
+                      <span>{person.appreciationCount ?? 0}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"

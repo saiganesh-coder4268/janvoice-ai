@@ -32,11 +32,11 @@
   --color-brand-accent: var(--brand-accent);
   --color-brand-accent-foreground: var(--brand-accent-foreground);
 
-  --font-sans: "Inter", "Noto Sans Telugu", "Noto Sans Devanagari", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "Noto Sans Telugu", "Noto Sans Devanagari", ui-monospace, SFMono-Regular, monospace;
-  --font-editorial: "Newsreader", "Noto Sans Telugu", "Noto Sans Devanagari", Georgia, "Times New Roman", serif;
-  --font-botanical: "Fraunces", "Noto Sans Telugu", "Noto Sans Devanagari", Georgia, serif;
-  --font-heading: "Inter", "Noto Sans Telugu", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), var(--font-noto-telugu), var(--font-noto-devanagari), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), var(--font-noto-telugu), var(--font-noto-devanagari), ui-monospace, SFMono-Regular, monospace;
+  --font-editorial: var(--font-newsreader), var(--font-noto-telugu), var(--font-noto-devanagari), Georgia, "Times New Roman", serif;
+  --font-botanical: var(--font-fraunces), var(--font-noto-telugu), var(--font-noto-devanagari), Georgia, serif;
+  --font-heading: var(--font-inter), var(--font-noto-telugu), var(--font-noto-devanagari), ui-sans-serif, system-ui, sans-serif;
   
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -48,6 +48,12 @@
 }
 
 :root {
+  --font-inter: "Inter Variable";
+  --font-jetbrains-mono: "JetBrains Mono Variable";
+  --font-newsreader: "Newsreader Variable";
+  --font-fraunces: "Fraunces Variable";
+  --font-noto-telugu: "Noto Sans Telugu";
+  --font-noto-devanagari: "Noto Sans Devanagari";
   --background: 210 20% 98.5%;
   --foreground: 222 47% 11%;
   --card: 0 0% 100%;

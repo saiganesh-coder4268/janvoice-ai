@@ -54,6 +54,11 @@ export interface VoteRecord {
   userId: string;
 }
 
+export interface AppreciationRecord {
+  targetUid: string;
+  fromUid: string;
+}
+
 export interface EvaluatedComplaintResult {
   id: string;
   title: string;
@@ -68,6 +73,7 @@ export interface EvaluatedComplaintResult {
   hasEvidence: boolean;
   isComplete: boolean;
   corroborated: boolean;
+  reasons: string[];
   dimensions: ContributionDimensions;
   totalPoints: number;
 }
@@ -135,10 +141,15 @@ function cleanAddressForPrivacy(address: unknown): string | null {
 function hasRealEvidenceAsset(c: Complaint): boolean {
   const url = safeStr(c.imageURLs?.[0]);
   const voice = safeStr(c.voiceURL);
-  if (voice.length > 0) return true;
+  if (
+    voice.length > 0 &&
+    voice !== "voice-memo-recorded" &&
+    (voice.startsWith("/uploads/") || voice.startsWith("https://"))
+  ) {
+    return true;
+  }
   if (!url) return false;
   if (url.startsWith("/category-art/")) return false;
-  // /citizen/new previously injected /before-pothole.jpg on skip; only count demo-complaint-1/2/5 or real uploads
   if (DEFAULT_FALLBACK_PHOTO_ASSETS.has(url)) {
     const id = safeStr(c.id);
     return id.startsWith("demo-complaint-");
@@ -206,6 +217,7 @@ export function evaluateCivicContributions(params: {
   complaints: Complaint[];
   aiAnalyses?: AIAnalysis[];
   votes?: VoteRecord[];
+  appreciations?: AppreciationRecord[];
   userPrefsMap?: Record<string, PublicProfilePreferences>;
   dataSource?: "firestore" | "demo";
   scopeWard?: string | null;
@@ -217,6 +229,7 @@ export function evaluateCivicContributions(params: {
     complaints,
     aiAnalyses = [],
     votes = [],
+    appreciations = [],
     userPrefsMap = {},
     dataSource = "demo",
     scopeWard = null,
@@ -224,6 +237,17 @@ export function evaluateCivicContributions(params: {
     viewerUid = null,
     nowMs = Date.now(),
   } = params;
+
+  const appreciationsByTarget = new Map<string, Set<string>>();
+  for (const app of appreciations) {
+    if (!app.targetUid || !app.fromUid || app.targetUid === app.fromUid) continue;
+    let set = appreciationsByTarget.get(app.targetUid);
+    if (!set) {
+      set = new Set<string>();
+      appreciationsByTarget.set(app.targetUid, set);
+    }
+    set.add(app.fromUid);
+  }
 
   const normalizedScopeWard = scopeWard ? cleanWard(scopeWard) || scopeWard.trim() : null;
 
@@ -403,6 +427,7 @@ export function evaluateCivicContributions(params: {
           hasEvidence: false,
           isComplete: false,
           corroborated: false,
+          reasons: [],
           dimensions: {
             baseReports: 0,
             completeness: 0,
@@ -463,6 +488,13 @@ export function evaluateCivicContributions(params: {
       if (corroborated) corroboratedReportsCount++;
       if (c.status === "resolved") resolvedReportsCount++;
 
+      const reasons: string[] = ["Eligible civic report"];
+      if (isComplete) reasons.push("Complete report");
+      if (hasEvidence) reasons.push("Relevant evidence");
+      if (corroborated) reasons.push("Independent corroboration");
+      if (c.status === "resolved") reasons.push("Confirmed resolution contribution");
+      else if (c.status === "under_review" || c.status === "assigned") reasons.push("Authority review update");
+
       evaluatedList.push({
         id,
         title,
@@ -477,6 +509,7 @@ export function evaluateCivicContributions(params: {
         hasEvidence,
         isComplete,
         corroborated,
+        reasons,
         dimensions: dims,
         totalPoints,
       });
@@ -630,6 +663,7 @@ export function evaluateCivicContributions(params: {
 
     const highestBadgeId = getHighestAchievementId(earnedBadges.map((b) => b.badgeId));
 
+    const targetAppSet = appreciationsByTarget.get(uid);
     const summary: ContributorSummary = {
       uid,
       rank: 0,
@@ -654,6 +688,8 @@ export function evaluateCivicContributions(params: {
       isAnonymousFallback:
         identity.isAnonymousFallback && !(uid === viewerUid && mergedPref?.displayName),
       isDemoContributor: identity.isDemoContributor,
+      appreciationCount: targetAppSet ? targetAppSet.size : 0,
+      hasAppreciated: Boolean(viewerUid && targetAppSet?.has(viewerUid)),
     };
 
     contributors.push(summary);

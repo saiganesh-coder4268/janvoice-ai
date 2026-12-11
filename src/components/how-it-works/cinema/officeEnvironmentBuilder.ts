@@ -308,8 +308,8 @@ export function createOfficeEnvironment(
           return t * t * (3 - 2 * t);
         };
         const p = Math.max(0, Math.min(1, scene04T));
-        // Scroll-deterministic keystroke progression that settles into calm monitor focus
-        const typingTime = 0.32 + smooth(0.1, 0.56, p) * 1.95;
+        // Gentle, level keystroke window (`0.78..1.42s`) avoiding abrupt spine/head dips
+        const typingTime = 0.78 + smooth(0.14, 0.72, p) * 0.64;
         officer.blendWeights(
           {
             typing: 1.0,
@@ -318,14 +318,14 @@ export function createOfficeEnvironment(
             typing: typingTime,
           }
         );
-        // Bounded slight quaternion tilt directly over freshly evaluated clip (zero cumulative rotation)
+        // Calm monotonic gaze angle over pure restored clip pose — zero sine-wave bobbing or cumulative drift
         if (officer.headBone) {
-          const reviewFocus = smooth(0.55, 0.92, p);
-          const pitchQ = new THREE.Quaternion().setFromAxisAngle(
+          const monitorFocus = smooth(0.28, 0.78, p);
+          const steadyGazeQ = new THREE.Quaternion().setFromAxisAngle(
             new THREE.Vector3(1, 0, 0),
-            0.03 + Math.sin(reviewFocus * Math.PI) * 0.045
+            0.035 + monitorFocus * 0.025
           );
-          officer.headBone.quaternion.multiply(pitchQ);
+          officer.headBone.quaternion.multiply(steadyGazeQ);
         }
       }
     },

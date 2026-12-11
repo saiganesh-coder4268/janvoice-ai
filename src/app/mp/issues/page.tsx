@@ -18,6 +18,15 @@ export default function IssuesPage() {
   const { t } = useI18n();
   const { complaints, loading, updateStatus } = useLiveComplaints();
   const [searchTerm, setSearchTerm] = useState("");
+  const [statusError, setStatusError] = useState<string | null>(null);
+
+  const handleStatusChange = async (id: string, status: Complaint["status"]) => {
+    setStatusError(null);
+    const res = await updateStatus(id, status);
+    if (res && !res.ok && res.error) {
+      setStatusError(res.error);
+    }
+  };
 
   const sortedComplaints = [...complaints].sort(
     (a, b) => (Number(b.priorityScore) || 0) - (Number(a.priorityScore) || 0)
@@ -103,6 +112,12 @@ export default function IssuesPage() {
           </div>
         </div>
 
+        {statusError && (
+          <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+            {statusError}
+          </div>
+        )}
+
         <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
           {loading ? (
             <div className="p-8 flex flex-col space-y-4">
@@ -185,7 +200,7 @@ export default function IssuesPage() {
                             <select
                               value={complaint.status}
                               onChange={(e) =>
-                                complaint.id && updateStatus(complaint.id, e.target.value as Complaint["status"])
+                                complaint.id && void handleStatusChange(complaint.id, e.target.value as Complaint["status"])
                               }
                               aria-label={t.common.status}
                               className="px-2 py-1.5 rounded-md border border-border bg-background text-xs text-foreground outline-none"
@@ -194,6 +209,7 @@ export default function IssuesPage() {
                               <option value="under_review">{t.statusLabels.under_review}</option>
                               <option value="assigned">{t.statusLabels.assigned}</option>
                               <option value="resolved">{t.statusLabels.resolved}</option>
+                              <option value="flagged">Flagged / Invalid</option>
                             </select>
 
                             {complaint.status !== "resolved" ? (
@@ -201,7 +217,7 @@ export default function IssuesPage() {
                                 variant="default"
                                 size="sm"
                                 className="bg-green-600 hover:bg-green-700 text-white"
-                                onClick={() => complaint.id && updateStatus(complaint.id, "resolved")}
+                                onClick={() => complaint.id && void handleStatusChange(complaint.id, "resolved")}
                               >
                                 {t.mp.issues.resolveBtn}
                               </Button>

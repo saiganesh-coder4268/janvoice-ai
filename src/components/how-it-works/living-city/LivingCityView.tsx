@@ -114,9 +114,16 @@ export function LivingCityView() {
     const track = trackRef.current;
     if (!track) return;
 
+    let cachedMaxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    const updateMaxScroll = () => {
+      cachedMaxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    };
+    const ro = new ResizeObserver(updateMaxScroll);
+    ro.observe(document.documentElement);
+    window.addEventListener("resize", updateMaxScroll, { passive: true });
+
     const applyScrollProgress = () => {
-      const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      const p = Math.max(0, Math.min(1, window.scrollY / maxS));
+      const p = Math.max(0, Math.min(1, window.scrollY / cachedMaxScroll));
       scrollProgressRef.current = p;
       if (directorRef.current?.isAutoPlaying()) {
         setIsPlaying(false);
@@ -153,6 +160,8 @@ export function LivingCityView() {
     applyScrollProgress();
 
     return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", updateMaxScroll);
       if (reducedMotion) {
         window.removeEventListener("scroll", applyScrollProgress);
       }

@@ -1,16 +1,39 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase/config";
 import { Button } from "@/components/ui/button";
+import { isDemoMode } from "@/lib/demo/demoData";
+
+const SETUP_ALLOWED = process.env.NODE_ENV !== "production" || isDemoMode();
 
 export default function SetupMPPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
+
+  if (!SETUP_ALLOWED) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-muted p-4">
+        <div className="bg-card p-8 rounded-xl shadow-sm border border-border max-w-md w-full space-y-4 text-center">
+          <h1 className="text-2xl font-bold">MP Setup Disabled</h1>
+          <p className="text-sm text-muted-foreground">
+            Interactive MP account provisioning is disabled in production builds.
+          </p>
+          <Link
+            href="/mp/login"
+            className="inline-flex items-center justify-center rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
+          >
+            Go to MP Sign In
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   const handleSetup = async (e: React.FormEvent) => {
     e.preventDefault();

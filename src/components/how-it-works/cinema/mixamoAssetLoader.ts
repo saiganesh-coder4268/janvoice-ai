@@ -39,11 +39,29 @@ export interface MixamoActorRig {
   mixer: THREE.AnimationMixer;
   rightHandBone: THREE.Bone | null;
   headBone: THREE.Bone | null;
+  neckBone: THREE.Bone | null;
   heightMeters: number;
   clips: Map<string, LoadedMixamoClip>;
   loadClip: (key: string, jsonUrl: string, opts?: { stripRootMotion?: boolean; loop?: boolean }) => Promise<LoadedMixamoClip>;
   blendWeights: (weights: Record<string, number>, times?: Record<string, number>) => void;
   dispose: () => void;
+}
+
+/**
+ * Prevents Three.js multi-pass full-screen transmission render-target overhead
+ * by converting GLTF refractive glass into crisp single-pass physical/standard transparent glass.
+ */
+export function sanitizeSinglePassMaterial(material: THREE.Material | null | undefined): void {
+  if (!material) return;
+  const phys = material as THREE.MeshPhysicalMaterial;
+  if (typeof phys.transmission === "number" && phys.transmission > 0) {
+    phys.transmission = 0;
+    phys.thickness = 0;
+    phys.transparent = true;
+    phys.opacity = Math.min(typeof phys.opacity === "number" ? phys.opacity : 1, 0.36);
+    phys.roughness = Math.max(0.08, phys.roughness ?? 0.12);
+    phys.needsUpdate = true;
+  }
 }
 
 const rawMixamoActorCache = new Map<string, Promise<THREE.Group>>();
@@ -287,6 +305,7 @@ export async function loadNormalizedEnvAsset(
     mesh.receiveShadow = receiveShadow;
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     mats.forEach((m) => {
+      sanitizeSinglePassMaterial(m);
       const std = m as THREE.MeshStandardMaterial;
       if (std && typeof std.envMapIntensity === "number" && opts.envMapIntensity !== undefined) {
         std.envMapIntensity = opts.envMapIntensity;
@@ -325,7 +344,10 @@ export async function loadMixamoActor(
 
   let rightHandBone: THREE.Bone | null = null;
   let headBone: THREE.Bone | null = null;
+  let neckBone: THREE.Bone | null = null;
   let hipsBone: THREE.Bone | null = null;
+  const allSkeletonBones: THREE.Bone[] = [];
+  const pureClipQuaternions = new Map<THREE.Bone, THREE.Quaternion>();
   const boneLookup = new Map<string, string>();
   const normBoneKey = (s: string) =>
     s.replace(/^mixamorig\d*[:._-]?/i, "").replace(/[^a-z0-9]/gi, "").toLowerCase();
@@ -342,6 +364,7 @@ export async function loadMixamoActor(
       mesh.frustumCulled = false;
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       mats.forEach((m) => {
+        sanitizeSinglePassMaterial(m);
         const std = m as THREE.MeshStandardMaterial;
         if (std) {
           // Strip plastic-shine baked cloth roughness maps so denim/cotton read matte while preserving wrinkle normal maps
@@ -356,10 +379,13 @@ export async function loadMixamoActor(
       });
     }
     if ((obj as THREE.Bone).isBone && obj.name) {
+      const bone = obj as THREE.Bone;
+      allSkeletonBones.push(bone);
       boneLookup.set(normBoneKey(obj.name), obj.name);
-      if (/RightHand$/i.test(obj.name)) rightHandBone = obj as THREE.Bone;
-      if (/Head$/i.test(obj.name)) headBone = obj as THREE.Bone;
-      if (normBoneKey(obj.name) === "hips") hipsBone = obj as THREE.Bone;
+      if (/RightHand$/i.test(obj.name)) rightHandBone = bone;
+      if (/Head$/i.test(obj.name)) headBone = bone;
+      if (/Neck$/i.test(obj.name)) neckBone = bone;
+      if (normBoneKey(obj.name) === "hips") hipsBone = bone;
     }
   });
 
@@ -459,6 +485,14 @@ export async function loadMixamoActor(
     weights: Record<string, number>,
     times: Record<string, number> = {}
   ) => {
+    // Restore previous pure clip quaternions BEFORE mixer.update(0) so Three.js PropertyMixer
+    // cache skips (when clip time holds constant) never leave prior procedural deltas accumulating.
+    if (pureClipQuaternions.size > 0) {
+      for (const [bone, savedQ] of pureClipQuaternions) {
+        bone.quaternion.copy(savedQ);
+      }
+    }
+
     for (const [k, rec] of clips.entries()) {
       const w = Math.max(0, Math.min(1, weights[k] ?? 0));
       rec.action.setEffectiveWeight(w);
@@ -470,6 +504,16 @@ export async function loadMixamoActor(
       }
     }
     mixer.update(0);
+
+    // Snapshot pure evaluated clip pose for next frame's restoration
+    for (const bone of allSkeletonBones) {
+      const existing = pureClipQuaternions.get(bone);
+      if (existing) {
+        existing.copy(bone.quaternion);
+      } else {
+        pureClipQuaternions.set(bone, bone.quaternion.clone());
+      }
+    }
   };
 
   // Prevent dead unused cache warning while allowing clean actor cloning via loadGltfSceneOnce
@@ -481,11 +525,13 @@ export async function loadMixamoActor(
     mixer,
     rightHandBone,
     headBone,
+    neckBone,
     heightMeters: targetHeightMeters,
     clips,
     loadClip,
     blendWeights,
     dispose: () => {
+      pureClipQuaternions.clear();
       mixer.stopAllAction();
     },
   };

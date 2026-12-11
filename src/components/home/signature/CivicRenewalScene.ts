@@ -201,7 +201,9 @@ export class CivicRenewalScene {
 
     this.clock.start();
     this.lastRafTime = performance.now();
-    this.animate();
+    if (this.isVisible) {
+      this.rafId = requestAnimationFrame(this.animate);
+    }
 
     requestAnimationFrame(() => {
       if (this.disposed) return;
@@ -543,14 +545,34 @@ export class CivicRenewalScene {
   private handlePointerMove = (e: PointerEvent) => {
     this.pointerX = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
     this.pointerY = (e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1;
+    if (this.isVisible && this.rafId === null && !this.disposed) {
+      this.lastRafTime = performance.now();
+      this.clock.getDelta();
+      this.rafId = requestAnimationFrame(this.animate);
+    }
   };
 
   public setTargetProgress(p: number) {
     this.targetProgress = clamp01(p);
+    if (this.isVisible && this.rafId === null && !this.disposed) {
+      this.lastRafTime = performance.now();
+      this.clock.getDelta();
+      this.rafId = requestAnimationFrame(this.animate);
+    }
   }
 
   public setVisible(visible: boolean) {
     this.isVisible = visible;
+    if (!visible && this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+      return;
+    }
+    if (visible && this.rafId === null && !this.disposed) {
+      this.lastRafTime = performance.now();
+      this.clock.getDelta();
+      this.rafId = requestAnimationFrame(this.animate);
+    }
   }
 
   private simElapsed = 0;
@@ -676,16 +698,11 @@ export class CivicRenewalScene {
   }
 
   private animate = () => {
-    if (this.disposed) return;
-    this.rafId = requestAnimationFrame(this.animate);
+    this.rafId = null;
+    if (this.disposed || !this.isVisible) return;
     const now = performance.now();
     const rawDelta = now - this.lastRafTime;
     this.lastRafTime = now;
-
-    if (!this.isVisible) {
-      this.clock.getDelta();
-      return;
-    }
 
     // Automatically back off shadow map & pixel ratio on slow/software GPUs so scrolling stays smooth
     if (rawDelta > 45) {
@@ -716,6 +733,7 @@ export class CivicRenewalScene {
     this.simElapsed += dt;
     this.updateFrame(this.simElapsed, dt);
     this.renderer.render(this.scene, this.camera);
+    this.rafId = requestAnimationFrame(this.animate);
   };
 
   public dispose() {

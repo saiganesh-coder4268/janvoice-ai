@@ -1,238 +1,433 @@
 import { NextResponse } from "next/server";
-import { collection, doc, setDoc, Timestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase/config";
-import { Complaint } from "@/types";
+import { z } from "zod";
+import crypto from "crypto";
 import gvmcWards from "@/lib/data/gvmc-wards.json";
 import { isDemoMode } from "@/lib/demo/demoData";
+import {
+  checkRateLimit,
+  getClientIp,
+  isSandboxDemoUid,
+  requireAuthenticatedCaller,
+} from "@/lib/auth/serverAuth";
+import { getFirestoreDoc, setFirestoreDoc } from "@/lib/firebase/restServer";
+import { callGeminiStructuredJson } from "@/lib/gemini/client";
+import { heuristicStructureFallback } from "@/app/api/complaints/structure/route";
+import { invalidateRecognitionServerCache } from "@/lib/recognition/serverData";
+import { AIAnalysis, Complaint } from "@/types";
 
 export const maxDuration = 60;
 
-// Rule-based fallback classifier when Gemini API is unavailable or without key
-function fallbackClassifier(description: string, ward: string) {
-  const text = description.toLowerCase();
-  let category: Complaint["category"] = "other";
-  let severity: Complaint["severity"] = "medium";
-  let priorityScore = 55;
+const ComplaintSubmissionSchema = z.object({
+  description: z.string().trim().min(10).max(3000),
+  originalTranscript: z.string().trim().max(3000).optional(),
+  titleOverride: z.string().trim().max(140).optional(),
+  categoryOverride: z
+    .enum(["roads", "water", "health", "sanitation", "safety", "electricity", "other"])
+    .optional(),
+  severityOverride: z.enum(["critical", "high", "medium", "low"]).optional(),
+  location: z.object({
+    lat: z.number().min(-90).max(90),
+    lng: z.number().min(-180).max(180),
+    address: z.string().trim().min(3).max(400),
+    ward: z.string().trim().min(1).max(40),
+    accuracyMeters: z.number().min(0).max(100_000).optional(),
+    locationSource: z.enum(["gps", "pin", "search", "manual"]).optional(),
+    locationConfirmed: z.boolean().optional(),
+  }),
+  imageURLs: z.array(z.string().max(1_600_000)).max(5).optional(),
+  voiceURL: z.string().max(500).nullable().optional(),
+  createdBy: z.string().max(128).optional(),
+  authorName: z.string().max(60).optional(),
+  authorAvatarId: z.string().max(40).optional(),
+  authorPublicUsername: z.string().max(32).optional(),
+  idempotencyKey: z
+    .string()
+    .regex(/^[a-zA-Z0-9_-]{8,80}$/)
+    .optional(),
+});
 
-  if (text.includes("pothole") || text.includes("road") || text.includes("crater") || text.includes("traffic") || text.includes("accident")) {
-    category = "roads";
-    severity = text.includes("deep") || text.includes("accident") || text.includes("massive") ? "high" : "medium";
-    priorityScore = severity === "high" ? 85 : 65;
-  } else if (text.includes("garbage") || text.includes("trash") || text.includes("waste") || text.includes("drain") || text.includes("smell") || text.includes("dump")) {
-    category = "sanitation";
-    severity = text.includes("overflow") || text.includes("days") ? "medium" : "low";
-    priorityScore = severity === "medium" ? 65 : 45;
-  } else if (text.includes("water") || text.includes("leak") || text.includes("pipe") || text.includes("gush") || text.includes("drinking")) {
-    category = "water";
-    severity = text.includes("drinking") || text.includes("major") || text.includes("gush") ? "critical" : "high";
-    priorityScore = severity === "critical" ? 92 : 75;
-  } else if (text.includes("light") || text.includes("dark") || text.includes("wire") || text.includes("power") || text.includes("pole")) {
-    category = "electricity";
-    severity = text.includes("dark") || text.includes("unsafe") ? "high" : "medium";
-    priorityScore = severity === "high" ? 78 : 58;
-  } else if (text.includes("hospital") || text.includes("health") || text.includes("fever") || text.includes("dengue") || text.includes("mosquito")) {
-    category = "health";
-    severity = "high";
-    priorityScore = 80;
-  } else if (text.includes("safety") || text.includes("crime") || text.includes("theft") || text.includes("harass")) {
-    category = "safety";
-    severity = "critical";
-    priorityScore = 90;
-  }
+const GeminiTriageSchema = z.object({
+  detectedLanguage: z.string().min(2).max(16),
+  translatedText: z.string().max(3000),
+  title: z.string().min(4).max(140),
+  summary: z.string().min(6).max(420),
+  keywords: z.array(z.string().max(40)).max(8),
+  category: z.enum(["roads", "water", "health", "sanitation", "safety", "electricity", "other"]),
+  severity: z.enum(["critical", "high", "medium", "low"]),
+  confidenceScore: z.number().int().min(0).max(100),
+  priorityScore: z.number().int().min(0).max(100),
+  priorityReasoning: z.string().min(6).max(320),
+  completenessAssessment: z.object({
+    hasSpecificLocation: z.boolean(),
+    hasActionableDescription: z.boolean(),
+    hasClearEvidence: z.boolean(),
+    qualityFlags: z.array(z.string().max(80)).max(5),
+  }),
+  priorityBreakdown: z.object({
+    frequency: z.number().int().min(0).max(25),
+    severity: z.number().int().min(0).max(30),
+    infrastructure: z.number().int().min(0).max(20),
+    wardPopulationTier: z.number().int().min(0).max(15),
+    recurrence: z.number().int().min(0).max(10),
+  }),
+});
 
-  // Adjust by ward density
-  const wardData = gvmcWards.find(w => w.wardNumber === ward);
-  if (wardData?.densityTier === "High") {
-    priorityScore = Math.min(100, priorityScore + 5);
-  }
+const recentIdempotencyCache = new Map<string, { expiresAt: number; payload: unknown }>();
 
-  const words = description.split(" ").slice(0, 6).join(" ");
-  const title = words.length > 5 ? words.charAt(0).toUpperCase() + words.slice(1) : `${category.toUpperCase()} issue reported`;
+function buildDeterministicTriageFallback(
+  description: string,
+  ward: string,
+  hasSpecificLocation: boolean,
+  hasMediaEvidence: boolean
+) {
+  const base = heuristicStructureFallback(description, ward);
+  const severityScoreMap = { critical: 28, high: 22, medium: 14, low: 8 };
+  const wardData = gvmcWards.find((w) => w.wardNumber === ward);
+  const wardTier = wardData?.densityTier === "High" ? 13 : wardData?.densityTier === "Medium" ? 9 : 6;
+  const infraScore = base.category === "water" || base.category === "roads" ? 16 : 12;
+  const freqScore = 14;
+  const recScore = 4;
+  const sevScore = severityScoreMap[base.severity];
+  const total = Math.min(100, Math.max(20, sevScore + wardTier + infraScore + freqScore + recScore));
 
   return {
-    detectedLanguage: "en",
-    translatedText: description,
-    title,
-    summary: description.slice(0, 140) + (description.length > 140 ? "..." : ""),
-    keywords: [category, ward ? `Ward ${ward}` : "Civic Area", "Civic Report"],
-    category,
-    severity,
-    confidenceScore: 92,
-    priorityScore,
-    priorityReasoning: `Classified via ${category} heuristics weighted by Ward ${ward} population density.`
+    ...base,
+    confidenceScore: 72,
+    priorityScore: total,
+    priorityReasoning: `Advisory triage (${base.category}, ${base.severity} severity) weighted by Ward ${ward} density. Pending field inspection.`,
+    completenessAssessment: {
+      hasSpecificLocation,
+      hasActionableDescription: description.trim().length >= 30,
+      hasClearEvidence: hasMediaEvidence,
+      qualityFlags: [] as string[],
+    },
+    priorityBreakdown: {
+      frequency: freqScore,
+      severity: sevScore,
+      infrastructure: infraScore,
+      wardPopulationTier: wardTier,
+      recurrence: recScore,
+    },
   };
 }
 
-interface AIClassificationResult {
-  detectedLanguage?: string;
-  translatedText?: string;
-  title: string;
-  summary: string;
-  keywords: string[];
-  category: "roads" | "water" | "health" | "sanitation" | "safety" | "electricity" | "other";
-  severity: "critical" | "high" | "medium" | "low";
-  confidenceScore: number;
-  priorityScore: number;
-  priorityReasoning: string;
+function sanitizeImageUrls(urls: string[] | undefined): string[] {
+  if (!Array.isArray(urls)) return [];
+  return urls
+    .filter((u) => {
+      if (typeof u !== "string") return false;
+      const trimmed = u.trim();
+      // Reject stock illustration fallback assets from posing as citizen evidence
+      if (trimmed === "/before-pothole.jpg" || trimmed === "/before-garbage.jpg") return false;
+      return (
+        trimmed.startsWith("/uploads/") ||
+        trimmed.startsWith("https://") ||
+        trimmed.startsWith("data:image/")
+      );
+    })
+    .slice(0, 5);
 }
 
-// Helper function to call Gemini API with JSON parsing and retry logic
-async function callGemini(prompt: string, retries = 1): Promise<AIClassificationResult> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === "your_gemini_api_key" || apiKey.includes("your_")) {
-    throw new Error("NO_KEY");
-  }
-
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${apiKey}`;
-  
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(5000),
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.2,
-        }
-      })
-    });
-
-    if (!response.ok) {
-      throw new Error(`Gemini API error: ${response.statusText}`);
-    }
-
-    const data = await response.json();
-    let text = data.candidates[0].content.parts[0].text;
-    text = text.replace(/```json|```/g, '').trim();
-    return JSON.parse(text) as AIClassificationResult;
-  } catch (error: unknown) {
-    if (error instanceof Error && error.message === "NO_KEY") throw error;
-    if (retries > 0) {
-      return callGemini(prompt, retries - 1);
-    }
-    throw error;
-  }
+function sanitizeVoiceUrl(url: string | null | undefined): string | null {
+  if (typeof url !== "string") return null;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed === "voice-memo-recorded") return null;
+  if (trimmed.startsWith("/uploads/") || trimmed.startsWith("https://")) return trimmed;
+  return null;
 }
 
 export async function POST(req: Request) {
+  const rl = checkRateLimit(`complaints:${getClientIp(req)}`, 15, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many submissions from this client. Please wait before trying again." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
+    );
+  }
+
+  const rawBody = await req.json().catch(() => null);
+  const parsedBody = ComplaintSubmissionSchema.safeParse(rawBody);
+  if (!parsedBody.success) {
+    return NextResponse.json(
+      { error: "Invalid complaint payload.", details: parsedBody.error.flatten().fieldErrors },
+      { status: 400 }
+    );
+  }
+
+  const body = parsedBody.data;
+  const { caller, errorResponse } = await requireAuthenticatedCaller(req, {
+    allowDemoMode: true,
+    demoUidHint: body.createdBy,
+  });
+  if (errorResponse || !caller) {
+    return errorResponse!;
+  }
+
+  if (body.location.lat === 0 && body.location.lng === 0) {
+    return NextResponse.json(
+      { error: "Valid geographic coordinates or confirmed map pin required." },
+      { status: 400 }
+    );
+  }
+
+  // Idempotency guard against duplicate rapid submissions
+  const idemKey = body.idempotencyKey ? `${caller.uid}__${body.idempotencyKey}` : null;
+  if (idemKey) {
+    const cached = recentIdempotencyCache.get(idemKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return NextResponse.json(cached.payload);
+    }
+  }
+
+  const cleanImages = sanitizeImageUrls(body.imageURLs);
+  const cleanVoice = sanitizeVoiceUrl(body.voiceURL);
+  const hasEvidence = cleanImages.length > 0 || Boolean(cleanVoice);
+  const hasSpecificLocation =
+    Boolean(body.location.address.trim().length >= 5) &&
+    Boolean(body.location.ward && body.location.ward !== "other");
+
+  const ward = body.location.ward;
+  const wardData = gvmcWards.find((w) => w.wardNumber === ward);
+  const densityTier = wardData ? wardData.densityTier : "Medium";
+  const wardName = wardData ? wardData.wardName : "Civic Area";
+
+  const prompt = `You are a civic complaint triage assistant. Analyze ONLY the citizen's reported issue below.
+RULES:
+- AI assessment is advisory triage ONLY — never claim physical verification or ground-truth proof.
+- Preserve exact facts from the complaint; never invent places, severity, or dates.
+- Support Telugu, Hindi, Indian English, and mixed code-switching.
+- Compute bounded integer priority breakdown components (total 0..100).
+
+Context:
+- Statement: "${body.description}"
+- Ward: ${ward} (${wardName}, Density: ${densityTier})
+- Citizen uploaded image count: ${cleanImages.length}, audio attached: ${Boolean(cleanVoice)}`;
+
+  let triage: z.infer<typeof GeminiTriageSchema>;
+  let modelUsed = "rule-based-fallback";
+  let isFallback = true;
+
   try {
-    const body = await req.json();
-    const { description, location, createdBy } = body;
+    const res = await callGeminiStructuredJson({
+      prompt,
+      schema: GeminiTriageSchema,
+      jsonSchema: {
+        type: "object",
+        properties: {
+          detectedLanguage: { type: "string" },
+          translatedText: { type: "string" },
+          title: { type: "string" },
+          summary: { type: "string" },
+          keywords: { type: "array", items: { type: "string" } },
+          category: {
+            type: "string",
+            enum: ["roads", "water", "health", "sanitation", "safety", "electricity", "other"],
+          },
+          severity: {
+            type: "string",
+            enum: ["critical", "high", "medium", "low"],
+          },
+          confidenceScore: { type: "integer" },
+          priorityScore: { type: "integer" },
+          priorityReasoning: { type: "string" },
+          completenessAssessment: {
+            type: "object",
+            properties: {
+              hasSpecificLocation: { type: "boolean" },
+              hasActionableDescription: { type: "boolean" },
+              hasClearEvidence: { type: "boolean" },
+              qualityFlags: { type: "array", items: { type: "string" } },
+            },
+            required: [
+              "hasSpecificLocation",
+              "hasActionableDescription",
+              "hasClearEvidence",
+              "qualityFlags",
+            ],
+          },
+          priorityBreakdown: {
+            type: "object",
+            properties: {
+              frequency: { type: "integer" },
+              severity: { type: "integer" },
+              infrastructure: { type: "integer" },
+              wardPopulationTier: { type: "integer" },
+              recurrence: { type: "integer" },
+            },
+            required: [
+              "frequency",
+              "severity",
+              "infrastructure",
+              "wardPopulationTier",
+              "recurrence",
+            ],
+          },
+        },
+        required: [
+          "detectedLanguage",
+          "translatedText",
+          "title",
+          "summary",
+          "keywords",
+          "category",
+          "severity",
+          "confidenceScore",
+          "priorityScore",
+          "priorityReasoning",
+          "completenessAssessment",
+          "priorityBreakdown",
+        ],
+      },
+      timeoutMs: 7500,
+    });
+    triage = res.data;
+    modelUsed = res.modelUsed;
+    isFallback = false;
+  } catch {
+    triage = buildDeterministicTriageFallback(
+      body.description,
+      ward,
+      hasSpecificLocation,
+      hasEvidence
+    );
+  }
 
-    if (!description || !location) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+  const finalCategory = body.categoryOverride ?? triage.category;
+  const finalSeverity = body.severityOverride ?? triage.severity;
+  const finalTitle = body.titleOverride?.trim() || triage.title;
+  const now = new Date();
+
+  const complaintId = body.idempotencyKey
+    ? `cmp_${body.idempotencyKey}`
+    : `${isSandboxDemoUid(caller.uid) ? "demo" : "cmp"}_${Date.now()}_${crypto
+        .randomBytes(4)
+        .toString("hex")}`;
+
+  // If deterministic idempotency key already exists in Firestore, return existing doc without duplicate write
+  if (body.idempotencyKey && caller.idToken && !isDemoMode()) {
+    const existing = await getFirestoreDoc<Complaint>("complaints", complaintId, caller.idToken);
+    if (existing) {
+      return NextResponse.json({
+        success: true,
+        deduplicated: true,
+        complaintId: existing.id,
+        priorityScore: existing.priorityScore,
+        complaint: existing,
+        demoMode: false,
+      });
     }
+  }
 
-    const ward = location.ward || "2";
-    const wardData = gvmcWards.find(w => w.wardNumber === ward);
-    const densityTier = wardData ? wardData.densityTier : "Medium";
-    const wardName = wardData ? wardData.wardName : "Civic Area";
-
-    const classificationPrompt = `
-You are an advanced civic complaint intelligence system. Analyze the following 
-citizen submission and calculate a Priority Score (0-100) based on severity, neighborhood density, and potential public safety impact.
-
-Context Information:
-- Submission text: "${description}"
-- Ward: ${ward} (${wardName})
-- Population Density Tier: ${densityTier}
-
-Return ONLY valid JSON in the exact structure below:
-{
-  "detectedLanguage": "ISO 639-1 code",
-  "translatedText": "English translation if not already English, else the original text",
-  "title": "concise 5-8 word title",
-  "summary": "1-2 sentence plain-language summary",
-  "keywords": ["array", "of", "keywords"],
-  "category": "roads" | "water" | "health" | "sanitation" | "safety" | "electricity" | "other",
-  "severity": "critical" | "high" | "medium" | "low",
-  "confidenceScore": <integer 0-100>,
-  "priorityScore": <integer 0-100>,
-  "priorityReasoning": "<one sentence explaining why this priority score was assigned based on the context>"
-}
-`;
-
-    let aiResult: AIClassificationResult;
-    try {
-      aiResult = await callGemini(classificationPrompt, 1);
-    } catch {
-      // Graceful fallback to rule-based engine in demo mode or when key is absent
-      aiResult = fallbackClassifier(description, ward);
-    }
-
-    const totalPriorityScore = typeof aiResult.priorityScore === 'number' ? aiResult.priorityScore : 50;
-    const complaintId = `complaint-${Date.now()}`;
-
-    const newComplaint: Complaint = {
-      id: complaintId,
-      title: aiResult.title,
-      description: description,
-      originalLanguage: aiResult.detectedLanguage,
-      translatedText: aiResult.translatedText,
-      category: aiResult.category,
-      severity: aiResult.severity,
-      priorityScore: totalPriorityScore,
-      status: "reported",
-      location: location,
-      imageURLs: body.imageURLs || [],
-      voiceURL: body.voiceURL || null,
-      createdBy: createdBy || "demo_citizen",
-      ...(typeof body.authorName === "string" && body.authorName.trim().length >= 2
-        ? { authorName: body.authorName.trim().slice(0, 60) }
+  const newComplaint: Complaint = {
+    id: complaintId,
+    title: finalTitle,
+    description: body.description,
+    ...(body.originalTranscript ? { originalTranscript: body.originalTranscript } : {}),
+    originalLanguage: triage.detectedLanguage,
+    translatedText: triage.translatedText,
+    category: finalCategory,
+    severity: finalSeverity,
+    priorityScore: triage.priorityScore,
+    status: "reported",
+    archived: false,
+    ...(body.idempotencyKey ? { idempotencyKey: body.idempotencyKey } : {}),
+    location: {
+      lat: body.location.lat,
+      lng: body.location.lng,
+      address: body.location.address,
+      ward: body.location.ward,
+      ...(body.location.accuracyMeters !== undefined
+        ? { accuracyMeters: Math.round(body.location.accuracyMeters) }
         : {}),
-      ...(typeof body.authorAvatarId === "string" && body.authorAvatarId.startsWith("game-avatar-")
-        ? { authorAvatarId: body.authorAvatarId.slice(0, 32) }
+      locationSource: body.location.locationSource || "manual",
+      locationConfirmed: Boolean(body.location.locationConfirmed),
+    },
+    imageURLs: cleanImages,
+    voiceURL: cleanVoice,
+    createdBy: caller.uid,
+    ...(typeof body.authorName === "string" && body.authorName.trim().length >= 2
+      ? { authorName: body.authorName.trim().slice(0, 60) }
+      : caller.displayName
+        ? { authorName: caller.displayName.slice(0, 60) }
         : {}),
-      ...(typeof body.authorPublicUsername === "string" && body.authorPublicUsername.trim().length >= 2
-        ? { authorPublicUsername: body.authorPublicUsername.trim().slice(0, 28) }
-        : {}),
-      createdAt: new Date(),
-      updatedAt: new Date(),
+    ...(typeof body.authorAvatarId === "string" && body.authorAvatarId.startsWith("game-avatar-")
+      ? { authorAvatarId: body.authorAvatarId.slice(0, 32) }
+      : {}),
+    ...(typeof body.authorPublicUsername === "string" && body.authorPublicUsername.trim().length >= 2
+      ? { authorPublicUsername: body.authorPublicUsername.trim().slice(0, 28) }
+      : {}),
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  if (!isDemoMode() && caller.idToken) {
+    const aiDoc: AIAnalysis = {
+      complaintId,
+      summary: triage.summary,
+      keywords: triage.keywords,
+      duplicateOf: null,
+      duplicateHint: null,
+      confidenceScore: triage.confidenceScore,
+      recommendation: triage.priorityReasoning,
+      model: modelUsed,
+      ruleVersion: "1.1.0",
+      isFallback,
+      completenessAssessment: {
+        hasSpecificLocation,
+        hasActionableDescription: body.description.trim().length >= 30,
+        hasClearEvidence: hasEvidence,
+        qualityFlags: triage.completenessAssessment.qualityFlags,
+      },
+      priorityBreakdown: triage.priorityBreakdown,
     };
 
-    // Save to Firestore if available and not in demo mode, with timeout protection so offline environments never stall
-    if (db && typeof db.type === "string" && !isDemoMode()) {
-      try {
-        const complaintRef = doc(collection(db, "complaints"));
-        newComplaint.id = complaintRef.id;
-        const aiAnalysisRef = doc(db, "aiAnalysis", newComplaint.id);
-        const writeTask = Promise.all([
-          setDoc(complaintRef, {
-            ...newComplaint,
-            createdAt: Timestamp.fromDate(newComplaint.createdAt),
-            updatedAt: Timestamp.fromDate(newComplaint.updatedAt)
-          }),
-          setDoc(aiAnalysisRef, {
-            complaintId: newComplaint.id,
-            summary: aiResult.summary,
-            keywords: aiResult.keywords,
-            confidenceScore: aiResult.confidenceScore,
-            recommendation: aiResult.priorityReasoning,
-          }),
-        ]);
-        const timeoutTask = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("Firestore write timeout")), 3500)
-        );
-        await Promise.race([writeTask, timeoutTask]);
-      } catch (firestoreError) {
-        console.warn("Firestore save skipped/failed, returning mock complaint:", firestoreError);
-      }
+    const [cOk, aOk] = await Promise.all([
+      setFirestoreDoc(
+        "complaints",
+        complaintId,
+        {
+          ...newComplaint,
+          createdAt: now,
+          updatedAt: now,
+        },
+        caller.idToken
+      ),
+      setFirestoreDoc("aiAnalysis", complaintId, aiDoc as unknown as Record<string, unknown>, caller.idToken),
+    ]);
+
+    if (!cOk) {
+      return NextResponse.json(
+        { error: "Failed to persist complaint to Firestore. Please retry." },
+        { status: 502 }
+      );
     }
 
-    return NextResponse.json({
-      success: true,
-      complaintId: newComplaint.id,
-      priorityScore: totalPriorityScore,
-      complaint: newComplaint,
-      aiSummary: aiResult.summary,
-      priorityReasoning: aiResult.priorityReasoning,
-      demoMode: isDemoMode()
-    });
+    if (!aOk) {
+      console.warn("[complaints POST] aiAnalysis write returned non-OK for", complaintId);
+    }
 
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Internal Server Error";
-    console.error("API Error:", message);
-    return NextResponse.json({ error: message }, { status: 500 });
+    invalidateRecognitionServerCache(caller.uid);
   }
+
+  const responsePayload = {
+    success: true,
+    complaintId: newComplaint.id,
+    priorityScore: triage.priorityScore,
+    complaint: newComplaint,
+    aiSummary: triage.summary,
+    priorityReasoning: triage.priorityReasoning,
+    completenessAssessment: triage.completenessAssessment,
+    modelUsed,
+    isFallback,
+    demoMode: isDemoMode() || caller.isDemoCaller,
+  };
+
+  if (idemKey) {
+    recentIdempotencyCache.set(idemKey, {
+      expiresAt: Date.now() + 120_000,
+      payload: responsePayload,
+    });
+  }
+
+  return NextResponse.json(responsePayload);
 }

@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Heart,
   Lock,
   PlusCircle,
   ShieldCheck,
@@ -21,12 +22,14 @@ import { CivicMedal } from "@/components/recognition/CivicMedal";
 import { CommunityActivityFeed } from "@/components/recognition/CommunityActivityFeed";
 import { ContributorAvatar } from "@/components/recognition/ContributorAvatar";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { isDemoMode } from "@/lib/demo/demoData";
 import { ACHIEVEMENT_BY_ID } from "@/lib/recognition/badges";
 import {
   fetchProfileData,
   getEffectiveDemoUid,
   patchProfilePreferencesClient,
   subscribeRecognitionRefresh,
+  toggleContributorAppreciationClient,
 } from "@/lib/recognition/client";
 import { RecognitionProfileResponse } from "@/lib/recognition/types";
 import { useUIStore } from "@/store/useUIStore";
@@ -55,6 +58,11 @@ function ProfilePageContent() {
   const [usernameInput, setUsernameInput] = useState(publicUsername);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [savingPrefs, setSavingPrefs] = useState(false);
+  const [appreciating, setAppreciating] = useState(false);
+  const [appreciationNotice, setAppreciationNotice] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const triggerReload = useCallback(() => {
     setRefreshTick((t) => t + 1);
@@ -152,6 +160,51 @@ function ProfilePageContent() {
     }
   };
 
+  const handleToggleAppreciation = async () => {
+    if (!contributor) return;
+    if (!user) {
+      setAppreciationNotice({
+        type: "error",
+        text: "Sign in to appreciate this contributor.",
+      });
+      return;
+    }
+    setAppreciating(true);
+    setAppreciationNotice(null);
+    try {
+      const result = await toggleContributorAppreciationClient({
+        targetUid: contributor.uid,
+        firebaseUser,
+        demoUid: getEffectiveDemoUid(user, firebaseUser, isDemo),
+      });
+      setData((prev) =>
+        prev && prev.contributor
+          ? {
+              ...prev,
+              contributor: {
+                ...prev.contributor,
+                appreciationCount: result.appreciationCount,
+                hasAppreciated: result.appreciated,
+              },
+            }
+          : prev
+      );
+      setAppreciationNotice({
+        type: "success",
+        text: result.appreciated
+          ? "Appreciation sent (separate from verified score and ranking)."
+          : "Appreciation removed.",
+      });
+    } catch (err) {
+      setAppreciationNotice({
+        type: "error",
+        text: err instanceof Error ? err.message : "Unable to update appreciation.",
+      });
+    } finally {
+      setAppreciating(false);
+    }
+  };
+
   if (authLoading || loading) {
     return (
       <main className="flex-1 w-full max-w-[1160px] mx-auto px-4 sm:px-7 lg:px-10 py-10 space-y-6">
@@ -185,13 +238,15 @@ function ProfilePageContent() {
             >
               Sign in with Google
             </button>
-            <button
-              type="button"
-              onClick={() => signInAsDemo("citizen")}
-              className="min-h-[44px] rounded-xl border border-border bg-background px-5 py-2.5 text-sm font-medium text-foreground hover:bg-muted transition-colors cursor-pointer"
-            >
-              Try Demo Citizen
-            </button>
+            {isDemoMode() && (
+              <button
+                type="button"
+                onClick={() => signInAsDemo("citizen")}
+                className="min-h-[44px] rounded-xl border border-border bg-background px-5 py-2.5 text-sm font-medium text-foreground hover:bg-muted transition-colors cursor-pointer"
+              >
+                Try Demo Citizen
+              </button>
+            )}
             <Link
               href="/community"
               className="min-h-[44px] inline-flex items-center rounded-xl border border-border bg-background px-5 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
@@ -372,6 +427,55 @@ function ProfilePageContent() {
             )}
           </div>
         </div>
+
+        {/* Peer Appreciation Row (strictly decoupled from score & verified badges) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border/75 bg-muted/35 px-3 py-1 font-mono text-foreground tabular-nums">
+              <Heart className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
+              <span>{contributor?.appreciationCount ?? 0} community appreciations</span>
+            </span>
+            <span className="text-[11px]">
+              Recognized separately from verified report points & rank.
+            </span>
+          </div>
+
+          {!isOwn && contributor && (
+            <button
+              type="button"
+              disabled={appreciating}
+              onClick={handleToggleAppreciation}
+              aria-pressed={Boolean(contributor.hasAppreciated)}
+              className={`inline-flex min-h-[38px] items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                contributor.hasAppreciated
+                  ? "border-rose-500/45 bg-rose-500/12 text-rose-700 dark:text-rose-300 hover:bg-rose-500/18"
+                  : "border-border bg-background text-foreground hover:border-rose-500/40 hover:bg-muted/60"
+              }`}
+            >
+              <Heart
+                className={`h-3.5 w-3.5 ${
+                  contributor.hasAppreciated ? "fill-current" : ""
+                }`}
+              />
+              <span>
+                {contributor.hasAppreciated ? "Appreciated" : "Appreciate"}
+              </span>
+            </button>
+          )}
+        </div>
+
+        {appreciationNotice && (
+          <div
+            role="status"
+            className={`rounded-xl border px-3.5 py-2 text-xs ${
+              appreciationNotice.type === "error"
+                ? "border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                : "border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+            }`}
+          >
+            {appreciationNotice.text}
+          </div>
+        )}
 
         {/* 5-Dimension Point Breakdown (Verified Equation = Quality Score) */}
         <div className="pt-4 border-t border-border/70 space-y-2.5">
@@ -618,6 +722,18 @@ function ProfilePageContent() {
                             +{rep.dimensions.verifiedOutcomes} outcome
                           </span>
                         )}
+                      </div>
+                    )}
+                    {rep.reasons && rep.reasons.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        {rep.reasons.map((reason) => (
+                          <span
+                            key={reason}
+                            className="rounded-md border border-border/60 bg-background px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                          >
+                            {reason}
+                          </span>
+                        ))}
                       </div>
                     )}
                     {rep.duplicateReason && (

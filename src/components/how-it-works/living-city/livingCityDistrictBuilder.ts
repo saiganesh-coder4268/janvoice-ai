@@ -35,52 +35,70 @@ function createSoftContactShadowTexture(): THREE.CanvasTexture {
 }
 
 function createPotholeAndRippleMaps() {
-  const size = 512;
+  const size = 384;
   const colC = document.createElement("canvas");
   const alphaC = document.createElement("canvas");
+  const puddleAlphaC = document.createElement("canvas");
   const bumpC = document.createElement("canvas");
   const ripC = document.createElement("canvas");
-  colC.width = alphaC.width = bumpC.width = size;
-  colC.height = alphaC.height = bumpC.height = size;
-  ripC.width = ripC.height = 256;
+  colC.width = alphaC.width = puddleAlphaC.width = bumpC.width = size;
+  colC.height = alphaC.height = puddleAlphaC.height = bumpC.height = size;
+  ripC.width = ripC.height = 192;
 
   const cCtx = colC.getContext("2d")!;
   const aCtx = alphaC.getContext("2d")!;
+  const paCtx = puddleAlphaC.getContext("2d")!;
   const bCtx = bumpC.getContext("2d")!;
   const cImg = cCtx.createImageData(size, size);
   const aImg = aCtx.createImageData(size, size);
+  const paImg = paCtx.createImageData(size, size);
   const bImg = bCtx.createImageData(size, size);
 
   for (let y = 0; y < size; y++) {
+    const ny = (y / size) * 2 - 1;
     for (let x = 0; x < size; x++) {
       const nx = (x / size) * 2 - 1;
-      const ny = (y / size) * 2 - 1;
       const ang = Math.atan2(ny, nx);
-      const wobble = 0.14 * Math.sin(ang * 3 + 0.5) + 0.08 * Math.cos(ang * 5 - 1.0);
-      const r = Math.hypot(nx * 0.92, ny * 1.15) + wobble;
+      const wobble =
+        0.11 * Math.sin(ang * 3 + 0.5) +
+        0.065 * Math.cos(ang * 5 - 1.0) +
+        0.038 * Math.sin(ang * 9 + 0.4);
+      const r = Math.hypot(nx * 0.94, ny * 1.16) + wobble;
       const grain = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
 
       const idx = (y * size + x) * 4;
       let alpha = 0;
+      let pAlpha = 0;
       let colR = 30;
       let colG = 32;
       let colB = 38;
       let bump = 128;
 
-      if (r < 0.72) {
-        const bowl = Math.max(0, 1 - r / 0.72);
-        alpha = 0.95;
-        colR = Math.round(44 - bowl * 22 + grain * 10);
-        colG = Math.round(38 - bowl * 16 + grain * 8);
-        colB = Math.round(33 - bowl * 10 + grain * 8);
-        bump = Math.round(138 - bowl * 98 + grain * 18);
-      } else if (r < 0.98) {
-        const t = (r - 0.72) / 0.26;
-        alpha = (1 - t) * 0.85;
-        colR = Math.round(64 + grain * 24);
-        colG = Math.round(62 + grain * 22);
-        colB = Math.round(64 + grain * 20);
-        bump = Math.round(168 - t * 38 + grain * 26);
+      if (r < 0.56) {
+        // Inner dark wet asphalt pit & recessed rainwater basin
+        const bowl = Math.max(0, 1 - r / 0.56);
+        alpha = 0.98;
+        pAlpha = r < 0.5 ? 0.94 : Math.max(0, (0.56 - r) / 0.06) * 0.94;
+        colR = Math.round(32 - bowl * 16 + grain * 10);
+        colG = Math.round(30 - bowl * 14 + grain * 9);
+        colB = Math.round(28 - bowl * 10 + grain * 8);
+        bump = Math.round(78 - bowl * 52 + grain * 18);
+      } else if (r < 0.68) {
+        // Steep darkened undercut rim wall framing the pothole cavity
+        const wallT = (r - 0.56) / 0.12;
+        alpha = 0.96;
+        colR = Math.round(36 + wallT * 24 + grain * 14);
+        colG = Math.round(35 + wallT * 22 + grain * 13);
+        colB = Math.round(34 + wallT * 20 + grain * 12);
+        bump = Math.round(92 + wallT * 78 + grain * 24);
+      } else if (r < 0.84) {
+        // Crisp fractured crushed-aggregate asphalt shoulder lip
+        const rimT = (r - 0.68) / 0.16;
+        alpha = rimT < 0.65 ? 0.94 : Math.max(0, (1 - (rimT - 0.65) / 0.35) * 0.92);
+        colR = Math.round(88 + grain * 34 - rimT * 18);
+        colG = Math.round(85 + grain * 32 - rimT * 18);
+        colB = Math.round(86 + grain * 28 - rimT * 16);
+        bump = Math.round(205 - rimT * 42 + grain * 30);
       }
 
       cImg.data[idx] = colR;
@@ -94,6 +112,12 @@ function createPotholeAndRippleMaps() {
       aImg.data[idx + 2] = av;
       aImg.data[idx + 3] = 255;
 
+      const pav = Math.round(pAlpha * 255);
+      paImg.data[idx] = pav;
+      paImg.data[idx + 1] = pav;
+      paImg.data[idx + 2] = pav;
+      paImg.data[idx + 3] = 255;
+
       bImg.data[idx] = bump;
       bImg.data[idx + 1] = bump;
       bImg.data[idx + 2] = bump;
@@ -102,22 +126,56 @@ function createPotholeAndRippleMaps() {
   }
   cCtx.putImageData(cImg, 0, 0);
   aCtx.putImageData(aImg, 0, 0);
+  paCtx.putImageData(paImg, 0, 0);
   bCtx.putImageData(bImg, 0, 0);
+
+  // Restrained radiating hairline asphalt cracks extending modestly from the broken lip
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+  const crackAngles = [0.22, 0.95, 1.75, 2.48, 3.25, 4.18, 5.15];
+  for (let i = 0; i < crackAngles.length; i++) {
+    const a = crackAngles[i];
+    const startR = size * 0.34;
+    const midR = size * (0.41 + (i % 2) * 0.03);
+    const endR = size * (0.47 + (i % 3) * 0.015);
+    const x0 = cx + Math.cos(a) * startR;
+    const y0 = cy + Math.sin(a) * startR * 0.86;
+    const x1 = cx + Math.cos(a + 0.09) * midR;
+    const y1 = cy + Math.sin(a + 0.09) * midR * 0.86;
+    const x2 = cx + Math.cos(a - 0.05) * endR;
+    const y2 = cy + Math.sin(a - 0.05) * endR * 0.86;
+
+    for (const [ctx, stroke, w] of [
+      [cCtx, "rgba(18, 20, 24, 0.86)", 2.2],
+      [aCtx, "rgba(210, 210, 210, 0.85)", 2.4],
+      [bCtx, "rgba(42, 42, 42, 0.9)", 2.6],
+    ] as const) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = w;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+  }
 
   const map = new THREE.CanvasTexture(colC);
   map.colorSpace = THREE.SRGBColorSpace;
   const alphaMap = new THREE.CanvasTexture(alphaC);
+  const puddleAlphaMap = new THREE.CanvasTexture(puddleAlphaC);
   const bumpMap = new THREE.CanvasTexture(bumpC);
 
   const rCtx = ripC.getContext("2d")!;
-  const rImg = rCtx.createImageData(256, 256);
-  for (let y = 0; y < 256; y++) {
-    for (let x = 0; x < 256; x++) {
-      const dx = (x / 256 - 0.5) * 6.283;
-      const dy = (y / 256 - 0.5) * 6.283;
+  const rImg = rCtx.createImageData(192, 192);
+  for (let y = 0; y < 192; y++) {
+    for (let x = 0; x < 192; x++) {
+      const dx = (x / 192 - 0.5) * 6.283;
+      const dy = (y / 192 - 0.5) * 6.283;
       const vx = Math.cos(dx * 2 + dy) * 0.45 + Math.cos(Math.hypot(dx, dy) * 4) * 0.55;
       const vy = Math.sin(dy * 2 - dx) * 0.45 + Math.sin(Math.hypot(dx, dy) * 4) * 0.55;
-      const i = (y * 256 + x) * 4;
+      const i = (y * 192 + x) * 4;
       rImg.data[i] = Math.round(128 + vx * 20);
       rImg.data[i + 1] = Math.round(128 + vy * 20);
       rImg.data[i + 2] = 252;
@@ -130,7 +188,7 @@ function createPotholeAndRippleMaps() {
   rippleNormalTex.wrapT = THREE.RepeatWrapping;
   rippleNormalTex.repeat.set(3, 3);
 
-  return { map, alphaMap, bumpMap, rippleNormalTex };
+  return { map, alphaMap, puddleAlphaMap, bumpMap, rippleNormalTex };
 }
 
 function createDrainageGrateTexture(): THREE.CanvasTexture {
@@ -357,10 +415,11 @@ export function buildLivingCityDistrict(
   grateInst.instanceMatrix.needsUpdate = true;
   root.add(grateInst);
 
-  // 2. HERO CIVIC ISSUE: Broken wet asphalt edge + reflective puddle ripples beside crossing
+  // 2. HERO CIVIC ISSUE: Subtly recessed broken asphalt hazard + crisp radiating cracks + inner rainwater puddle
   const potholeMaps = createPotholeAndRippleMaps();
   track(potholeMaps.map);
   track(potholeMaps.alphaMap);
+  track(potholeMaps.puddleAlphaMap);
   track(potholeMaps.bumpMap);
   track(potholeMaps.rippleNormalTex);
 
@@ -369,18 +428,30 @@ export function buildLivingCityDistrict(
       map: potholeMaps.map,
       alphaMap: potholeMaps.alphaMap,
       bumpMap: potholeMaps.bumpMap,
-      bumpScale: 0.045,
-      roughness: 0.42,
-      metalness: 0.04,
+      bumpScale: 0.08,
+      roughness: 0.84,
+      metalness: 0.03,
       transparent: true,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,
     })
   );
-  const craterMesh = new THREE.Mesh(track(new THREE.PlaneGeometry(1.85, 1.48)), craterMat);
+  const craterGeo = track(new THREE.PlaneGeometry(1.98, 1.56, 20, 20));
+  const cPos = craterGeo.attributes.position;
+  for (let i = 0; i < cPos.count; i++) {
+    const px = cPos.getX(i) / 0.99;
+    const py = cPos.getY(i) / 0.78;
+    const dist = Math.hypot(px, py);
+    if (dist < 0.78) {
+      const dip = Math.pow(Math.max(0, 1 - dist / 0.78), 1.4) * 0.034;
+      cPos.setZ(i, -dip);
+    }
+  }
+  craterGeo.computeVertexNormals();
+  const craterMesh = new THREE.Mesh(craterGeo, craterMat);
   craterMesh.rotation.x = -Math.PI / 2;
-  craterMesh.position.set(puddlePos.x, 0.008, puddlePos.z);
+  craterMesh.position.set(puddlePos.x, 0.011, puddlePos.z);
   craterMesh.receiveShadow = true;
   root.add(craterMesh);
 
@@ -392,7 +463,7 @@ export function buildLivingCityDistrict(
       envMapIntensity: 1.55,
       normalMap: potholeMaps.rippleNormalTex,
       normalScale: new THREE.Vector2(0.065, 0.065),
-      alphaMap: potholeMaps.alphaMap,
+      alphaMap: potholeMaps.puddleAlphaMap,
       transparent: true,
       opacity: 0.92,
       depthWrite: false,
@@ -400,9 +471,9 @@ export function buildLivingCityDistrict(
       polygonOffsetFactor: -2,
     })
   );
-  const puddleMesh = new THREE.Mesh(track(new THREE.PlaneGeometry(1.18, 0.96)), puddleMat);
+  const puddleMesh = new THREE.Mesh(track(new THREE.PlaneGeometry(1.16, 0.94)), puddleMat);
   puddleMesh.rotation.x = -Math.PI / 2;
-  puddleMesh.position.set(puddlePos.x, 0.012, puddlePos.z);
+  puddleMesh.position.set(puddlePos.x, 0.008, puddlePos.z);
   root.add(puddleMesh);
 
   // Morning fresh asphalt repair patch (`fades smoothly over road break in Scene 05`)

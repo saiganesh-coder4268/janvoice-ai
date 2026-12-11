@@ -39,7 +39,7 @@ async function handleLeaderboardRequest(params: {
     const viewerUid = caller?.uid || null;
     const allowSandboxMerge = Boolean(caller?.isDemoCaller && demoComplaints.length > 0);
 
-    const { complaints, aiAnalyses, votes, dataSource } =
+    const { complaints, aiAnalyses, votes, appreciations, dataSource } =
       await fetchServerRecognitionInputs(
         allowSandboxMerge ? demoComplaints : [],
         allowSandboxMerge
@@ -56,6 +56,7 @@ async function handleLeaderboardRequest(params: {
       complaints,
       aiAnalyses,
       votes,
+      appreciations,
       userPrefsMap,
       dataSource: effectiveSource,
       scopeWard,

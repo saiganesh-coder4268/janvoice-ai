@@ -17,7 +17,7 @@ export default function ProfileStats() {
   const effectiveSource = isDemoSession ? getDemoComplaints() : complaints;
 
   const counts = summarizeUserComplaints(effectiveSource, user?.uid, { isDemoSession });
-  const upvotesCount = votedIds.length;
+  const upvotesCount = user ? votedIds.length : 0;
 
   return (
     <div className="p-6 border-b border-border space-y-2.5">
