@@ -31,7 +31,7 @@ const VALID_STATUSES = new Set([
  */
 export function isEligibleLiveComplaint(
   complaint: Complaint,
-  options?: { allowDemoIds?: boolean }
+  options?: { allowDemoIds?: boolean; excludeSyntheticAuthors?: boolean }
 ): boolean {
   if (!complaint || typeof complaint !== "object") return false;
   if (complaint.archived === true || Boolean(complaint.deletedAt)) return false;
@@ -44,7 +44,7 @@ export function isEligibleLiveComplaint(
   if (!options?.allowDemoIds && id.startsWith("demo-")) return false;
 
   const authorUid = String(complaint.createdBy || "").trim();
-  if (isSyntheticTestUid(authorUid)) return false;
+  if (options?.excludeSyntheticAuthors && isSyntheticTestUid(authorUid)) return false;
   if (!options?.allowDemoIds && authorUid.startsWith("demo_")) return false;
 
   const title = String(complaint.title || "").trim();
@@ -74,7 +74,7 @@ export function deduplicateComplaints(complaints: Complaint[]): Complaint[] {
  */
 export function computeLivePlatformStats(
   complaints: Complaint[],
-  options?: { allowDemoIds?: boolean }
+  options?: { allowDemoIds?: boolean; excludeSyntheticAuthors?: boolean }
 ): {
   scopedComplaints: Complaint[];
   stats: LivePlatformStats;

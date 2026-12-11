@@ -29,7 +29,9 @@ export function filterComplaintsForUser(
   const isDemoUser = Boolean(options?.isDemoSession || uid.startsWith("demo_"));
   const deduped = deduplicateComplaints(complaints);
   return deduped.filter((c) => {
-    if (!isEligibleLiveComplaint(c, { allowDemoIds: isDemoUser })) return false;
+    if (!isEligibleLiveComplaint(c, { allowDemoIds: isDemoUser, excludeSyntheticAuthors: true })) {
+      return false;
+    }
     const creator = c.createdBy || "";
     if (creator === uid) return true;
     if (isDemoUser && uid === "demo_user_vizag" && creator === "demo_citizen") return true;

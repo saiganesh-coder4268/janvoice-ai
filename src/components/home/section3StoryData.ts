@@ -112,8 +112,6 @@ export function selectSection3Story(complaints: Complaint[]): Section3StoryData 
     const id = safeText(c?.id);
     if (!id || dedupedIds.has(id)) return false;
     if (c.archived || c.deletedAt || c.status === "flagged") return false;
-    const creator = safeText(c.createdBy);
-    if (/^(smoke-test|test_user_\d+|dummy_user_\d+)$/i.test(creator)) return false;
     if (id.startsWith("demo-") || safeText(c.title).length < 8) return false;
     dedupedIds.add(id);
     return true;
