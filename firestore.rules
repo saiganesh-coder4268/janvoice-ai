@@ -44,18 +44,27 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Sanitized public contributor display preferences (no email, role, or scores)
+    // Sanitized public contributor display preferences (no email, phone, role, or scores)
     match /publicProfiles/{userId} {
       allow read: if true;
       allow create, update: if isOwner(userId)
         && request.resource.data.uid == request.auth.uid
         && !request.resource.data.keys().hasAny([
           'email',
+          'phone',
+          'phoneNumber',
           'role',
           'contributionScore',
           'contributorLevel',
           'earnedAchievementIds'
-        ]);
+        ])
+        && (!('displayMode' in request.resource.data)
+            || request.resource.data.displayMode in ['full_name', 'first_initial', 'nickname', 'private'])
+        && (!('profileSetup' in request.resource.data)
+            || request.resource.data.profileSetup in ['complete', 'pending'])
+        && (!('publicName' in request.resource.data)
+            || request.resource.data.publicName == null
+            || (request.resource.data.publicName is string && request.resource.data.publicName.size() <= 64));
       allow delete: if false;
     }
 

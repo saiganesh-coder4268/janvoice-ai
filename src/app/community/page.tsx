@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Award, ChevronDown, Info, PlusCircle, RefreshCw, ShieldCheck } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Award, ChevronDown, Info, PlusCircle, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
 import TopBar from "@/components/layout/TopBar";
 import { CivicMedal } from "@/components/recognition/CivicMedal";
 import { PodiumTopThree } from "@/components/recognition/PodiumTopThree";
@@ -20,6 +21,88 @@ import {
 import { RecognitionLeaderboardResponse } from "@/lib/recognition/types";
 
 type TimeWindow = "all" | "month" | "week";
+
+const IS_DEV = process.env.NODE_ENV !== "production";
+
+function DevAuditDiagnosticPanel({
+  data,
+}: {
+  data: RecognitionLeaderboardResponse;
+}) {
+  const searchParams = useSearchParams();
+  if (!IS_DEV || searchParams.get("audit") !== "1") return null;
+
+  const allShown = [...data.topThree, ...data.rankedList];
+  const anyAnon = allShown.some((c) => c.displayName === "Anonymous Contributor");
+  const breakdownViolations = allShown.filter((c) => {
+    const sum =
+      c.dimensions.baseReports +
+      c.dimensions.completeness +
+      c.dimensions.supportingEvidence +
+      c.dimensions.corroboration +
+      c.dimensions.verifiedOutcomes;
+    return sum !== c.score;
+  });
+
+  return (
+    <section
+      aria-label="Development integrity audit panel"
+      className="rounded-2xl border border-amber-500/40 bg-amber-500/[0.06] p-4 sm:p-5 text-xs space-y-2.5"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+          <ShieldAlert className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+          Dev Integrity Audit (`?audit=1`)
+        </span>
+        <span className="text-muted-foreground">
+          Source: {data.dataSource} · Rule v{data.ruleVersion}
+        </span>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+        <div className="rounded-lg border border-border/70 bg-background/80 p-2.5">
+          <span className="text-muted-foreground block">Raw / Scoped / Eligible</span>
+          <span className="font-semibold text-foreground tabular-nums">
+            {data.audit.totalRawRecords} / {data.audit.scopedComplaintsEvaluated} /{" "}
+            {data.audit.eligibleComplaints}
+          </span>
+        </div>
+        <div className="rounded-lg border border-border/70 bg-background/80 p-2.5">
+          <span className="text-muted-foreground block">Synthetic Excluded</span>
+          <span className="font-semibold text-foreground tabular-nums">
+            {data.audit.excludedTestOrSynthetic}
+          </span>
+        </div>
+        <div className="rounded-lg border border-border/70 bg-background/80 p-2.5">
+          <span className="text-muted-foreground block">Breakdown Mismatches</span>
+          <span
+            className={`font-semibold tabular-nums ${
+              breakdownViolations.length + (data.audit.breakdownMismatchCount || 0) === 0
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-red-600 dark:text-red-400"
+            }`}
+          >
+            {breakdownViolations.length + (data.audit.breakdownMismatchCount || 0)}
+          </span>
+        </div>
+        <div className="rounded-lg border border-border/70 bg-background/80 p-2.5">
+          <span className="text-muted-foreground block">Legacy Anonymous Labels</span>
+          <span
+            className={`font-semibold tabular-nums ${
+              anyAnon ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"
+            }`}
+          >
+            {anyAnon ? "DETECTED" : "0"}
+          </span>
+        </div>
+      </div>
+      {data.audit.integrityIssues && data.audit.integrityIssues.length > 0 && (
+        <p className="text-[11px] text-amber-800 dark:text-amber-300">
+          Server issues flagged: {data.audit.integrityIssues.join(", ")}
+        </p>
+      )}
+    </section>
+  );
+}
 
 export default function CommunityPage() {
   const { user, firebaseUser, isDemo } = useAuth();
@@ -153,11 +236,11 @@ export default function CommunityPage() {
     <div className="min-h-screen bg-background text-foreground flex flex-col">
       <TopBar />
 
-      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-7 lg:px-10 py-6 sm:py-8 space-y-6 overflow-x-clip">
+      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-7 lg:px-10 pt-8 pb-10 sm:pt-10 sm:pb-12 space-y-7 overflow-x-clip">
         {/* Section 1: Civic Recognition Editorial Masthead */}
         <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-border/70 pb-5">
           <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-[11px] font-mono uppercase tracking-[0.08em] text-muted-foreground">
+            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
               <ShieldCheck className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
               <span>
                 {data?.dataSource === "demo"
@@ -373,7 +456,7 @@ export default function CommunityPage() {
               className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold hover:bg-muted cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              <span>Retry</span>
+              <span>{t.recognition.retryLoad}</span>
             </button>
           </div>
         ) : data && data.topThree.length === 0 ? (
@@ -397,6 +480,10 @@ export default function CommunityPage() {
           </div>
         ) : data ? (
           <>
+            <Suspense fallback={null}>
+              <DevAuditDiagnosticPanel data={data} />
+            </Suspense>
+
             {/* Verifiable Database Totals Summary Strip */}
             {data.audit && (
               <section
@@ -451,15 +538,19 @@ export default function CommunityPage() {
             )}
 
             {/* Section 3: Featured Top Three Stepped Podium */}
-            <section aria-labelledby="podium-heading" className="space-y-3.5">
+            <section
+              id="leading-contributors"
+              aria-labelledby="podium-heading"
+              className="scroll-mt-24 pt-1 space-y-4"
+            >
               <div className="flex items-center justify-between gap-3">
                 <h2
                   id="podium-heading"
-                  className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-foreground"
+                  className="scroll-mt-28 font-serif text-xl sm:text-2xl font-semibold tracking-tight text-foreground"
                 >
                   {t.recognition.podiumHeading}
                 </h2>
-                <span className="text-xs font-mono text-muted-foreground">
+                <span className="text-xs text-muted-foreground tabular-nums">
                   {data.allContributorsCount} active{" "}
                   {data.allContributorsCount === 1 ? "contributor" : "contributors"}
                 </span>
@@ -468,15 +559,15 @@ export default function CommunityPage() {
               <PodiumTopThree contributors={data.topThree} />
             </section>
 
-            {/* Section 4 & 5: Balanced Ledger (Left, Dominant) + Bounded Activity Stream (Right, Capped at 5) */}
-            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+            {/* Section 4 & 5: Balanced Ledger (Left, Dominant) + Bounded Activity Stream */}
+            <section className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
               <div className="lg:col-span-7 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <h2 className="font-serif text-xl font-semibold tracking-tight text-foreground">
                     {t.recognition.contributorsHeading}
                   </h2>
-                  <span className="text-xs font-mono text-muted-foreground">
-                    Ranked beyond Top 3
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {data.rankedList.length} {t.recognition.beyondTop3CountLabel}
                   </span>
                 </div>
 
@@ -528,13 +619,18 @@ export default function CommunityPage() {
               </div>
 
               <div className="lg:col-span-5 space-y-3 min-w-0">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <h2 className="font-serif text-xl font-semibold tracking-tight text-foreground">
                     {t.recognition.activityHeading}
                   </h2>
-                  <span className="text-[11px] font-mono text-muted-foreground">
-                    Recent 4 milestones
-                  </span>
+                  {data.recentActivity.length > 0 && (
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {Math.min(4, data.recentActivity.length)}{" "}
+                      {Math.min(4, data.recentActivity.length) === 1
+                        ? t.recognition.milestoneSingular
+                        : t.recognition.milestonesPlural}
+                    </span>
+                  )}
                 </div>
                 <CommunityActivityFeed events={data.recentActivity} initialLimit={4} />
               </div>

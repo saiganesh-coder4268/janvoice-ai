@@ -8,7 +8,11 @@ interface UIState {
   isProfilePanelOpen: boolean;
   theme: Theme;
   accent: Accent;
+  avatarId?: string;
   selectedAvatarId: string;
+  displayMode: "full_name" | "first_initial" | "nickname" | "private";
+  publicName: string;
+  profileSetup: "complete" | "pending";
   publicUsername: string;
   isPublicProfile: boolean;
   showActivityPublic: boolean;
@@ -21,6 +25,9 @@ interface UIState {
   setAccent: (accent: Accent) => void;
   setAvatar: (avatarId: string) => void;
   setPublicProfileSettings: (patch: {
+    displayMode?: "full_name" | "first_initial" | "nickname" | "private";
+    publicName?: string;
+    profileSetup?: "complete" | "pending";
     publicUsername?: string;
     isPublicProfile?: boolean;
     showActivityPublic?: boolean;
@@ -35,8 +42,11 @@ export const useUIStore = create<UIState>()(
       theme: 'system',
       accent: 'default',
       selectedAvatarId: 'game-avatar-01',
+      displayMode: 'private',
+      publicName: '',
+      profileSetup: 'pending',
       publicUsername: '',
-      isPublicProfile: true,
+      isPublicProfile: false,
       showActivityPublic: true,
       presentedAchievementIds: [],
 
@@ -66,6 +76,9 @@ export const useUIStore = create<UIState>()(
       setAvatar: (avatarId) => set({ selectedAvatarId: avatarId }),
       setPublicProfileSettings: (patch) =>
         set((state) => ({
+          displayMode: patch.displayMode !== undefined ? patch.displayMode : state.displayMode,
+          publicName: patch.publicName !== undefined ? patch.publicName : state.publicName,
+          profileSetup: patch.profileSetup !== undefined ? patch.profileSetup : state.profileSetup,
           publicUsername: patch.publicUsername !== undefined ? patch.publicUsername : state.publicUsername,
           isPublicProfile: patch.isPublicProfile !== undefined ? patch.isPublicProfile : state.isPublicProfile,
           showActivityPublic:
@@ -86,6 +99,9 @@ export const useUIStore = create<UIState>()(
         theme: state.theme,
         accent: state.accent,
         selectedAvatarId: state.selectedAvatarId,
+        displayMode: state.displayMode,
+        publicName: state.publicName,
+        profileSetup: state.profileSetup,
         publicUsername: state.publicUsername,
         isPublicProfile: state.isPublicProfile,
         showActivityPublic: state.showActivityPublic,

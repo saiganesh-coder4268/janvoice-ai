@@ -43,8 +43,14 @@ export interface ContributionDimensions {
   verifiedOutcomes: number;
 }
 
+export type CommunityDisplayMode = "full_name" | "first_initial" | "nickname" | "private";
+export type ProfileSetupStatus = "complete" | "pending";
+
 export interface PublicProfilePreferences {
   displayName?: string;
+  publicName?: string;
+  displayMode?: CommunityDisplayMode;
+  profileSetup?: ProfileSetupStatus;
   publicUsername?: string;
   avatarId?: string;
   isPublicProfile?: boolean;
@@ -54,7 +60,12 @@ export interface PublicProfilePreferences {
 export interface ContributorSummary {
   uid: string;
   rank: number;
+  isTiedRank?: boolean;
   displayName: string;
+  displayMode?: CommunityDisplayMode;
+  isPrivateContributor?: boolean;
+  hasPublicProfile?: boolean;
+  wardBadge?: string | null;
   username: string | null;
   avatarId: string;
   level: string;
@@ -67,6 +78,7 @@ export interface ContributorSummary {
   resolvedReportsCount: number;
   evidenceReportsCount: number;
   corroboratedReportsCount: number;
+  firstReportMs?: number;
   primaryWards: string[];
   topCategories: ComplaintCategory[];
   isPublicProfile: boolean;
@@ -91,6 +103,9 @@ export interface CivicActivityEvent {
   type: CivicActivityType;
   actorId: string;
   actorName: string;
+  actorIsPrivate?: boolean;
+  actorHasPublicProfile?: boolean;
+  actorWard?: string | null;
   actorAvatarId: string;
   actorHandle: string | null;
   ward: string | null;
@@ -113,6 +128,8 @@ export interface RecognitionAuditStats {
   evidenceBackedComplaints: number;
   totalAwardedPoints: number;
   hiddenPrivateContributors: number;
+  breakdownMismatchCount?: number;
+  integrityIssues?: string[];
 }
 
 export interface RecognitionLeaderboardResponse {
@@ -143,6 +160,9 @@ export interface RecognitionProfileResponse {
   contributor: ContributorSummary | null;
   isOwnProfile: boolean;
   isHiddenByPrivacy: boolean;
+  profileSetup?: ProfileSetupStatus;
+  displayMode?: CommunityDisplayMode;
+  publicName?: string;
   earnedBadges: EarnedAchievement[];
   lockedBadges: AchievementDefinition[];
   timeline: CivicActivityEvent[];

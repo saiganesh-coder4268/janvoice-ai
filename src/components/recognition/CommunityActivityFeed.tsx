@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Award, Camera, CheckCircle2, ChevronDown, FileCheck2, Users } from "lucide-react";
+import { Award, Camera, CheckCircle2, ChevronDown, FileCheck2, Lock, Users } from "lucide-react";
+import { useI18n } from "@/lib/i18n/I18nContext";
+import { formatActivityActorName } from "@/lib/recognition/display";
 import { CivicActivityEvent, CivicActivityType } from "@/lib/recognition/types";
 import { ContributorAvatar } from "./ContributorAvatar";
 
@@ -48,17 +50,18 @@ const TYPE_META: Record<
   },
 };
 
-function formatActivityDate(iso: string): string {
+function formatActivityDate(iso: string, uiLocale: string): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "Recent";
-  const diffMs = Date.now() - date.getTime();
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 60) return `${Math.max(1, mins)}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d ago`;
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  if (Number.isNaN(date.getTime())) return "";
+  const intlLocale =
+    uiLocale === "te" ? "te-IN" : uiLocale === "hi" ? "hi-IN" : "en-IN";
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return new Intl.DateTimeFormat(
+    intlLocale,
+    sameYear
+      ? { day: "numeric", month: "short" }
+      : { day: "numeric", month: "short", year: "numeric" }
+  ).format(date);
 }
 
 export function CommunityActivityFeed({
@@ -66,6 +69,8 @@ export function CommunityActivityFeed({
   emptyMessage = "No public civic milestones recorded for this filter yet.",
   initialLimit = 5,
 }: CommunityActivityFeedProps) {
+  const { locale, t } = useI18n();
+  const r = t.recognition;
   const [expanded, setExpanded] = useState(false);
 
   if (events.length === 0) {
@@ -85,29 +90,43 @@ export function CommunityActivityFeed({
         {displayedEvents.map((ev) => {
           const meta = TYPE_META[ev.type] || TYPE_META.report_submitted;
           const Icon = meta.icon;
+          const actorName = formatActivityActorName(ev, r);
 
           return (
             <div key={ev.id} className="px-4 py-3 flex items-start gap-3">
               <Link
                 href={`/profile?contributor=${encodeURIComponent(ev.actorId)}`}
                 className="shrink-0 mt-0.5"
-                aria-label={`View profile for ${ev.actorName}`}
+                aria-label={`View profile for ${actorName}`}
               >
                 <ContributorAvatar
                   avatarId={ev.actorAvatarId}
-                  name={ev.actorName}
+                  name={actorName}
+                  isPrivate={ev.actorIsPrivate}
+                  hasPublicProfile={ev.actorHasPublicProfile}
+                  primaryWard={ev.actorWard || ev.ward}
                   size="sm"
                 />
               </Link>
 
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {ev.actorIsPrivate && (
+                      <span
+                        title={r.privateTooltip}
+                        aria-label={r.privateTooltip}
+                        className="inline-flex text-muted-foreground shrink-0"
+                      >
+                        <Lock className="h-3 w-3" />
+                      </span>
+                    )}
                     <Link
                       href={`/profile?contributor=${encodeURIComponent(ev.actorId)}`}
-                      className="truncate text-xs font-semibold text-foreground hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                      title={actorName}
+                      className="line-clamp-1 break-words text-xs font-semibold text-foreground hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
                     >
-                      {ev.actorName}
+                      {actorName}
                     </Link>
                     <span
                       className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold shrink-0 ${meta.toneClass}`}
@@ -116,8 +135,8 @@ export function CommunityActivityFeed({
                       {meta.label}
                     </span>
                   </div>
-                  <span className="text-[11px] font-mono text-muted-foreground shrink-0">
-                    {formatActivityDate(ev.timestamp)}
+                  <span className="text-[11px] text-muted-foreground shrink-0 tabular-nums">
+                    {formatActivityDate(ev.timestamp, locale)}
                   </span>
                 </div>
 

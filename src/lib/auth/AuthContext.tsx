@@ -136,33 +136,54 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
               if (userDoc.exists()) {
                 const existing = userDoc.data() as User;
-                if (existing.isPublicProfile === undefined || existing.showActivityPublic === undefined) {
+                const publicProfileRef = doc(db, "publicProfiles", fbUser.uid);
+                let pubExisting: Partial<User> | null = null;
+                try {
+                  const pubSnap = await getDoc(publicProfileRef);
+                  if (pubSnap.exists()) {
+                    pubExisting = pubSnap.data() as Partial<User>;
+                  }
+                } catch {
+                  pubExisting = null;
+                }
+
+                // Backfill consent-first state: never auto-publish existing names without explicit consent
+                const hasCompletedSetup =
+                  existing.profileSetup === "complete" || pubExisting?.profileSetup === "complete";
+                const resolvedProfileSetup = hasCompletedSetup ? "complete" : "pending";
+                const resolvedDisplayMode =
+                  existing.displayMode ||
+                  pubExisting?.displayMode ||
+                  (existing.isPublicProfile === false ? "private" : "private");
+                const resolvedPublicName =
+                  resolvedDisplayMode === "private" || resolvedProfileSetup === "pending"
+                    ? ""
+                    : existing.publicName || pubExisting?.publicName || "";
+                const resolvedIsPublic =
+                  resolvedProfileSetup === "complete" && resolvedDisplayMode !== "private"
+                    ? true
+                    : false;
+
+                if (existing.profileSetup === undefined || existing.showActivityPublic === undefined) {
                   await setDoc(
                     userDocRef,
                     {
-                      isPublicProfile: existing.isPublicProfile ?? true,
+                      profileSetup: resolvedProfileSetup,
+                      displayMode: resolvedDisplayMode,
+                      publicName: resolvedPublicName,
+                      isPublicProfile: resolvedIsPublic,
                       showActivityPublic: existing.showActivityPublic ?? true,
                     },
                     { merge: true }
                   ).catch(() => {});
                 }
-                const publicProfileRef = doc(db, "publicProfiles", fbUser.uid);
-                await setDoc(
-                  publicProfileRef,
-                  {
-                    uid: fbUser.uid,
-                    displayName: existing.name || fbUser.displayName || "Citizen",
-                    avatarId: existing.avatarId || null,
-                    publicUsername: existing.publicUsername || null,
-                    isPublicProfile: existing.isPublicProfile ?? true,
-                    showActivityPublic: existing.showActivityPublic ?? true,
-                    updatedAt: new Date(),
-                  },
-                  { merge: true }
-                ).catch(() => {});
+
                 setUser({
                   ...existing,
-                  isPublicProfile: existing.isPublicProfile ?? true,
+                  profileSetup: resolvedProfileSetup,
+                  displayMode: resolvedDisplayMode,
+                  publicName: resolvedPublicName,
+                  isPublicProfile: resolvedIsPublic,
                   showActivityPublic: existing.showActivityPublic ?? true,
                 });
               } else {
@@ -171,25 +192,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                   name: fbUser.displayName || "Citizen",
                   email: fbUser.email || "",
                   role: "citizen",
-                  isPublicProfile: true,
+                  displayMode: "private",
+                  publicName: "",
+                  profileSetup: "pending",
+                  isPublicProfile: false,
                   showActivityPublic: true,
                   createdAt: new Date(),
                 };
                 await setDoc(userDocRef, newUser).catch(() => {});
-                const publicProfileRef = doc(db, "publicProfiles", fbUser.uid);
-                await setDoc(
-                  publicProfileRef,
-                  {
-                    uid: fbUser.uid,
-                    displayName: newUser.name,
-                    avatarId: null,
-                    publicUsername: null,
-                    isPublicProfile: true,
-                    showActivityPublic: true,
-                    updatedAt: new Date(),
-                  },
-                  { merge: true }
-                ).catch(() => {});
+                // Do not publish name to publicProfiles until user answers consent dialog
                 setUser(newUser);
               }
             } else {
@@ -293,6 +304,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
   }, [signInAsDemo]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleProfilePatch = (ev: Event) => {
+      const detail = (ev as CustomEvent<Partial<User>>).detail;
+      if (!detail) return;
+      setUser((prev) => (prev ? { ...prev, ...detail } : prev));
+    };
+    window.addEventListener("janvoice-user-profile-sync", handleProfilePatch);
+    return () => window.removeEventListener("janvoice-user-profile-sync", handleProfilePatch);
+  }, []);
+
   const logout = useCallback(async () => {
     setError(null);
     if (typeof window !== "undefined") {
@@ -321,12 +343,28 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           if (db && typeof db.type === "string") {
             const userDocRef = doc(db, "users", auth.currentUser.uid);
             await setDoc(userDocRef, { name: newName }, { merge: true });
-            const publicRef = doc(db, "publicProfiles", auth.currentUser.uid);
-            await setDoc(
-              publicRef,
-              { uid: auth.currentUser.uid, displayName: newName, updatedAt: new Date() },
-              { merge: true }
-            ).catch(() => {});
+            if (
+              user.profileSetup === "complete" &&
+              (user.displayMode === "full_name" || user.displayMode === "first_initial")
+            ) {
+              const parts = newName.trim().split(/\s+/).filter(Boolean);
+              const computedPublic =
+                user.displayMode === "full_name"
+                  ? newName.trim().slice(0, 48)
+                  : parts.length > 1
+                  ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`
+                  : parts[0] || "";
+              const publicRef = doc(db, "publicProfiles", auth.currentUser.uid);
+              await setDoc(
+                publicRef,
+                {
+                  uid: auth.currentUser.uid,
+                  publicName: computedPublic,
+                  updatedAt: new Date(),
+                },
+                { merge: true }
+              ).catch(() => {});
+            }
           }
         } catch {}
       }

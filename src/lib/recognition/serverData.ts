@@ -7,7 +7,53 @@ import {
 } from "@/lib/firebase/restServer";
 import { AIAnalysis, Complaint } from "@/types";
 import { AppreciationRecord, VoteRecord } from "./engine";
-import { PublicProfilePreferences } from "./types";
+import { CommunityDisplayMode, ProfileSetupStatus, PublicProfilePreferences } from "./types";
+
+const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F]/g;
+const HTML_TAG_RE = /<[^>]*>/g;
+export const SAFE_NICKNAME_RE = /^[\p{L}\p{N} ._-]{2,24}$/u;
+
+export function sanitizeDisplayText(raw: string, maxLen = 48): string {
+  return raw
+    .replace(HTML_TAG_RE, "")
+    .replace(CONTROL_CHARS_RE, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function computePublicNameForMode(params: {
+  displayMode: CommunityDisplayMode;
+  fullName?: string | null;
+  nickname?: string | null;
+}): string {
+  if (params.displayMode === "private") return "";
+  if (params.displayMode === "nickname") {
+    const nick = sanitizeDisplayText(params.nickname || "", 24);
+    return SAFE_NICKNAME_RE.test(nick) ? nick : "";
+  }
+  let base = sanitizeDisplayText(params.fullName || "", 48);
+  // Never leak email addresses or phone numbers in public display names
+  if (base.includes("@")) {
+    base = base.split("@")[0].replace(/[._-]+/g, " ").trim();
+  }
+  if (/^\+?\d[\d\s-]{6,}$/.test(base)) {
+    return "";
+  }
+  if (!base || base.toLowerCase() === "citizen" || base.toLowerCase() === "anonymous contributor") {
+    return "";
+  }
+  if (params.displayMode === "first_initial") {
+    const parts = base.split(" ").filter(Boolean);
+    if (parts.length >= 2) {
+      const first = parts[0];
+      const initial = parts[parts.length - 1][0]?.toUpperCase();
+      return initial ? `${first} ${initial}.` : first;
+    }
+    return parts[0] || "";
+  }
+  return base;
+}
 
 const FIREBASE_API_KEY = process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "";
 const FIREBASE_PROJECT_ID = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "";
@@ -249,8 +295,22 @@ export async function fetchAuthenticatedUserDoc(
       return vals.map((item: { stringValue?: string }) => String(item.stringValue || "")).filter(Boolean);
     };
 
+    const readMode = (k: string): CommunityDisplayMode | undefined => {
+      const v = fields[k]?.stringValue;
+      return v === "full_name" || v === "first_initial" || v === "nickname" || v === "private"
+        ? v
+        : undefined;
+    };
+    const readSetup = (k: string): ProfileSetupStatus | undefined => {
+      const v = fields[k]?.stringValue;
+      return v === "complete" || v === "pending" ? v : undefined;
+    };
+
     const parsed: ServerUserRecognitionDoc = {
       displayName: readStr("name"),
+      publicName: readStr("publicName"),
+      displayMode: readMode("displayMode"),
+      profileSetup: readSetup("profileSetup"),
       publicUsername: readStr("publicUsername"),
       avatarId: readStr("avatarId"),
       isPublicProfile: readBool("isPublicProfile"),
@@ -274,19 +334,25 @@ export async function fetchAccessibleUserPrefsMap(
 ): Promise<Record<string, PublicProfilePreferences>> {
   const userPrefsMap: Record<string, PublicProfilePreferences> = {};
 
-  // Always consult privacy-safe `publicProfiles` (zero emails/PII) so `isPublicProfile: false`
-  // opt-outs are honored even for anonymous visitors on `/community` or `/profile`.
+  // Always consult privacy-safe `publicProfiles` (zero emails/phones/PII) so `displayMode`
+  // & opt-outs are honored consistently for both anonymous and signed-in visitors.
   if (!isDemoMode()) {
     const publicDocs = await listFirestoreCollection<PublicProfilePreferences>(
       "publicProfiles",
-      300
+      300,
+      caller?.idToken || null
     );
     for (const doc of publicDocs) {
+      const safePublicName = sanitizeDisplayText(String(doc.publicName || doc.displayName || ""), 48);
       userPrefsMap[doc.id] = {
-        displayName: doc.displayName,
+        displayName: safePublicName || undefined,
+        publicName: safePublicName || undefined,
+        displayMode: doc.displayMode,
+        profileSetup: doc.profileSetup,
         publicUsername: doc.publicUsername,
         avatarId: doc.avatarId,
-        isPublicProfile: doc.isPublicProfile,
+        isPublicProfile:
+          doc.displayMode === "private" ? false : doc.isPublicProfile,
         showActivityPublic: doc.showActivityPublic,
       };
     }
@@ -306,11 +372,30 @@ export async function fetchAccessibleUserPrefsMap(
   if (caller.idToken) {
     const callerOwnDoc = await fetchAuthenticatedUserDoc(caller.uid, caller.idToken);
     if (callerOwnDoc) {
+      const resolvedMode: CommunityDisplayMode =
+        callerOwnDoc.displayMode ||
+        (callerOwnDoc.isPublicProfile === false ? "private" : "private");
+      const resolvedSetup: ProfileSetupStatus =
+        callerOwnDoc.profileSetup === "complete" ? "complete" : "pending";
+      const safeName =
+        resolvedMode === "private" || resolvedSetup === "pending"
+          ? ""
+          : sanitizeDisplayText(
+              callerOwnDoc.publicName ||
+                computePublicNameForMode({
+                  displayMode: resolvedMode,
+                  fullName: callerOwnDoc.displayName || caller.displayName,
+                }),
+              48
+            );
       userPrefsMap[caller.uid] = {
         displayName: callerOwnDoc.displayName || caller.displayName,
+        publicName: safeName,
+        displayMode: resolvedMode,
+        profileSetup: resolvedSetup,
         publicUsername: callerOwnDoc.publicUsername,
         avatarId: callerOwnDoc.avatarId,
-        isPublicProfile: callerOwnDoc.isPublicProfile,
+        isPublicProfile: resolvedSetup === "complete" && resolvedMode !== "private",
         showActivityPublic: callerOwnDoc.showActivityPublic,
       };
     }
@@ -338,7 +423,7 @@ export async function fetchAccessibleUserPrefsMap(
 }
 
 /**
- * Mirrors strictly privacy-safe public fields to `publicProfiles/{uid}` (never storing email/role/scores).
+ * Mirrors strictly privacy-safe public fields to `publicProfiles/{uid}` (never storing email/phone/role/scores).
  */
 export async function syncPublicProfileDoc(
   uid: string,
@@ -346,16 +431,30 @@ export async function syncPublicProfileDoc(
   prefs: PublicProfilePreferences
 ): Promise<boolean> {
   if (!idToken) return false;
+  const mode: CommunityDisplayMode =
+    prefs.displayMode || (prefs.isPublicProfile === false ? "private" : "full_name");
+  const setup: ProfileSetupStatus = prefs.profileSetup || "complete";
+  const isPublic = mode !== "private" && prefs.isPublicProfile !== false;
+  const safePublicName =
+    isPublic && setup === "complete"
+      ? sanitizeDisplayText(String(prefs.publicName || prefs.displayName || ""), 48)
+      : "";
+
   return setFirestoreDoc(
     "publicProfiles",
     uid,
     {
       uid,
-      ...(prefs.displayName ? { displayName: prefs.displayName } : {}),
-      ...(prefs.publicUsername !== undefined ? { publicUsername: prefs.publicUsername } : {}),
+      displayMode: mode,
+      profileSetup: setup,
+      publicName: safePublicName,
+      ...(safePublicName ? { displayName: safePublicName } : {}),
+      ...(prefs.publicUsername !== undefined && isPublic
+        ? { publicUsername: prefs.publicUsername }
+        : { publicUsername: "" }),
       ...(prefs.avatarId ? { avatarId: prefs.avatarId } : {}),
-      isPublicProfile: prefs.isPublicProfile !== false,
-      showActivityPublic: prefs.showActivityPublic !== false,
+      isPublicProfile: isPublic,
+      showActivityPublic: isPublic && prefs.showActivityPublic !== false,
       updatedAt: new Date(),
     },
     idToken

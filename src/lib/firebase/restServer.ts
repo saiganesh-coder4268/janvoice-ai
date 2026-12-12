@@ -228,7 +228,12 @@ export async function queryFirestoreCollection<T = Record<string, unknown>>(
       signal: AbortSignal.timeout(5500),
       cache: "no-store",
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      if (res.status >= 400 && res.status !== 404) {
+        console.warn(`[FirestoreREST] GET ${collectionName} returned HTTP ${res.status}`);
+      }
+      return [];
+    }
     const rows = (await res.json()) as Array<{
       document?: { name?: string; fields?: Record<string, Record<string, unknown>> };
     }>;
@@ -260,7 +265,12 @@ export async function listFirestoreCollection<T = Record<string, unknown>>(
       signal: AbortSignal.timeout(5500),
       cache: "no-store",
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      if (res.status >= 400 && res.status !== 404) {
+        console.warn(`[FirestoreREST] GET ${collectionName} returned HTTP ${res.status}`);
+      }
+      return [];
+    }
     const json = (await res.json()) as {
       documents?: Array<{ name?: string; fields?: Record<string, Record<string, unknown>> }>;
     };

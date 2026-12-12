@@ -80,7 +80,14 @@ npm run dev
 ```
 Open your browser and navigate to `http://localhost:3000` to view the app.
 
-### 5. Seed the Database (Demo Only)
+### 5. Pre-Deploy Integrity Audit
+Before any deployment, verify live database records, date validity, resolved timestamp integrity, score breakdowns, and cross-surface complaint count parity across Home, Profile Drawer, `/my-complaints`, and `/community`:
+```bash
+npm run audit:data
+```
+This script exits non-zero if any synthetic test UID, missing author, invalid/future date, status/`resolvedAt` mismatch, score breakdown inconsistency, or cross-surface count discrepancy is detected. You can also append `?audit=1` to `/community` in local development (`npm run dev`) to inspect the diagnostic integrity strip live in the UI.
+
+### 6. Seed the Database (Demo Only)
 For a hackathon demo, you'll want some dummy data to show off the dashboard. 
 Once the server is running, visit **`http://localhost:3000/seed`** and click the **"Seed Database"** button to automatically populate your Firestore with sample complaints, community votes, and a weekly summary.
 

@@ -22,6 +22,7 @@ import { CivicMedal } from "@/components/recognition/CivicMedal";
 import { CommunityActivityFeed } from "@/components/recognition/CommunityActivityFeed";
 import { ContributorAvatar } from "@/components/recognition/ContributorAvatar";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { useI18n } from "@/lib/i18n/I18nContext";
 import { isDemoMode } from "@/lib/demo/demoData";
 import { ACHIEVEMENT_BY_ID } from "@/lib/recognition/badges";
 import {
@@ -31,7 +32,8 @@ import {
   subscribeRecognitionRefresh,
   toggleContributorAppreciationClient,
 } from "@/lib/recognition/client";
-import { RecognitionProfileResponse } from "@/lib/recognition/types";
+import { formatContributorDisplayName } from "@/lib/recognition/display";
+import { CommunityDisplayMode, RecognitionProfileResponse } from "@/lib/recognition/types";
 import { useUIStore } from "@/store/useUIStore";
 
 function ProfilePageContent() {
@@ -40,8 +42,12 @@ function ProfilePageContent() {
 
   const { user, firebaseUser, isDemo, signInWithGoogle, signInAsDemo, loading: authLoading } =
     useAuth();
+  const { t } = useI18n();
+  const r = t.recognition;
   const {
     selectedAvatarId,
+    displayMode: storeDisplayMode,
+    publicName: storePublicName,
     publicUsername,
     isPublicProfile,
     showActivityPublic,
@@ -55,8 +61,15 @@ function ProfilePageContent() {
   const [error, setError] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
 
+  const [displayModeInput, setDisplayModeInput] = useState<CommunityDisplayMode>(
+    user?.displayMode || storeDisplayMode || "private"
+  );
+  const [nicknameInput, setNicknameInput] = useState(
+    user?.displayMode === "nickname" ? user?.publicName || storePublicName : ""
+  );
   const [usernameInput, setUsernameInput] = useState(publicUsername);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [savingPrefs, setSavingPrefs] = useState(false);
   const [appreciating, setAppreciating] = useState(false);
   const [appreciationNotice, setAppreciationNotice] = useState<{
@@ -95,6 +108,12 @@ function ProfilePageContent() {
         if (res.isOwnProfile && res.contributor?.username) {
           setUsernameInput(res.contributor.username.replace(/^@/, ""));
         }
+        if (res.isOwnProfile && res.displayMode) {
+          setDisplayModeInput(res.displayMode);
+          if (res.displayMode === "nickname" && res.publicName) {
+            setNicknameInput(res.publicName);
+          }
+        }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -117,30 +136,52 @@ function ProfilePageContent() {
 
   const handleSavePrivacyAndHandle = async (
     e?: FormEvent,
-    override?: { isPublicProfile?: boolean; showActivityPublic?: boolean }
+    override?: {
+      displayMode?: CommunityDisplayMode;
+      isPublicProfile?: boolean;
+      showActivityPublic?: boolean;
+    }
   ) => {
     if (e) e.preventDefault();
     if (!user) return;
     setSavingPrefs(true);
     setSaveMessage(null);
+    setSaveError(null);
 
-    const nextPublic =
-      override?.isPublicProfile !== undefined ? override.isPublicProfile : isPublicProfile;
+    const nextMode: CommunityDisplayMode =
+      override?.displayMode ||
+      (override?.isPublicProfile !== undefined
+        ? override.isPublicProfile
+          ? displayModeInput === "private"
+            ? "full_name"
+            : displayModeInput
+          : "private"
+        : displayModeInput);
+    const nextPublic = nextMode !== "private";
     const nextActivity =
       override?.showActivityPublic !== undefined
         ? override.showActivityPublic
-        : showActivityPublic;
+        : nextPublic
+        ? showActivityPublic
+        : false;
     const cleanHandle = usernameInput.replace(/^@/, "").trim();
+    const cleanNick = nicknameInput.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
 
-    setPublicProfileSettings({
-      publicUsername: cleanHandle ? `@${cleanHandle.toLowerCase()}` : "",
-      isPublicProfile: nextPublic,
-      showActivityPublic: nextActivity,
-    });
+    if (
+      nextMode === "nickname" &&
+      !/^[\p{L}\p{N} ._-]{2,24}$/u.test(cleanNick)
+    ) {
+      setSavingPrefs(false);
+      setSaveError(r.nicknameRuleHint);
+      return;
+    }
 
     try {
-      await patchProfilePreferencesClient({
+      const res = await patchProfilePreferencesClient({
         patch: {
+          displayMode: nextMode,
+          ...(nextMode === "nickname" ? { nickname: cleanNick, publicName: cleanNick } : {}),
+          profileSetup: "complete",
           publicUsername: cleanHandle,
           isPublicProfile: nextPublic,
           showActivityPublic: nextActivity,
@@ -149,11 +190,44 @@ function ProfilePageContent() {
         firebaseUser,
         demoUid: getEffectiveDemoUid(user, firebaseUser, isDemo),
       });
+
+      const resolvedName =
+        typeof res?.publicName === "string"
+          ? res.publicName
+          : nextMode === "nickname"
+          ? cleanNick
+          : "";
+
+      setDisplayModeInput(nextMode);
+      setPublicProfileSettings({
+        displayMode: nextMode,
+        publicName: resolvedName,
+        profileSetup: "complete",
+        publicUsername: cleanHandle ? `@${cleanHandle.toLowerCase()}` : "",
+        isPublicProfile: nextPublic,
+        showActivityPublic: nextActivity,
+      });
+
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("janvoice-user-profile-sync", {
+            detail: {
+              displayMode: nextMode,
+              publicName: resolvedName,
+              profileSetup: "complete",
+              publicUsername: cleanHandle ? `@${cleanHandle.toLowerCase()}` : "",
+              isPublicProfile: nextPublic,
+              showActivityPublic: nextActivity,
+            },
+          })
+        );
+      }
+
       setSaveMessage("Profile preferences saved.");
       triggerReload();
     } catch (err) {
-      setSaveMessage(
-        err instanceof Error ? err.message : "Saved locally; server sync deferred."
+      setSaveError(
+        err instanceof Error ? err.message : "Could not save profile preferences."
       );
     } finally {
       setSavingPrefs(false);
@@ -307,8 +381,7 @@ function ProfilePageContent() {
   const effectiveAvatar = isOwn ? selectedAvatarId : contributor?.avatarId;
   const effectiveName =
     (isOwn && user?.name && user.name.trim()) ||
-    contributor?.displayName ||
-    "Anonymous Contributor";
+    (contributor ? formatContributorDisplayName(contributor, r) : r.contributorFallback);
   const effectiveHandle =
     contributor?.username || (isOwn && publicUsername ? publicUsername : null);
   const highestDef = contributor?.highestBadgeId
@@ -354,6 +427,10 @@ function ProfilePageContent() {
             <ContributorAvatar
               avatarId={effectiveAvatar}
               name={effectiveName}
+              isPrivate={contributor?.isPrivateContributor}
+              hasPublicProfile={isOwn ? true : contributor?.hasPublicProfile}
+              wardBadge={contributor?.wardBadge}
+              primaryWard={contributor?.primaryWards?.[0] || null}
               size="xl"
             />
             <div className="min-w-0 space-y-1.5">
@@ -554,98 +631,165 @@ function ProfilePageContent() {
 
           <form
             onSubmit={handleSavePrivacyAndHandle}
-            className="px-6 py-5 grid grid-cols-1 md:grid-cols-12 gap-5 items-end"
+            className="px-6 py-5 space-y-5"
           >
-            <div className="md:col-span-4 space-y-1.5">
-              <label
-                htmlFor="public-username-input"
-                className="block text-xs font-medium text-foreground"
-              >
-                Optional Public Handle
-              </label>
-              <div className="flex items-center rounded-xl border border-border bg-background px-3 py-2 focus-within:ring-2 focus-within:ring-blue-600/30">
-                <span className="text-xs font-mono text-muted-foreground mr-1">@</span>
-                <input
-                  id="public-username-input"
-                  type="text"
-                  value={usernameInput}
-                  onChange={(e) => setUsernameInput(e.target.value)}
-                  placeholder="vizag_resident"
-                  maxLength={24}
-                  className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="md:col-span-5 flex flex-col gap-2.5">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={isPublicProfile}
-                onClick={() => {
-                  const next = !isPublicProfile;
-                  handleSavePrivacyAndHandle(undefined, { isPublicProfile: next });
-                }}
-                className="flex min-h-[42px] items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-2 text-left text-xs transition-colors hover:bg-muted/50 cursor-pointer"
-              >
-                <span className="flex items-center gap-2 font-medium text-foreground">
-                  {isPublicProfile ? (
-                    <Eye className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                  ) : (
-                    <EyeOff className="h-4 w-4 text-muted-foreground" />
-                  )}
-                  <span>Public profile visibility on leaderboard</span>
-                </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                    isPublicProfile
-                      ? "bg-blue-600/15 text-blue-700 dark:text-blue-300"
-                      : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  {isPublicProfile ? "Public" : "Private"}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                role="switch"
-                aria-checked={showActivityPublic}
-                onClick={() => {
-                  const next = !showActivityPublic;
-                  handleSavePrivacyAndHandle(undefined, { showActivityPublic: next });
-                }}
-                className="flex min-h-[42px] items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-2 text-left text-xs transition-colors hover:bg-muted/50 cursor-pointer"
-              >
-                <span className="font-medium text-foreground">
-                  Show public civic milestones in feed
-                </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                    showActivityPublic
-                      ? "bg-blue-600/15 text-blue-700 dark:text-blue-300"
-                      : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  {showActivityPublic ? "Visible" : "Hidden"}
-                </span>
-              </button>
-            </div>
-
-            <div className="md:col-span-3 flex flex-col items-stretch gap-2">
-              <button
-                type="submit"
-                disabled={savingPrefs}
-                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-foreground px-4 py-2 text-xs font-semibold text-background hover:opacity-90 disabled:opacity-60 transition-opacity cursor-pointer"
-              >
-                <Check className="h-3.5 w-3.5" />
-                <span>{savingPrefs ? "Saving..." : "Save Handle"}</span>
-              </button>
-              {saveMessage && (
-                <p className="text-[11px] text-emerald-700 dark:text-emerald-400 text-center">
-                  {saveMessage}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-foreground">
+                  {r.editVisibilityTitle}
                 </p>
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 py-0.5 text-[11px] text-muted-foreground">
+                  <span>{r.editVisibilityPreview}</span>
+                  <strong className="font-semibold text-foreground">
+                    {displayModeInput === "private"
+                      ? r.privateContributor
+                      : displayModeInput === "nickname"
+                        ? nicknameInput.trim() || r.modeNickname
+                        : displayModeInput === "first_initial"
+                          ? (() => {
+                              const parts = (user.name || "").trim().split(/\s+/).filter(Boolean);
+                              return parts.length >= 2
+                                ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`
+                                : parts[0] || r.contributorFallback;
+                            })()
+                          : user.name || r.contributorFallback}
+                  </strong>
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {(
+                  [
+                    { value: "full_name", label: r.modeFullName, desc: r.modeFullNameDesc },
+                    { value: "first_initial", label: r.modeFirstInitial, desc: r.modeFirstInitialDesc },
+                    { value: "nickname", label: r.modeNickname, desc: r.modeNicknameDesc },
+                    { value: "private", label: r.modePrivate, desc: r.modePrivateDesc },
+                  ] as const
+                ).map((modeOpt) => {
+                  const active = displayModeInput === modeOpt.value;
+                  return (
+                    <button
+                      key={modeOpt.value}
+                      type="button"
+                      onClick={() => {
+                        setDisplayModeInput(modeOpt.value);
+                        setSaveError(null);
+                      }}
+                      className={`rounded-xl border p-3 text-left transition-colors cursor-pointer ${
+                        active
+                          ? "border-blue-600 bg-blue-600/8 dark:bg-blue-500/12"
+                          : "border-border bg-background hover:bg-muted/45"
+                      }`}
+                    >
+                      <span className="flex items-center justify-between gap-1 text-xs font-semibold text-foreground">
+                        <span>{modeOpt.label}</span>
+                        {modeOpt.value === "private" && <Lock className="h-3.5 w-3.5 shrink-0" />}
+                      </span>
+                      <span className="mt-1 block text-[11px] text-muted-foreground line-clamp-2">
+                        {modeOpt.desc}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {displayModeInput === "nickname" && (
+                <div className="space-y-1.5 max-w-md pt-1">
+                  <label
+                    htmlFor="profile-nickname-input"
+                    className="block text-xs font-medium text-foreground"
+                  >
+                    {r.modeNickname}
+                  </label>
+                  <input
+                    id="profile-nickname-input"
+                    type="text"
+                    value={nicknameInput}
+                    onChange={(e) => setNicknameInput(e.target.value)}
+                    placeholder={r.nicknamePlaceholder}
+                    maxLength={24}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  />
+                  <p className="text-[11px] text-muted-foreground">{r.nicknameRuleHint}</p>
+                </div>
               )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-end pt-2 border-t border-border/60">
+              <div className="md:col-span-4 space-y-1.5">
+                <label
+                  htmlFor="public-username-input"
+                  className="block text-xs font-medium text-foreground"
+                >
+                  Optional Public Handle
+                </label>
+                <div className="flex items-center rounded-xl border border-border bg-background px-3 py-2 focus-within:ring-2 focus-within:ring-blue-600/30">
+                  <span className="text-xs font-mono text-muted-foreground mr-1">@</span>
+                  <input
+                    id="public-username-input"
+                    type="text"
+                    value={usernameInput}
+                    onChange={(e) => setUsernameInput(e.target.value)}
+                    placeholder="vizag_resident"
+                    maxLength={24}
+                    disabled={displayModeInput === "private"}
+                    className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-50"
+                  />
+                </div>
+              </div>
+
+              <div className="md:col-span-5 flex flex-col gap-2.5">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={showActivityPublic && displayModeInput !== "private"}
+                  disabled={displayModeInput === "private"}
+                  onClick={() => {
+                    const next = !showActivityPublic;
+                    handleSavePrivacyAndHandle(undefined, { showActivityPublic: next });
+                  }}
+                  className="flex min-h-[42px] items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-2 text-left text-xs transition-colors hover:bg-muted/50 disabled:opacity-60 cursor-pointer"
+                >
+                  <span className="flex items-center gap-2 font-medium text-foreground">
+                    {showActivityPublic && displayModeInput !== "private" ? (
+                      <Eye className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                    ) : (
+                      <EyeOff className="h-4 w-4 text-muted-foreground" />
+                    )}
+                    <span>Show public civic milestones in feed</span>
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      showActivityPublic && displayModeInput !== "private"
+                        ? "bg-blue-600/15 text-blue-700 dark:text-blue-300"
+                        : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {showActivityPublic && displayModeInput !== "private" ? "Visible" : "Hidden"}
+                  </span>
+                </button>
+              </div>
+
+              <div className="md:col-span-3 flex flex-col items-stretch gap-2">
+                <button
+                  type="submit"
+                  disabled={savingPrefs}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-foreground px-4 py-2 text-xs font-semibold text-background hover:opacity-90 disabled:opacity-60 transition-opacity cursor-pointer"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  <span>{savingPrefs ? "Saving..." : r.savePreference}</span>
+                </button>
+                {saveError && (
+                  <p role="alert" className="text-[11px] text-red-600 dark:text-red-400 text-center">
+                    {saveError}
+                  </p>
+                )}
+                {saveMessage && !saveError && (
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-400 text-center">
+                    {saveMessage}
+                  </p>
+                )}
+              </div>
             </div>
           </form>
         </section>

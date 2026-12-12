@@ -1,0 +1,229 @@
+{
+  "generatedAt": "2026-12-12T18:34:43.289Z",
+  "phase": "before",
+  "dataSource": "firestore",
+  "collectionAccess": {
+    "publicProfiles": {
+      "status": 403,
+      "error": "Missing or insufficient permissions.",
+      "docsRead": 0
+    },
+    "contributorAppreciations": {
+      "status": 403,
+      "error": "Missing or insufficient permissions.",
+      "docsRead": 0
+    },
+    "users": {
+      "status": 403,
+      "error": "Missing or insufficient permissions.",
+      "docsRead": 0
+    }
+  },
+  "totals": {
+    "rawComplaintsCount": 20,
+    "dedupedComplaintsCount": 20,
+    "eligibleComplaintsCount": 13,
+    "distinctUsersInPublicData": 9,
+    "distinctRealUsersInPublicData": 5,
+    "distinctSyntheticTestUsersExcluded": 4,
+    "publicProfilesReadableCount": 0,
+    "usersWithoutPublicProfileCount": "unknown (publicProfiles HTTP 403)",
+    "leaderboardEntriesCount": 5,
+    "syntheticLeaderboardEntriesCount": 0,
+    "anonymousContributorShownCount": 5,
+    "tiedScores": [
+      {
+        "score": 35,
+        "contributors": [
+          {
+            "uidTruncated": "ehaNwr...lQ2",
+            "rank": 3,
+            "resolvedReportsCount": 1,
+            "evidenceReportsCount": 0
+          },
+          {
+            "uidTruncated": "Xj0wAl...Jq1",
+            "rank": 4,
+            "resolvedReportsCount": 0,
+            "evidenceReportsCount": 1
+          }
+        ]
+      }
+    ]
+  },
+  "anomalies": {
+    "complaintsWithoutAuthor": [],
+    "futureOrInvalidDates": [],
+    "statusResolvedMismatches": [
+      {
+        "id": "UK5lu8J63KX0RBIUJNWA",
+        "status": "resolved",
+        "reason": "resolved_status_missing_resolvedAt"
+      },
+      {
+        "id": "GA4O7sXX845qX8jxQgnT",
+        "status": "resolved",
+        "reason": "resolved_status_missing_resolvedAt"
+      },
+      {
+        "id": "7udhyRXIfrkPaZBlqqun",
+        "status": "resolved",
+        "reason": "resolved_status_missing_resolvedAt"
+      },
+      {
+        "id": "gtY8Lvcezbg0VMjvL23M",
+        "status": "resolved",
+        "reason": "resolved_status_missing_resolvedAt"
+      }
+    ],
+    "duplicateUsers": [],
+    "breakdownMismatches": []
+  },
+  "leaderboardEntries": [
+    {
+      "rank": 1,
+      "uidTruncated": "Ozg8uJ...kp1",
+      "hasPublicProfileDoc": "unknown (REST 403)",
+      "displayNameInUI": "Anonymous Contributor",
+      "displayNameSource": "unreadable (publicProfiles returned 403) + no complaint.authorName",
+      "displayMode": "unreadable (publicProfiles returned 403)",
+      "avatarIdPresent": false,
+      "evaluatedEligibleCount": 4,
+      "userCountsEligibleTotal": 5,
+      "rawComplaintsCount": 5,
+      "ward": "Ward 2",
+      "primaryWards": [
+        "Ward 2",
+        "Ward 1"
+      ],
+      "synthetic": false,
+      "score": 130,
+      "breakdown": {
+        "baseReports": 40,
+        "completeness": 10,
+        "supportingEvidence": 30,
+        "corroboration": 20,
+        "verifiedOutcomes": 30
+      },
+      "isAnonymousFallback": true,
+      "anonymousReason": "Live Firestore returned 403 on `publicProfiles` (deploy pending or auth-gated) AND complaints have no authorName; fetchAccessibleUserPrefsMap falls back to `{}` -> engine.ts:resolveDisplayIdentity returns 'Anonymous Contributor'"
+    },
+    {
+      "rank": 2,
+      "uidTruncated": "WaLPGZ...fI2",
+      "hasPublicProfileDoc": "unknown (REST 403)",
+      "displayNameInUI": "Anonymous Contributor",
+      "displayNameSource": "unreadable (publicProfiles returned 403) + no complaint.authorName",
+      "displayMode": "unreadable (publicProfiles returned 403)",
+      "avatarIdPresent": false,
+      "evaluatedEligibleCount": 2,
+      "userCountsEligibleTotal": 2,
+      "rawComplaintsCount": 2,
+      "ward": "unknown",
+      "primaryWards": [],
+      "synthetic": false,
+      "score": 60,
+      "breakdown": {
+        "baseReports": 20,
+        "completeness": 0,
+        "supportingEvidence": 30,
+        "corroboration": 10,
+        "verifiedOutcomes": 0
+      },
+      "isAnonymousFallback": true,
+      "anonymousReason": "Live Firestore returned 403 on `publicProfiles` (deploy pending or auth-gated) AND complaints have no authorName; fetchAccessibleUserPrefsMap falls back to `{}` -> engine.ts:resolveDisplayIdentity returns 'Anonymous Contributor'"
+    },
+    {
+      "rank": 3,
+      "uidTruncated": "ehaNwr...lQ2",
+      "hasPublicProfileDoc": "unknown (REST 403)",
+      "displayNameInUI": "Anonymous Contributor",
+      "displayNameSource": "unreadable (publicProfiles returned 403) + no complaint.authorName",
+      "displayMode": "unreadable (publicProfiles returned 403)",
+      "avatarIdPresent": false,
+      "evaluatedEligibleCount": 1,
+      "userCountsEligibleTotal": 2,
+      "rawComplaintsCount": 2,
+      "ward": "Ward 2",
+      "primaryWards": [
+        "Ward 2"
+      ],
+      "synthetic": false,
+      "score": 35,
+      "breakdown": {
+        "baseReports": 10,
+        "completeness": 0,
+        "supportingEvidence": 0,
+        "corroboration": 10,
+        "verifiedOutcomes": 15
+      },
+      "isAnonymousFallback": true,
+      "anonymousReason": "Live Firestore returned 403 on `publicProfiles` (deploy pending or auth-gated) AND complaints have no authorName; fetchAccessibleUserPrefsMap falls back to `{}` -> engine.ts:resolveDisplayIdentity returns 'Anonymous Contributor'"
+    },
+    {
+      "rank": 4,
+      "uidTruncated": "Xj0wAl...Jq1",
+      "hasPublicProfileDoc": "unknown (REST 403)",
+      "displayNameInUI": "Anonymous Contributor",
+      "displayNameSource": "unreadable (publicProfiles returned 403) + no complaint.authorName",
+      "displayMode": "unreadable (publicProfiles returned 403)",
+      "avatarIdPresent": false,
+      "evaluatedEligibleCount": 2,
+      "userCountsEligibleTotal": 3,
+      "rawComplaintsCount": 3,
+      "ward": "Ward 2",
+      "primaryWards": [
+        "Ward 2"
+      ],
+      "synthetic": false,
+      "score": 35,
+      "breakdown": {
+        "baseReports": 20,
+        "completeness": 0,
+        "supportingEvidence": 15,
+        "corroboration": 0,
+        "verifiedOutcomes": 0
+      },
+      "isAnonymousFallback": true,
+      "anonymousReason": "Live Firestore returned 403 on `publicProfiles` (deploy pending or auth-gated) AND complaints have no authorName; fetchAccessibleUserPrefsMap falls back to `{}` -> engine.ts:resolveDisplayIdentity returns 'Anonymous Contributor'"
+    },
+    {
+      "rank": 5,
+      "uidTruncated": "XFuujp...X03",
+      "hasPublicProfileDoc": "unknown (REST 403)",
+      "displayNameInUI": "Anonymous Contributor",
+      "displayNameSource": "unreadable (publicProfiles returned 403) + no complaint.authorName",
+      "displayMode": "unreadable (publicProfiles returned 403)",
+      "avatarIdPresent": false,
+      "evaluatedEligibleCount": 1,
+      "userCountsEligibleTotal": 1,
+      "rawComplaintsCount": 1,
+      "ward": "Ward 2",
+      "primaryWards": [
+        "Ward 2"
+      ],
+      "synthetic": false,
+      "score": 30,
+      "breakdown": {
+        "baseReports": 10,
+        "completeness": 10,
+        "supportingEvidence": 0,
+        "corroboration": 10,
+        "verifiedOutcomes": 0
+      },
+      "isAnonymousFallback": true,
+      "anonymousReason": "Live Firestore returned 403 on `publicProfiles` (deploy pending or auth-gated) AND complaints have no authorName; fetchAccessibleUserPrefsMap falls back to `{}` -> engine.ts:resolveDisplayIdentity returns 'Anonymous Contributor'"
+    }
+  ],
+  "evaluationAudit": {
+    "totalRawRecords": 20,
+    "excludedTestOrSynthetic": 7,
+    "scopedComplaintsEvaluated": 13,
+    "eligibleComplaints": 10,
+    "excludedDuplicateOrIncomplete": 3,
+    "resolvedEligibleComplaints": 3,
+    "evidenceBackedComplaints": 5,
+    "totalAwardedPoints": 290,
+    "hiddenPrivateContributors": 0
+  }
+}

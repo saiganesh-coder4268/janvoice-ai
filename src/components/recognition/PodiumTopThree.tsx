@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowUpRight, Camera, CheckCircle2 } from "lucide-react";
+import { ArrowUpRight, Camera, CheckCircle2, Lock } from "lucide-react";
+import { useI18n } from "@/lib/i18n/I18nContext";
 import { ACHIEVEMENT_BY_ID } from "@/lib/recognition/badges";
+import { formatContributorDisplayName } from "@/lib/recognition/display";
 import { ContributorSummary } from "@/lib/recognition/types";
 import { CivicMedal } from "./CivicMedal";
 import { ContributorAvatar } from "./ContributorAvatar";
@@ -88,6 +90,8 @@ const PODIUM_SLOTS: Record<RankingPosition, SlotComposition> = {
 
 export function PodiumTopThree({ contributors }: PodiumTopThreeProps) {
   const prefersReducedMotion = useReducedMotion();
+  const { t } = useI18n();
+  const r = t.recognition;
 
   if (contributors.length === 0) return null;
 
@@ -97,12 +101,15 @@ export function PodiumTopThree({ contributors }: PodiumTopThreeProps) {
       <div className="grid grid-cols-1 md:grid-cols-[1fr_1.16fr_1fr] gap-4 lg:gap-5 items-end pt-2">
         {contributors.slice(0, 3).map((person, idx) => {
           const slotRank = ((idx + 1) as RankingPosition) || 3;
+          const medalRank = (Math.min(3, Math.max(1, person.rank || slotRank)) as RankingPosition);
           const isLead = slotRank === 1;
           const theme = PODIUM_SLOTS[slotRank];
+          const medalTheme = PODIUM_SLOTS[medalRank];
           const highestBadge = person.highestBadgeId
             ? ACHIEVEMENT_BY_ID[person.highestBadgeId]
             : null;
           const primaryWard = person.primaryWards[0] || null;
+          const displayName = formatContributorDisplayName(person, r);
 
           return (
             <motion.div
@@ -134,12 +141,17 @@ export function PodiumTopThree({ contributors }: PodiumTopThreeProps) {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${theme.pedimentRibbonClass}`}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${medalTheme.pedimentRibbonClass}`}
                     >
-                      <span className="font-serif font-bold">{theme.rankLabel}</span>
+                      <span className="font-serif font-bold">#{person.rank || medalRank}</span>
                       <span aria-hidden="true">·</span>
-                      <span>{theme.tierName}</span>
+                      <span>{medalTheme.tierName}</span>
                     </span>
+                    {person.isTiedRank && (
+                      <span className="inline-flex items-center rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[10px] font-medium text-foreground">
+                        {r.tiedRankBadge}
+                      </span>
+                    )}
                     {person.isCurrentUser && (
                       <span className="inline-flex items-center rounded-full border border-blue-600/35 bg-blue-600/12 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300">
                         You
@@ -174,14 +186,18 @@ export function PodiumTopThree({ contributors }: PodiumTopThreeProps) {
                   <div className="relative z-10 flex items-center justify-center gap-4 sm:gap-5">
                     <ContributorAvatar
                       avatarId={person.avatarId}
-                      name={person.displayName}
+                      name={displayName}
+                      isPrivate={person.isPrivateContributor}
+                      hasPublicProfile={person.hasPublicProfile}
+                      wardBadge={person.wardBadge}
+                      primaryWard={primaryWard}
                       size={isLead ? "podiumLead" : "podiumSide"}
                       className={theme.avatarRingClass}
                     />
 
                     <div className="transition-transform duration-300 group-hover:scale-[1.04]">
                       <RankingMedal
-                        rank={slotRank}
+                        rank={medalRank}
                         size={isLead ? "hero" : "lg"}
                         interactive
                       />
@@ -191,14 +207,26 @@ export function PodiumTopThree({ contributors }: PodiumTopThreeProps) {
 
                 {/* Contributor Name & Civic Area */}
                 <div className="mt-4 text-center min-w-0">
-                  <h3
-                    className={`font-serif font-semibold tracking-tight text-foreground group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors leading-snug truncate ${
-                      isLead ? "text-xl sm:text-2xl" : "text-lg sm:text-xl"
-                    }`}
-                  >
-                    {person.displayName}
-                  </h3>
-                  <p className="mt-0.5 text-xs text-muted-foreground truncate">
+                  <div className="flex items-start justify-center gap-1.5 min-w-0">
+                    {person.isPrivateContributor && (
+                      <span
+                        title={r.privateTooltip}
+                        aria-label={r.privateTooltip}
+                        className="mt-1 inline-flex shrink-0 text-muted-foreground"
+                      >
+                        <Lock className="h-3.5 w-3.5" />
+                      </span>
+                    )}
+                    <h3
+                      title={displayName}
+                      className={`font-serif font-semibold tracking-tight text-foreground group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors leading-snug line-clamp-2 break-words ${
+                        isLead ? "text-xl sm:text-2xl" : "text-lg sm:text-xl"
+                      }`}
+                    >
+                      {displayName}
+                    </h3>
+                  </div>
+                  <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">
                     {person.username ? `${person.username} · ` : ""}
                     {person.level}
                     {primaryWard ? ` · ${primaryWard}` : ""}
@@ -206,34 +234,36 @@ export function PodiumTopThree({ contributors }: PodiumTopThreeProps) {
                 </div>
 
                 {/* Verifiable Additive Score Breakdown Bar */}
-                <div className="mt-4 grid grid-cols-5 gap-1 rounded-xl border border-border/70 bg-muted/30 px-2 py-2 text-center text-[10px]">
-                  <div>
-                    <span className="block text-muted-foreground">Base</span>
-                    <span className="font-mono font-semibold text-foreground tabular-nums">
+                <div className="mt-4 grid grid-cols-[0.82fr_0.9fr_0.9fr_1.56fr_0.92fr] gap-0.5 rounded-xl border border-border/70 bg-muted/30 px-2 py-2 text-center text-[9px] sm:text-[9.5px]">
+                  <div className="min-w-0 px-0.5">
+                    <span className="block text-muted-foreground leading-tight whitespace-nowrap">Base</span>
+                    <span className="mt-0.5 block font-mono font-semibold text-foreground tabular-nums">
                       +{person.dimensions.baseReports}
                     </span>
                   </div>
-                  <div>
-                    <span className="block text-muted-foreground">Detail</span>
-                    <span className="font-mono font-semibold text-foreground tabular-nums">
+                  <div className="min-w-0 px-0.5">
+                    <span className="block text-muted-foreground leading-tight whitespace-nowrap">Detail</span>
+                    <span className="mt-0.5 block font-mono font-semibold text-foreground tabular-nums">
                       +{person.dimensions.completeness}
                     </span>
                   </div>
-                  <div>
-                    <span className="block text-muted-foreground">Media</span>
-                    <span className="font-mono font-semibold text-foreground tabular-nums">
+                  <div className="min-w-0 px-0.5">
+                    <span className="block text-muted-foreground leading-tight whitespace-nowrap">Media</span>
+                    <span className="mt-0.5 block font-mono font-semibold text-foreground tabular-nums">
                       +{person.dimensions.supportingEvidence}
                     </span>
                   </div>
-                  <div>
-                    <span className="block text-muted-foreground">Corrob</span>
-                    <span className="font-mono font-semibold text-foreground tabular-nums">
+                  <div className="min-w-0 px-0.5">
+                    <span className="block text-muted-foreground leading-tight">
+                      {r.corroboratedLabel}
+                    </span>
+                    <span className="mt-0.5 block font-mono font-semibold text-foreground tabular-nums">
                       +{person.dimensions.corroboration}
                     </span>
                   </div>
-                  <div>
-                    <span className="block text-muted-foreground">Result</span>
-                    <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  <div className="min-w-0 px-0.5">
+                    <span className="block text-muted-foreground leading-tight whitespace-nowrap">Result</span>
+                    <span className="mt-0.5 block font-mono font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                       +{person.dimensions.verifiedOutcomes}
                     </span>
                   </div>
@@ -292,13 +322,9 @@ export function PodiumTopThree({ contributors }: PodiumTopThreeProps) {
               {/* Architectural Stepped Plinth Base on Desktop */}
               <div
                 aria-hidden="true"
-                className={`hidden md:flex items-center justify-between px-4 rounded-b-xl border-x border-b border-border/80 bg-muted/40 ${theme.pedestalStepHeight}`}
+                className={`hidden md:flex items-center px-4 rounded-b-xl border-x border-b border-border/80 bg-muted/40 ${theme.pedestalStepHeight}`}
               >
-                <span className="h-px flex-1 bg-border/60" />
-                <span className="px-2 text-[9px] font-serif text-muted-foreground">
-                  {theme.rankLabel}
-                </span>
-                <span className="h-px flex-1 bg-border/60" />
+                <span className="h-px w-full bg-border/60" />
               </div>
             </motion.div>
           );

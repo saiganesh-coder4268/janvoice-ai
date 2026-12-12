@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronLeft, ChevronRight, Heart } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Heart, Lock } from "lucide-react";
+import { useI18n } from "@/lib/i18n/I18nContext";
 import { ACHIEVEMENT_BY_ID } from "@/lib/recognition/badges";
+import { formatContributorDisplayName } from "@/lib/recognition/display";
 import { ContributorSummary } from "@/lib/recognition/types";
 import { CivicMedal } from "./CivicMedal";
 import { ContributorAvatar } from "./ContributorAvatar";
@@ -25,6 +27,8 @@ export function LeaderboardLedger({
   appreciatingUid,
   canAppreciate = false,
 }: LeaderboardLedgerProps) {
+  const { t } = useI18n();
+  const r = t.recognition;
   const [page, setPage] = useState(0);
   const [expandedUid, setExpandedUid] = useState<string | null>(null);
 
@@ -68,12 +72,19 @@ export function LeaderboardLedger({
               </span>
               <ContributorAvatar
                 avatarId={currentUserSummary.avatarId}
-                name={currentUserSummary.displayName}
+                name={formatContributorDisplayName(currentUserSummary, r)}
+                isPrivate={currentUserSummary.isPrivateContributor}
+                hasPublicProfile={currentUserSummary.hasPublicProfile}
+                wardBadge={currentUserSummary.wardBadge}
+                primaryWard={currentUserSummary.primaryWards?.[0] || null}
                 size="sm"
               />
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-foreground">
-                  {currentUserSummary.displayName} (You)
+                <p
+                  title={formatContributorDisplayName(currentUserSummary, r)}
+                  className="line-clamp-2 break-words text-sm font-semibold text-foreground"
+                >
+                  {formatContributorDisplayName(currentUserSummary, r)} (You)
                 </p>
                 <p className="truncate text-xs text-muted-foreground">
                   {currentUserSummary.level} · {currentUserSummary.earnedBadges.length}{" "}
@@ -101,6 +112,7 @@ export function LeaderboardLedger({
               ? ACHIEVEMENT_BY_ID[person.highestBadgeId]
               : null;
             const isExpanded = expandedUid === person.uid;
+            const displayName = formatContributorDisplayName(person, r);
 
             return (
               <div
@@ -113,21 +125,42 @@ export function LeaderboardLedger({
                     className="group flex items-center justify-between gap-2.5 sm:gap-4 min-w-0 flex-1"
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <span className="w-7 shrink-0 font-serif text-sm font-semibold text-muted-foreground tabular-nums">
+                      <span className="w-8 shrink-0 font-serif text-sm font-semibold text-muted-foreground tabular-nums">
                         #{String(person.rank).padStart(2, "0")}
                       </span>
 
                       <ContributorAvatar
                         avatarId={person.avatarId}
-                        name={person.displayName}
+                        name={displayName}
+                        isPrivate={person.isPrivateContributor}
+                        hasPublicProfile={person.hasPublicProfile}
+                        wardBadge={person.wardBadge}
+                        primaryWard={person.primaryWards?.[0] || null}
                         size="sm"
                       />
 
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="truncate font-serif text-[15px] font-semibold text-foreground group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                            {person.displayName}
+                        <div className="flex items-start gap-1.5 min-w-0">
+                          {person.isPrivateContributor && (
+                            <span
+                              title={r.privateTooltip}
+                              aria-label={r.privateTooltip}
+                              className="mt-0.5 inline-flex shrink-0 text-muted-foreground"
+                            >
+                              <Lock className="h-3.5 w-3.5" />
+                            </span>
+                          )}
+                          <span
+                            title={displayName}
+                            className="line-clamp-2 break-words font-serif text-[15px] font-semibold leading-snug text-foreground group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors"
+                          >
+                            {displayName}
                           </span>
+                          {person.isTiedRank && (
+                            <span className="shrink-0 rounded-full border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-foreground">
+                              {r.tiedRankBadge}
+                            </span>
+                          )}
                           {person.isCurrentUser && (
                             <span className="shrink-0 rounded-full border border-blue-600/30 bg-blue-600/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300">
                               You
@@ -139,11 +172,17 @@ export function LeaderboardLedger({
                             </span>
                           )}
                         </div>
-                        <p className="truncate text-xs text-muted-foreground">
+                        <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
                           {person.level}
                           {person.primaryWards.length > 0
                             ? ` · ${person.primaryWards[0]}`
                             : ""}
+                          <span className="sm:hidden">
+                            {" "}
+                            · {person.eligibleReportsCount}{" "}
+                            {person.eligibleReportsCount === 1 ? "report" : "reports"} ·{" "}
+                            {person.resolvedReportsCount} resolved
+                          </span>
                         </p>
                       </div>
                     </div>
@@ -198,8 +237,8 @@ export function LeaderboardLedger({
                           : !canAppreciate
                             ? "Sign in to appreciate this contributor"
                             : person.hasAppreciated
-                              ? `Remove appreciation from ${person.displayName}`
-                              : `Appreciate ${person.displayName}'s civic contributions`
+                              ? `Remove appreciation from ${displayName}`
+                              : `Appreciate ${displayName}'s civic contributions`
                       }
                       title={
                         person.isCurrentUser
@@ -231,7 +270,7 @@ export function LeaderboardLedger({
                       setExpandedUid((prev) => (prev === person.uid ? null : person.uid))
                     }
                     aria-expanded={isExpanded}
-                    aria-label={`Inspect score breakdown for ${person.displayName}`}
+                    aria-label={`Inspect score breakdown for ${displayName}`}
                     title="Inspect score math"
                     className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-background text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
                   >
@@ -250,7 +289,7 @@ export function LeaderboardLedger({
                       <span>+{person.dimensions.baseReports} valid</span>
                       <span>+{person.dimensions.completeness} detail</span>
                       <span>+{person.dimensions.supportingEvidence} media</span>
-                      <span>+{person.dimensions.corroboration} corrob</span>
+                      <span>+{person.dimensions.corroboration} {r.corroboratedLabel}</span>
                       <span className="text-emerald-700 dark:text-emerald-400">
                         +{person.dimensions.verifiedOutcomes} outcome
                       </span>

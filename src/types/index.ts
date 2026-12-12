@@ -4,6 +4,8 @@ export type ComplaintCategory = "roads" | "water" | "health" | "sanitation" | "s
 export type ComplaintSeverity = "critical" | "high" | "medium" | "low";
 export type VoteType = "yes" | "no";
 export type LocationSource = "gps" | "pin" | "search" | "manual";
+export type CommunityDisplayMode = "full_name" | "first_initial" | "nickname" | "private";
+export type ProfileSetupStatus = "complete" | "pending";
 
 export interface User {
   uid: string;
@@ -14,6 +16,9 @@ export interface User {
   ward?: string; // GVMC ward number
   preferredLanguage?: string;
   avatarId?: string;
+  displayMode?: CommunityDisplayMode;
+  publicName?: string;
+  profileSetup?: ProfileSetupStatus;
   publicUsername?: string;
   isPublicProfile?: boolean;
   showActivityPublic?: boolean;
