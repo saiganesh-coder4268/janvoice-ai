@@ -141,7 +141,7 @@ export const en: TranslationDictionary = {
       carouselHint: "Swipe or use the arrows to browse reported issues.",
       slideOfLabel: "of",
       citizenEvidenceBadge: "Citizen submitted",
-      illustrativeImageBadge: "Illustrative image",
+      categoryImageBadge: "Category photo",
     },
     howItWorks: {
       eyebrow: "Transparent Workflow",
@@ -295,8 +295,7 @@ export const en: TranslationDictionary = {
         "Recorded as Resolved after authority review and field update. Submission history stays visible on JanVoice.",
       referenceLabel: "Reference",
       currentStatusLabel: "Current status",
-      exampleFootnote:
-        "Example report shown for a complete end-to-end Telugu lifecycle.",
+      exampleFootnote: "Example report",
       liveStatsResolvedSuffix: "reports resolved",
       ctaReport: "Report an Issue",
       ctaDashboard: "Authority Portal",

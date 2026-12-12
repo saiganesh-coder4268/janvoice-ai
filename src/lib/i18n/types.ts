@@ -152,7 +152,7 @@ export interface TranslationDictionary {
       carouselHint: string;
       slideOfLabel: string;
       citizenEvidenceBadge: string;
-      illustrativeImageBadge: string;
+      categoryImageBadge: string;
     };
     howItWorks: {
       eyebrow: string;

@@ -246,7 +246,11 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
             const active = selectedCategory === cat;
             const label =
               cat === "all"
-                ? `${t.home.spotlight.allSignals} (${curatedAll.length})`
+                ? `${t.home.spotlight.allSignals} (${
+                    curatedAll.length === complaints.length
+                      ? curatedAll.length
+                      : `${curatedAll.length} / ${complaints.length}`
+                  })`
                 : `${t.categoryLabels[cat as ComplaintCategory] || cat}`;
 
             return (
@@ -322,7 +326,7 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
             const isResolved = complaint.status === "resolved";
             const evidenceBadge = media.isCitizenSubmitted
               ? t.home.spotlight.citizenEvidenceBadge
-              : t.home.spotlight.illustrativeImageBadge;
+              : t.home.spotlight.categoryImageBadge;
 
             let xPx = 0;
             let scale = 1;
@@ -522,7 +526,7 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
             <CivicChevronLeftGlyph className="w-4 h-4" />
           </button>
 
-          <span className="font-mono text-xs text-muted-foreground tabular-nums px-1.5">
+          <span className="text-xs font-medium text-muted-foreground tabular-nums px-1.5">
             <strong className="text-foreground font-semibold">{activeIdx + 1}</strong>{" "}
             {t.home.spotlight.slideOfLabel} {totalSlides}
           </span>

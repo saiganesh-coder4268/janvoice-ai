@@ -17,7 +17,7 @@ export interface CuratedHomepageComplaint {
   media: ResolvedCardMedia;
 }
 
-const ILLUSTRATIVE_STATIC_PATHS = new Set<string>([
+const STATIC_CATEGORY_ASSET_PATHS = new Set<string>([
   "/before-pothole.jpg",
   "/after-pothole.jpg",
   "/before-garbage.jpg",
@@ -107,7 +107,7 @@ export function cleanEditorialTitle(raw: unknown): string {
 
 function isStaticOrSeedImageUrl(url: string): boolean {
   return (
-    ILLUSTRATIVE_STATIC_PATHS.has(url) ||
+    STATIC_CATEGORY_ASSET_PATHS.has(url) ||
     url.startsWith("/category-art/")
   );
 }
@@ -149,8 +149,8 @@ export function resolveComplaintCardMedia(
     };
   }
 
-  // Known illustrative seed images when matched cleanly to their category
-  if (rawUrl && !isFailed && ILLUSTRATIVE_STATIC_PATHS.has(rawUrl)) {
+  // Known static seed images when matched cleanly to their category
+  if (rawUrl && !isFailed && STATIC_CATEGORY_ASSET_PATHS.has(rawUrl)) {
     const isPotholeAsset =
       rawUrl === "/before-pothole.jpg" ||
       rawUrl === "/after-pothole.jpg" ||
@@ -196,37 +196,15 @@ export function curateHomepageComplaints(
   const allowDemo = isDemoMode();
   const presentableLive = deduplicateComplaints(
     Array.isArray(complaints) ? complaints : []
-  ).filter(
-    (c) =>
-      isEligibleLiveComplaint(c, { allowDemoIds: allowDemo }) &&
-      isPresentableHomepageComplaint(c)
-  );
+  ).filter((c) => isEligibleLiveComplaint(c, { allowDemoIds: allowDemo }));
 
-  // Only include illustrative demo items when explicitly running in Demo Mode
+  // Include demo seed items only when explicitly running in Demo Mode
   const mergedSource =
     allowDemo && presentableLive.length < 5
       ? [...presentableLive, ...INITIAL_DEMO_COMPLAINTS]
       : presentableLive;
 
-  const bySlug = new Map<string, Complaint>();
-  for (const item of mergedSource) {
-    const slug = normalizeSlug(item.title);
-    if (!slug) continue;
-    const existing = bySlug.get(slug);
-    if (!existing) {
-      bySlug.set(slug, item);
-      continue;
-    }
-    const itemUrl = safeStr(item.imageURLs?.[0]).trim();
-    const existingUrl = safeStr(existing.imageURLs?.[0]).trim();
-    const itemHasUpload = Boolean(itemUrl) && !isStaticOrSeedImageUrl(itemUrl);
-    const existingHasUpload = Boolean(existingUrl) && !isStaticOrSeedImageUrl(existingUrl);
-    if (itemHasUpload && !existingHasUpload) {
-      bySlug.set(slug, item);
-    }
-  }
-
-  let pool = Array.from(bySlug.values());
+  let pool = [...mergedSource];
   if (selectedCategory !== "all") {
     pool = pool.filter((c) => c.category === selectedCategory);
   }
@@ -243,7 +221,7 @@ export function curateHomepageComplaints(
     return safeStr(a.id || a.title).localeCompare(safeStr(b.id || b.title));
   });
 
-  // Track category-art indices so identical categories use distinct secondary shots when available
+  // Track category-art indices so identical categories rotate through distinct documentary shots cleanly
   const categoryFallbackCount = new Map<string, number>();
   const resolved: CuratedHomepageComplaint[] = [];
   const usedFallbackImages = new Set<string>();
@@ -255,24 +233,20 @@ export function curateHomepageComplaints(
     const media = resolveComplaintCardMedia(item, brokenUrls, count);
 
     if (!media.isCitizenSubmitted) {
-      // Avoid reusing the exact same illustrative stock image across homepage cards
       if (usedFallbackImages.has(media.src)) {
         const altPool = CATEGORY_PHOTO_POOLS[cat] || CATEGORY_PHOTO_POOLS.other;
         const alternative = altPool.find((candidate) => !usedFallbackImages.has(candidate));
-        if (alternative) {
-          media.src = alternative;
-        } else if (selectedCategory === "all" && resolved.length >= 4) {
-          continue;
-        }
+        media.src = alternative || altPool[count % altPool.length] || media.src;
       }
       usedFallbackImages.add(media.src);
       categoryFallbackCount.set(cat, count + 1);
     }
 
+    const fallbackTitle = cleanEditorialTitle(item.title) || "Civic Issue Report";
     resolved.push({
       complaint: item,
       id,
-      cleanTitle: cleanEditorialTitle(item.title),
+      cleanTitle: fallbackTitle,
       cleanLocality: formatCuratedLocality(
         item.location?.address,
         item.location?.ward,

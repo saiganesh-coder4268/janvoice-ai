@@ -104,7 +104,7 @@ function hasGenuineCitizenPhoto(complaint: Complaint): string | null {
  * Deterministic selection for Section 03 ("One report, followed all the way"):
  * Inspects real records first for a complete, clean Telugu + resolved lifecycle.
  * Never mixes unresolved live complaints with invented resolution events;
- * falls back cleanly to a clearly footnoted illustrative example report.
+ * falls back cleanly to a clearly footnoted sample example report.
  */
 export function selectSection3Story(complaints: Complaint[]): Section3StoryData {
   const dedupedIds = new Set<string>();
@@ -207,7 +207,7 @@ export function selectSection3Story(complaints: Complaint[]): Section3StoryData 
     };
   }
 
-  // Cohesive, clearly footnoted illustrative example report (mode: "example")
+  // Cohesive, clearly footnoted sample example report (mode: "example")
   // Never combines an unresolved real citizen submission with an invented resolution.
   const exampleTe =
     "ప్రాథమిక పాఠశాల గేటు దగ్గర ఉదయం నుండి తాగునీటి పైపు పగిలి నీరు రోడ్డుపైకి వస్తోంది.";

@@ -16,14 +16,10 @@ import { Section3CardRefs, Section3NarrativeCard } from "./Section3NarrativeCard
 import { CivicArrowRightGlyph } from "@/components/icons/CivicIcons";
 
 const DESKTOP_PIN_BREAKPOINT = 1024;
-const STAGE_HOLD_FRACTIONS = [0.09, 0.37, 0.63, 0.89] as const;
+const STAGE_HOLD_FRACTIONS = [0.08, 0.36, 0.62, 0.85] as const;
 
-const SVG_FILM_GRAIN_URL =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E";
-
-function getCachedFilmGrainTile(): string | null {
-  return SVG_FILM_GRAIN_URL;
-}
+const GRAIN_SVG_DATA_URI =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E\")";
 
 function subscribeReducedMotion(cb: () => void) {
   if (typeof window === "undefined" || !window.matchMedia) return () => {};
@@ -61,8 +57,45 @@ function getViewportServer() {
   return 1440;
 }
 
+function clamp01(v: number) {
+  return Math.max(0, Math.min(1, v));
+}
+
+function smoothstep(e0: number, e1: number, x: number) {
+  const t = clamp01((x - e0) / Math.max(0.0001, e1 - e0));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Computes staggered opaque-backed crossfade weights & vertical glides so incoming stages
+ * cleanly replace outgoing ones with max(w_i) >= 0.72 everywhere (never blank, no muddy text soup).
+ */
+function computeOverlappingWeights(p: number): { weights: [number, number, number, number]; shifts: [number, number, number, number] } {
+  const rampIn = (t: number) => Math.pow(smoothstep(0.05, 0.44, t), 0.55);
+  const rampOut = (t: number) => Math.pow(1 - smoothstep(0.14, 0.54, t), 0.6);
+
+  const s1 = clamp01((p - 0.215) / 0.045); // Transition 1->2
+  const s2 = clamp01((p - 0.465) / 0.045); // Transition 2->3
+  const s3 = clamp01((p - 0.715) / 0.045); // Transition 3->4
+
+  const w0 = rampOut(s1);
+  const w1 = rampIn(s1) * rampOut(s2);
+  const w2 = rampIn(s2) * rampOut(s3);
+  const w3 = rampIn(s3);
+
+  const y0 = -s1 * 22;
+  const y1 = (1 - smoothstep(0.05, 0.44, s1)) * 22 - s2 * 22;
+  const y2 = (1 - smoothstep(0.05, 0.44, s2)) * 22 - s3 * 22;
+  const y3 = (1 - smoothstep(0.05, 0.44, s3)) * 22;
+
+  return {
+    weights: [w0, w1, w2, w3],
+    shifts: [y0, y1, y2, y3],
+  };
+}
+
 function stageBucketFromProgress(p: number): 0 | 1 | 2 | 3 {
-  if (p < 0.23) return 0;
+  if (p < 0.24) return 0;
   if (p < 0.49) return 1;
   if (p < 0.74) return 2;
   return 3;
@@ -84,20 +117,11 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
   );
 
   const [mounted, setMounted] = useState(false);
-  const [grainTileUrl, setGrainTileUrl] = useState<string | null>(null);
   const [activeStageIdx, setActiveStageIdx] = useState<0 | 1 | 2 | 3>(0);
 
   useEffect(() => {
-    const id = requestAnimationFrame(() => {
-      setMounted(true);
-    });
-    const grainTimer = window.setTimeout(() => {
-      setGrainTileUrl(getCachedFilmGrainTile());
-    }, 850);
-    return () => {
-      cancelAnimationFrame(id);
-      window.clearTimeout(grainTimer);
-    };
+    const id = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(id);
   }, []);
 
   const story = useMemo(() => selectSection3Story(complaints), [complaints]);
@@ -105,27 +129,21 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
   const useDesktopPinned =
     mounted && viewportWidth >= DESKTOP_PIN_BREAKPOINT && !prefersReducedMotion;
 
-  // Refs for zero-rerender GSAP choreography
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const pinTrackRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
   const pinStageRef = useRef<HTMLDivElement>(null);
-  const scrollTriggerRef = useRef<{ start: number; end: number } | null>(null);
+  const innerStageRef = useRef<HTMLDivElement>(null);
   const ribbonPathRef = useRef<SVGPathElement>(null);
+  const ribbonGlowDotRef = useRef<SVGCircleElement>(null);
+  const scrollTriggerRef = useRef<{ start: number; end: number } | null>(null);
 
   const headlineRefs = useRef<Array<HTMLDivElement | null>>([null, null, null, null]);
 
   const cardContainerRef = useRef<HTMLDivElement>(null);
-  const cardProgressRef = useRef<HTMLDivElement>(null);
-  const tagSpokenRef = useRef<HTMLSpanElement>(null);
-  const tagUnderstoodRef = useRef<HTMLDivElement>(null);
-  const tagResolvedRef = useRef<HTMLSpanElement>(null);
-  const locationChipRef = useRef<HTMLSpanElement>(null);
   const stage1BodyRef = useRef<HTMLDivElement>(null);
   const stage2BodyRef = useRef<HTMLDivElement>(null);
-  const rankNoteRef = useRef<HTMLDivElement>(null);
-  const scoreValueRef = useRef<HTMLSpanElement>(null);
-  const rankedPanelRef = useRef<HTMLDivElement>(null);
+  const stage3BodyRef = useRef<HTMLDivElement>(null);
   const stage4BodyRef = useRef<HTMLDivElement>(null);
+  const scoreValueRef = useRef<HTMLSpanElement>(null);
   const lifecycleBarRef = useRef<HTMLDivElement>(null);
   const lifecycleNodesRef = useRef<Array<HTMLDivElement | null>>([
     null,
@@ -136,629 +154,391 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
 
   const cardRefs: Section3CardRefs = {
     cardContainerRef,
-    cardProgressRef,
-    tagSpokenRef,
-    tagUnderstoodRef,
-    tagResolvedRef,
-    locationChipRef,
     stage1BodyRef,
     stage2BodyRef,
-    rankNoteRef,
-    scoreValueRef,
-    rankedPanelRef,
+    stage3BodyRef,
     stage4BodyRef,
+    scoreValueRef,
     lifecycleBarRef,
     lifecycleNodesRef,
   };
 
+  const stagesMeta = useMemo(
+    () => [
+      {
+        id: "spoken",
+        headline: s3.spokenHeadline,
+        body: s3.spokenBody,
+        dotLabel: s3.stageLabels[0] || s3.spokenHeadline,
+      },
+      {
+        id: "understood",
+        headline: s3.understoodHeadline,
+        body: s3.understoodBody,
+        dotLabel: s3.stageLabels[1] || s3.understoodHeadline,
+      },
+      {
+        id: "ranked",
+        headline: s3.rankedHeadline,
+        body: s3.rankedBody,
+        dotLabel: s3.stageLabels[2] || s3.rankedHeadline,
+      },
+      {
+        id: "fixed",
+        headline: s3.fixedHeadline,
+        body: s3.fixedBody,
+        dotLabel: s3.stageLabels[3] || s3.fixedHeadline,
+      },
+    ],
+    [s3]
+  );
+
+  const applyProgressFrame = useCallback(
+    (p: number) => {
+      const { weights, shifts } = computeOverlappingWeights(p);
+
+      // Update left headline column & card layers in lockstep (never blank)
+      headlineRefs.current.forEach((el, idx) => {
+        if (!el) return;
+        const w = weights[idx];
+        el.style.opacity = w.toFixed(4);
+        el.style.transform = `translate3d(0, ${shifts[idx].toFixed(2)}px, 0)`;
+        el.style.pointerEvents = w > 0.35 ? "auto" : "none";
+      });
+
+      const bodyEls = [
+        stage1BodyRef.current,
+        stage2BodyRef.current,
+        stage3BodyRef.current,
+        stage4BodyRef.current,
+      ];
+      bodyEls.forEach((el, idx) => {
+        if (!el) return;
+        const w = weights[idx];
+        el.style.opacity = w.toFixed(4);
+        el.style.transform = `translate3d(0, ${(shifts[idx] * 0.7).toFixed(2)}px, 0)`;
+        el.style.pointerEvents = w > 0.35 ? "auto" : "none";
+      });
+
+      // Count up score cleanly during Stage 2 appearance
+      const targetScore = story.primary.priorityScore;
+      if (scoreValueRef.current && targetScore !== null) {
+        const countT = smoothstep(0.18, 0.36, p);
+        scoreValueRef.current.textContent = String(
+          Math.round(targetScore * countT)
+        );
+      }
+
+      // Stage 4 lifecycle progress fill & nodes
+      if (lifecycleBarRef.current) {
+        const barFill = smoothstep(0.70, 0.86, p);
+        const maxPct =
+          story.primary.status === "resolved"
+            ? 1
+            : (story.lifecycleMaxIndex + 1) / 4;
+        lifecycleBarRef.current.style.transform = `scaleX(${Math.max(
+          0.12,
+          barFill * maxPct
+        ).toFixed(4)})`;
+      }
+      lifecycleNodesRef.current.forEach((node, idx) => {
+        if (!node) return;
+        const threshold = 0.70 + idx * 0.036;
+        const maxActive =
+          story.primary.status === "resolved" ? 3 : story.lifecycleMaxIndex;
+        const reached = idx <= maxActive && p >= threshold;
+        node.style.opacity = reached ? "1" : "0.45";
+      });
+
+      // Continuous thin brand-blue SVG continuity line connecting left headline to right card
+      const pathEl = ribbonPathRef.current;
+      if (pathEl) {
+        const totalLen = pathEl.getTotalLength();
+        if (totalLen > 0) {
+          const drawP = Math.max(0.18, clamp01(p * 1.08));
+          pathEl.style.strokeDasharray = `${totalLen}`;
+          pathEl.style.strokeDashoffset = `${(totalLen * (1 - drawP)).toFixed(2)}`;
+          if (ribbonGlowDotRef.current) {
+            const pt = pathEl.getPointAtLength(totalLen * drawP);
+            ribbonGlowDotRef.current.setAttribute("cx", pt.x.toFixed(1));
+            ribbonGlowDotRef.current.setAttribute("cy", pt.y.toFixed(1));
+          }
+        }
+      }
+
+      // Safe exit: fade out stage cleanly before release edge so nothing slides under HomeNav
+      if (innerStageRef.current) {
+        const exitFade = 1 - smoothstep(0.915, 0.985, p);
+        const exitLift = smoothstep(0.915, 0.985, p) * -18;
+        innerStageRef.current.style.opacity = exitFade.toFixed(4);
+        innerStageRef.current.style.transform = `translate3d(0, ${exitLift.toFixed(2)}px, 0)`;
+      }
+    },
+    [story]
+  );
+
   useEffect(() => {
-    if (!useDesktopPinned) {
-      scrollTriggerRef.current = null;
-      return;
-    }
+    if (!useDesktopPinned) return;
+    const track = trackRef.current;
+    const pinStage = pinStageRef.current;
+    if (!track || !pinStage) return;
 
-    const wrapper = wrapperRef.current;
-    const trackEl = pinTrackRef.current;
-    const stageEl = pinStageRef.current;
-    if (!wrapper || !trackEl || !stageEl) return;
+    let ctx: { revert: () => void } | null = null;
+    let cancelled = false;
 
-    let disposed = false;
-    let ctxRevert: (() => void) | null = null;
-    let lastBucket: 0 | 1 | 2 | 3 = 0;
-
-    const setupGsap = async () => {
-      const [gsapMod, stMod] = await Promise.all([
+    const init = async () => {
+      const [{ default: gsap }, { ScrollTrigger }] = await Promise.all([
         import("gsap"),
         import("gsap/ScrollTrigger"),
       ]);
-      if (disposed || !wrapperRef.current || !pinTrackRef.current || !pinStageRef.current) return;
+      if (cancelled || !trackRef.current || !pinStageRef.current) return;
 
-      const gsap = gsapMod.default;
-      const ScrollTrigger = stMod.ScrollTrigger;
       gsap.registerPlugin(ScrollTrigger);
 
-      const ctx = gsap.context(() => {
-        const heads = headlineRefs.current;
-        const teWords = stage1BodyRef.current?.querySelectorAll("[data-te-word]");
-        const scoreTarget = story.primary.priorityScore ?? 0;
-        const hasScore = story.primary.priorityScore !== null;
-        const scoreProxy = { val: 0 };
-
-        // Baseline deterministic initial state at p = 0
-        gsap.set(heads[0], { opacity: 1, y: 0, pointerEvents: "auto" });
-        gsap.set([heads[1], heads[2], heads[3]], {
-          opacity: 0,
-          y: 22,
-          pointerEvents: "none",
-        });
-
-        gsap.set(cardContainerRef.current, { y: 0, scale: 1 });
-        gsap.set(cardProgressRef.current, { scaleX: 0.25 });
-        gsap.set(tagSpokenRef.current, { opacity: 1 });
-        gsap.set(tagUnderstoodRef.current, { opacity: 0 });
-        gsap.set(tagResolvedRef.current, { opacity: 0 });
-        gsap.set(locationChipRef.current, { opacity: 0 });
-        gsap.set(stage1BodyRef.current, { opacity: 1, pointerEvents: "auto" });
-        gsap.set(stage2BodyRef.current, { opacity: 0, pointerEvents: "none" });
-        gsap.set(rankNoteRef.current, { opacity: 0 });
-        if (teWords && teWords.length > 4) {
-          gsap.set(Array.from(teWords).slice(4), { opacity: 0.24 });
-        }
-        gsap.set(rankedPanelRef.current, { opacity: 0, y: 20, pointerEvents: "none" });
-        gsap.set(stage4BodyRef.current, { opacity: 0, pointerEvents: "none" });
-        gsap.set(lifecycleBarRef.current, { scaleX: 0.12 });
-        if (scoreValueRef.current && hasScore) {
-          scoreValueRef.current.textContent = "0";
-        }
-
-        const ribbonLen = ribbonPathRef.current?.getTotalLength?.() || 520;
-        if (ribbonPathRef.current) {
-          ribbonPathRef.current.style.strokeDasharray = `${ribbonLen}`;
-          ribbonPathRef.current.style.strokeDashoffset = `${Math.round(
-            ribbonLen * 0.78
-          )}`;
-        }
-
-        const tl = gsap.timeline({
-          defaults: { ease: "power3.inOut" },
-          scrollTrigger: {
-            trigger: trackEl,
-            start: "top top",
-            end: "bottom bottom",
-            scrub: 0.65,
-            invalidateOnRefresh: true,
-            onUpdate: (self) => {
-              scrollTriggerRef.current = {
-                start: self.start,
-                end: self.end,
-              };
-              const bucket = stageBucketFromProgress(self.progress);
-              if (bucket !== lastBucket) {
-                lastBucket = bucket;
-                setActiveStageIdx(bucket);
-              }
-            },
+      ctx = gsap.context(() => {
+        const st = ScrollTrigger.create({
+          trigger: track,
+          start: "top top",
+          end: "bottom bottom",
+          pin: pinStage,
+          scrub: 0.45,
+          anticipatePin: 1,
+          invalidateOnRefresh: true,
+          onUpdate: (self) => {
+            const p = clamp01(self.progress);
+            applyProgressFrame(p);
+            const bucket = stageBucketFromProgress(p);
+            setActiveStageIdx((prev) => (prev === bucket ? prev : bucket));
           },
         });
-
-        // Pin initial ScrollTrigger bounds cleanly
-        const st = tl.scrollTrigger;
-        if (st) {
-          scrollTriggerRef.current = { start: st.start, end: st.end };
-        }
-
-        // Total scrubbed timeline = 10 virtual units -> 4 distinct holds with calm plateaus
-        // Stage 01 Hold: 0.0 -> 2.1 (Voice transcript reveals progressively)
-        if (teWords && teWords.length > 4) {
-          const tailWords = Array.from(teWords).slice(4);
-          tl.to(
-            tailWords,
-            {
-              opacity: 1,
-              duration: 1.15,
-              stagger: 0.04,
-              ease: "power2.out",
-            },
-            0.15
-          );
-        }
-
-        // Transition 1 -> 2 (t = 2.1 -> 2.8)
-        tl.to(
-          heads[0],
-          { opacity: 0, y: -18, pointerEvents: "none", duration: 0.45 },
-          2.1
-        )
-          .to(
-            [stage1BodyRef.current, tagSpokenRef.current],
-            { opacity: 0, pointerEvents: "none", duration: 0.42 },
-            2.1
-          )
-          .to(
-            heads[1],
-            { opacity: 1, y: 0, pointerEvents: "auto", duration: 0.5 },
-            2.4
-          )
-          .to(
-            [stage2BodyRef.current, tagUnderstoodRef.current, locationChipRef.current],
-            { opacity: 1, pointerEvents: "auto", duration: 0.48 },
-            2.4
-          )
-          .to(
-            cardProgressRef.current,
-            { scaleX: 0.52, duration: 0.55 },
-            2.3
-          );
-
-        if (ribbonPathRef.current) {
-          tl.to(
-            ribbonPathRef.current,
-            {
-              strokeDashoffset: Math.round(ribbonLen * 0.52),
-              duration: 0.55,
-            },
-            2.3
-          );
-        }
-
-        // Genuine Priority Score count-up during Stage 02 arrival
-        if (hasScore) {
-          tl.to(
-            scoreProxy,
-            {
-              val: scoreTarget,
-              duration: 1.0,
-              ease: "power3.out",
-              onUpdate: () => {
-                if (scoreValueRef.current) {
-                  scoreValueRef.current.textContent = String(
-                    Math.round(scoreProxy.val)
-                  );
-                }
-              },
-            },
-            2.45
-          );
-        }
-
-        // Stage 02 Hold: 2.9 -> 4.7
-
-        // Transition 2 -> 3: Primary card lifts smoothly & companion ranked rows appear (t = 4.7 -> 5.45)
-        tl.to(
-          heads[1],
-          { opacity: 0, y: -18, pointerEvents: "none", duration: 0.45 },
-          4.7
-        )
-          .to(
-            heads[2],
-            { opacity: 1, y: 0, pointerEvents: "auto", duration: 0.5 },
-            5.0
-          )
-          .to(
-            cardContainerRef.current,
-            { y: -32, scale: 0.965, duration: 0.55 },
-            4.85
-          )
-          .to(rankNoteRef.current, { opacity: 1, duration: 0.45 }, 5.05)
-          .to(
-            rankedPanelRef.current,
-            { opacity: 1, y: -22, pointerEvents: "auto", duration: 0.52 },
-            4.95
-          )
-          .to(cardProgressRef.current, { scaleX: 0.76, duration: 0.55 }, 4.9);
-
-        if (ribbonPathRef.current) {
-          tl.to(
-            ribbonPathRef.current,
-            {
-              strokeDashoffset: Math.round(ribbonLen * 0.24),
-              duration: 0.55,
-            },
-            4.9
-          );
-        }
-
-        // Stage 03 Hold: 5.5 -> 7.2
-
-        // Transition 3 -> 4: Card returns to center, status advances to Resolved (t = 7.2 -> 8.2)
-        tl.to(
-          heads[2],
-          { opacity: 0, y: -18, pointerEvents: "none", duration: 0.45 },
-          7.2
-        )
-          .to(
-            [rankedPanelRef.current, rankNoteRef.current, stage2BodyRef.current, tagUnderstoodRef.current],
-            { opacity: 0, pointerEvents: "none", duration: 0.42 },
-            7.2
-          )
-          .to(
-            cardContainerRef.current,
-            { y: 0, scale: 1, duration: 0.58 },
-            7.35
-          )
-          .to(
-            heads[3],
-            { opacity: 1, y: 0, pointerEvents: "auto", duration: 0.5 },
-            7.55
-          )
-          .to(
-            [stage4BodyRef.current, tagResolvedRef.current],
-            { opacity: 1, pointerEvents: "auto", duration: 0.48 },
-            7.55
-          )
-          .to(cardProgressRef.current, { scaleX: 1, duration: 0.55 }, 7.5)
-          .to(
-            lifecycleBarRef.current,
-            {
-              scaleX: Math.max(0.25, (story.lifecycleMaxIndex + 1) / 4),
-              duration: 0.85,
-              ease: "power3.out",
-            },
-            7.6
-          );
-
-        if (ribbonPathRef.current) {
-          tl.to(
-            ribbonPathRef.current,
-            {
-              strokeDashoffset: 0,
-              duration: 0.65,
-            },
-            7.5
-          );
-        }
-
-        // Stage 04 Hold plateau through end of timeline (t = 10.0)
-        tl.to({}, { duration: 1.05 }, 8.95);
-      }, wrapper);
-
-      ctxRevert = () => ctx.revert();
+        scrollTriggerRef.current = { start: st.start, end: st.end };
+        applyProgressFrame(clamp01(st.progress));
+      }, track);
     };
 
-    void setupGsap();
-
+    void init();
     return () => {
-      disposed = true;
-      ctxRevert?.();
+      cancelled = true;
+      ctx?.revert();
       scrollTriggerRef.current = null;
     };
-  }, [useDesktopPinned, story.mode, story.primary.id, story.lifecycleMaxIndex, story.primary.priorityScore]);
+  }, [useDesktopPinned, applyProgressFrame]);
 
-  const jumpToStage = useCallback((idx: 0 | 1 | 2 | 3) => {
-    const trackEl = pinTrackRef.current;
-    if (trackEl && trackEl.offsetHeight > window.innerHeight + 20) {
-      const trackTop = trackEl.getBoundingClientRect().top + window.scrollY;
-      const scrollable = Math.max(1, trackEl.offsetHeight - window.innerHeight);
-      const targetY = trackTop + scrollable * STAGE_HOLD_FRACTIONS[idx];
-      window.scrollTo({ top: Math.round(targetY), behavior: "smooth" });
-      return;
-    }
-    const stBounds = scrollTriggerRef.current;
-    if (stBounds && stBounds.end > stBounds.start) {
-      const targetY =
-        stBounds.start +
-        (stBounds.end - stBounds.start) * STAGE_HOLD_FRACTIONS[idx];
-      window.scrollTo({ top: Math.round(targetY), behavior: "smooth" });
-      return;
-    }
-    const el = document.getElementById(`section3-stage-${idx + 1}`);
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, []);
+  const jumpToStage = useCallback(
+    (idx: number) => {
+      const clamped = Math.max(0, Math.min(3, idx));
+      if (!useDesktopPinned) {
+        const el = document.getElementById(`section3-stage-${clamped + 1}`);
+        el?.scrollIntoView({
+          behavior: prefersReducedMotion ? "auto" : "smooth",
+          block: "center",
+        });
+        return;
+      }
 
-  const stagesMeta = [
-    {
-      idx: 0 as const,
-      num: "01",
-      headline: s3.spokenHeadline,
-      body: s3.spokenBody,
-      label: s3.stageLabels[0],
-    },
-    {
-      idx: 1 as const,
-      num: "02",
-      headline: s3.understoodHeadline,
-      body: s3.understoodBody,
-      disclaimer: s3.understoodDisclaimer,
-      label: s3.stageLabels[1],
-    },
-    {
-      idx: 2 as const,
-      num: "03",
-      headline: s3.rankedHeadline,
-      body: s3.rankedBody,
-      label: s3.stageLabels[2],
-    },
-    {
-      idx: 3 as const,
-      num: "04",
-      headline: s3.fixedHeadline,
-      body: s3.fixedBody,
-      showCtas: true,
-      label: s3.stageLabels[3],
-    },
-  ];
+      const track = trackRef.current;
+      if (!track) return;
+      const bounds = scrollTriggerRef.current;
+      const start = bounds ? bounds.start : track.offsetTop;
+      const span = bounds
+        ? bounds.end - bounds.start
+        : Math.max(1, track.offsetHeight - window.innerHeight);
 
-  const footerFootnote = (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-muted-foreground">
-      {story.footnoteIsExample ? (
-        <p>{s3.exampleFootnote}</p>
-      ) : (
-        <p>Live complaint record #{story.primary.id.slice(0, 8)}</p>
-      )}
-      {story.aggregateStats && (
-        <p className="font-mono tabular-nums text-foreground/80">
-          {story.aggregateStats.resolvedCount} / {story.aggregateStats.totalCount}{" "}
-          {s3.liveStatsResolvedSuffix}
-        </p>
-      )}
-    </div>
+      window.scrollTo({
+        top: Math.round(start + span * STAGE_HOLD_FRACTIONS[clamped]),
+        behavior: prefersReducedMotion ? "auto" : "smooth",
+      });
+    },
+    [useDesktopPinned, prefersReducedMotion]
   );
 
   return (
-    <div
-      ref={wrapperRef}
-      className="relative bg-background text-foreground"
-      aria-label={s3.eyebrow}
+    <section
+      id="voice-to-visible-action"
+      aria-label="JanVoice workflow from citizen speech to resolved action"
+      className="relative w-full bg-[#0B1220] text-[#E6EAF2] overflow-x-clip"
     >
-      {/* Subtle Shared Architectural Drafting Horizon Pattern */}
+      {/* 4% subtle editorial film grain */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 civic-architectural-grid opacity-35 dark:opacity-20"
+        className="pointer-events-none absolute inset-0 z-30 opacity-[0.04]"
+        style={{ backgroundImage: GRAIN_SVG_DATA_URI, backgroundRepeat: "repeat" }}
       />
-      {grainTileUrl && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.025] dark:opacity-[0.032]"
-          style={{
-            backgroundImage: `url("${grainTileUrl}")`,
-            backgroundRepeat: "repeat",
-            backgroundSize: "96px 96px",
-          }}
-        />
-      )}
 
-      {/* Architectural Spine Connector Thread from Section 02 */}
+      {/* Smooth top gradient edge transitioning from preceding light/dark surface */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 h-10 w-px bg-gradient-to-b from-blue-600/50 to-transparent"
+        className="pointer-events-none relative z-20 h-24 sm:h-32 w-full bg-gradient-to-b from-background via-[#0B1220]/75 to-[#0B1220]"
       />
 
-      {/* Screen-Reader Discrete Stage Live Announcer */}
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
-        {`${s3.stageBadgePrefix} ${activeStageIdx + 1} / 4: ${stagesMeta[activeStageIdx].headline} ${stagesMeta[activeStageIdx].body}`}
-      </div>
-
-      {/* ================================================================
-          DESKTOP STICKY CINEMATIC TRACK (>= 1024px & motion-safe)
-          Fixed 400dvh outer track prevents post-hydration layout shifts (CLS = 0)
-         ================================================================ */}
-      <div
-        ref={pinTrackRef}
-        className="hidden lg:block motion-reduce:hidden relative h-[400dvh]"
-      >
-        <div
-          ref={pinStageRef}
-          className="sticky top-0 w-full h-[100dvh] flex flex-col justify-between pt-20 pb-8 px-5 sm:px-8 lg:px-12 overflow-x-clip"
-        >
-          <div className="max-w-[1440px] w-full mx-auto flex-1 flex flex-col justify-between gap-5">
-            {/* Unified Editorial Progression Header + Architectural Progress Conduit */}
-            <div className="relative pt-1 pb-4 border-b border-border/80 flex items-center justify-between gap-6">
-              <div className="flex items-center gap-3">
-                <span aria-hidden="true" className="h-px w-6 bg-blue-600/80" />
-                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                  {s3.eyebrow}
-                </span>
-              </div>
-
-              {/* Clean Architectural Progress Conduit SVG */}
+      {useDesktopPinned ? (
+        <div ref={trackRef} className="relative z-20 h-[380vh] w-full">
+          <div
+            ref={pinStageRef}
+            className="relative h-screen w-full pt-20 pb-10 flex items-center justify-center overflow-hidden"
+          >
+            {/* Unified Pinned Composition: 40% Headline Left + 50% Card Right on ONE vertical centerline */}
+            <div
+              ref={innerStageRef}
+              className="relative max-w-[1440px] w-full mx-auto px-8 lg:px-10 xl:px-14"
+            >
+              {/* Continuous Thin Brand-Blue Light Line Linking Headline Gap to Card across All Four Stages */}
               <svg
-                viewBox="0 0 360 10"
-                fill="none"
-                className="hidden xl:block w-[280px] h-2.5 text-blue-600 dark:text-blue-400 shrink-0"
                 aria-hidden="true"
+                viewBox="0 0 1200 120"
+                preserveAspectRatio="none"
+                className="pointer-events-none absolute left-0 right-0 top-1/2 -translate-y-1/2 w-full h-24 z-10 overflow-visible"
               >
-                <line
-                  x1="2"
-                  y1="5"
-                  x2="358"
-                  y2="5"
-                  stroke="currentColor"
-                  strokeOpacity="0.16"
-                  strokeWidth="1.5"
+                <path
+                  d="M 480 60 C 540 60, 560 44, 640 60"
+                  fill="none"
+                  stroke="rgba(37, 99, 235, 0.24)"
+                  strokeWidth="2"
                 />
                 <path
                   ref={ribbonPathRef}
-                  d="M2 5 L358 5"
-                  stroke="currentColor"
-                  strokeWidth="2"
+                  d="M 480 60 C 540 60, 560 44, 640 60"
+                  fill="none"
+                  stroke="#3B82F6"
+                  strokeWidth="2.5"
                   strokeLinecap="round"
+                />
+                <circle
+                  ref={ribbonGlowDotRef}
+                  cx="480"
+                  cy="60"
+                  r="4.5"
+                  fill="#60A5FA"
                 />
               </svg>
 
-              {/* Accessible Keyboard Chapter Jump Controls */}
-              <nav aria-label={s3.eyebrow} className="flex items-center gap-1.5 rounded-xl border border-border bg-card/85 p-1 shadow-xs">
-                {stagesMeta.map((stage) => {
-                  const active = activeStageIdx === stage.idx;
-                  return (
-                    <button
-                      key={stage.num}
-                      type="button"
-                      onClick={() => jumpToStage(stage.idx)}
-                      aria-current={active ? "step" : undefined}
-                      className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-                        active
-                          ? "bg-foreground text-background shadow-xs font-semibold"
-                          : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
-                      }`}
+              <div className="relative z-20 flex items-center justify-between gap-6">
+                {/* Headline Column (~42% width so single-word display titles never split mid-word) */}
+                <div className="w-[42%] shrink-0 grid grid-cols-1 grid-rows-1 content-center">
+                  {stagesMeta.map((stage, idx) => (
+                    <div
+                      key={stage.id}
+                      ref={(el) => {
+                        headlineRefs.current[idx] = el;
+                      }}
+                      className="[grid-area:1/1] w-full h-full flex flex-col justify-center bg-[#0B1220] py-3 space-y-5 will-change-[opacity,transform]"
+                      style={{
+                        opacity: idx === 0 ? 1 : 0,
+                        pointerEvents: idx === 0 ? "auto" : "none",
+                      }}
                     >
-                      <span
-                        className={`font-mono text-[10px] mr-1.5 ${
-                          active ? "text-blue-400 dark:text-blue-600" : "text-blue-600 dark:text-blue-400"
-                        }`}
+                      <h2
+                        className="font-editorial font-normal text-white tracking-[-0.036em] leading-[0.94] pb-1"
+                        style={{ fontSize: "clamp(56px, 7.1vw, 114px)" }}
                       >
-                        {stage.num}
-                      </span>
-                      <span>{stage.label}</span>
-                    </button>
-                  );
-                })}
-              </nav>
-            </div>
+                        {stage.headline}
+                      </h2>
 
-            {/* Split Stage: Left Editorial Narrative + Right Architectural Product Record */}
-            <div className="grid grid-cols-[1.02fr_0.98fr] gap-8 lg:gap-12 items-center my-auto">
-              {/* Left Narrative Slot — Fixed Grid Overlap so Zero Collisions */}
-              <div className="grid items-center pr-2">
-                {stagesMeta.map((stage) => (
-                  <div
-                    key={stage.num}
-                    ref={(el) => {
-                      headlineRefs.current[stage.idx] = el;
-                    }}
-                    className={`[grid-area:1/1] space-y-5 pb-2 ${
-                      stage.idx === 0 ? "opacity-100" : "opacity-0 pointer-events-none"
-                    }`}
-                  >
-                    <div className="inline-flex items-center gap-2.5">
-                      <span className="inline-flex h-6 items-center rounded-full border border-blue-600/25 bg-blue-600/8 px-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-700 dark:text-blue-300 tabular-nums">
-                        {s3.stageBadgePrefix} {stage.num} / 04
-                      </span>
-                      <span className="h-px w-8 bg-border" aria-hidden="true" />
-                    </div>
-
-                    <h2
-                      className="font-editorial font-normal text-foreground tracking-[-0.032em] leading-[0.98] pb-1"
-                      style={{ fontSize: "clamp(46px, 6.2vw, 88px)" }}
-                    >
-                      {stage.headline}
-                    </h2>
-
-                    <p className="text-[17px] xl:text-[19px] leading-[1.6] text-foreground/80 max-w-lg border-l-2 border-blue-600/55 pl-4">
-                      {stage.body}
-                    </p>
-
-                    {stage.disclaimer && (
-                      <p className="text-xs text-muted-foreground pl-4 max-w-md">
-                        {stage.disclaimer}
+                      <p className="text-[20px] leading-[1.55] text-[#E6EAF2] max-w-[36ch] border-l-2 border-blue-500 pl-4">
+                        {stage.body}
                       </p>
-                    )}
+                    </div>
+                  ))}
+                </div>
 
-                    {stage.showCtas && (
-                      <div className="pt-3 flex flex-wrap items-center gap-3">
-                        <Link
-                          href="/citizen/new"
-                          className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-5 py-2.5 shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-                        >
-                          <span>{s3.ctaReport}</span>
-                          <CivicArrowRightGlyph className="w-4 h-4" />
-                        </Link>
-                        <Link
-                          href="/mp"
-                          className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-border bg-card hover:bg-muted text-foreground text-sm font-medium px-5 py-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-                        >
-                          <span>{s3.ctaDashboard}</span>
-                        </Link>
-                      </div>
-                    )}
+                {/* Bright Focal Card Column (~50% width, scaled ~1.25x on wide desktop) */}
+                <div className="w-[50%] shrink-0 flex items-center justify-center">
+                  <div className="w-full lg:scale-[1.06] xl:scale-[1.18] 2xl:scale-[1.24] origin-center">
+                    <Section3NarrativeCard story={story} cardRefs={cardRefs} />
                   </div>
-                ))}
-              </div>
-
-              {/* Right Column: ONE Unified Architectural Record Card */}
-              <div className="flex items-center justify-center">
-                <Section3NarrativeCard story={story} cardRefs={cardRefs} />
+                </div>
               </div>
             </div>
 
-            {/* Bottom Single Footnote + Genuine Live Aggregate Stat */}
-            <div className="pt-3.5 border-t border-border/80">{footerFootnote}</div>
+            {/* Thin 4-Dot Progress Indicator Only */}
+            <nav
+              aria-label="Story progress"
+              className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5"
+            >
+              {stagesMeta.map((stage, idx) => {
+                const isActive = activeStageIdx === idx;
+                return (
+                  <button
+                    key={stage.id}
+                    type="button"
+                    onClick={() => jumpToStage(idx)}
+                    aria-label={stage.dotLabel}
+                    aria-current={isActive ? "step" : undefined}
+                    className={`h-2 rounded-full transition-all duration-300 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 ${
+                      isActive
+                        ? "w-8 bg-blue-500"
+                        : "w-2.5 bg-white/30 hover:bg-white/60"
+                    }`}
+                  />
+                );
+              })}
+            </nav>
           </div>
         </div>
-      </div>
-
-      {/* ================================================================
-          TABLET / MOBILE & REDUCED MOTION STACKED STAGES
-         ================================================================ */}
-      <div className="lg:hidden motion-reduce:block max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 pb-12 space-y-6">
-        {/* Top Eyebrow */}
-        <div className="pt-10 pb-5 border-b border-border/80 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span aria-hidden="true" className="h-px w-5 bg-blue-600/80" />
-            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-              {s3.eyebrow}
-            </span>
-          </div>
-          {story.aggregateStats && (
-            <span className="font-mono text-xs tabular-nums text-muted-foreground">
-              {story.aggregateStats.resolvedCount} / {story.aggregateStats.totalCount}{" "}
-              {s3.liveStatsResolvedSuffix}
-            </span>
-          )}
-        </div>
-
-        <div className="divide-y divide-border/80">
-          {stagesMeta.map((stage) => {
-            const stepNum = (stage.idx + 1) as 1 | 2 | 3 | 4;
+      ) : (
+        /* Mobile, Tablet & Reduced-Motion Layout: 100svh stacked stages (headline above / card below) */
+        <div className="relative z-20 max-w-[1440px] mx-auto px-5 sm:px-8">
+          {stagesMeta.map((stage, idx) => {
+            const stepNum = (idx + 1) as 1 | 2 | 3 | 4;
             return (
-              <article
-                key={stage.num}
+              <div
+                key={stage.id}
                 id={`section3-stage-${stepNum}`}
-                className="py-12 md:py-16 flex flex-col justify-center gap-8"
+                className="min-h-[100svh] flex flex-col lg:flex-row lg:items-center lg:justify-between justify-center gap-5 sm:gap-8 pt-24 pb-12 sm:pt-28 sm:pb-16 scroll-mt-16 border-b border-white/10 last:border-b-0"
               >
-                {/* Headline First */}
-                <div className="space-y-4 max-w-2xl">
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex h-6 items-center rounded-full border border-blue-600/25 bg-blue-600/8 px-2.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-700 dark:text-blue-300">
-                      {s3.stageBadgePrefix} {stage.num} / 04
-                    </span>
-                    <span className="h-px flex-1 max-w-[100px] bg-border" />
-                  </div>
-
+                <div className="space-y-4 lg:w-[40%] shrink-0">
                   <h2
-                    className="font-editorial font-normal text-foreground tracking-[-0.03em] leading-[0.98] pb-1"
-                    style={{ fontSize: "clamp(42px, 7.5vw, 76px)" }}
+                    className="font-editorial font-normal text-white tracking-[-0.03em] leading-[0.95] break-words"
+                    style={{ fontSize: "clamp(56px, 8vw, 120px)" }}
                   >
                     {stage.headline}
                   </h2>
 
-                  <p className="text-[17px] sm:text-[19px] leading-[1.6] text-foreground/80 border-l-2 border-blue-600/55 pl-4">
+                  <p className="text-[20px] leading-[1.55] text-[#E6EAF2] border-l-2 border-blue-500 pl-4 max-w-[38ch]">
                     {stage.body}
                   </p>
-
-                  {stage.disclaimer && (
-                    <p className="text-xs text-muted-foreground pl-4">
-                      {stage.disclaimer}
-                    </p>
-                  )}
-
-                  {stage.showCtas && (
-                    <div className="pt-2 flex flex-wrap items-center gap-3">
-                      <Link
-                        href="/citizen/new"
-                        className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-5 py-3 transition-colors"
-                      >
-                        <span>{s3.ctaReport}</span>
-                        <CivicArrowRightGlyph className="w-4 h-4" />
-                      </Link>
-                      <Link
-                        href="/mp"
-                        className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-border bg-card hover:bg-muted text-foreground text-sm font-medium px-5 py-3 transition-colors"
-                      >
-                        <span>{s3.ctaDashboard}</span>
-                      </Link>
-                    </div>
-                  )}
                 </div>
 
-                {/* Card Underneath */}
-                <Section3NarrativeCard story={story} staticStage={stepNum} />
-              </article>
+                {/* Vertical brand-blue continuity line on stacked viewports */}
+                <div className="flex lg:hidden justify-center -my-3" aria-hidden="true">
+                  <svg width="4" height="36" viewBox="0 0 4 36">
+                    <line
+                      x1="2"
+                      y1="0"
+                      x2="2"
+                      y2="36"
+                      stroke="#3B82F6"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </div>
+
+                <div className="w-full lg:w-[50%]">
+                  <Section3NarrativeCard story={story} staticStage={stepNum} />
+                </div>
+              </div>
             );
           })}
         </div>
+      )}
 
-        <div className="pt-4 border-t border-border/80">{footerFootnote}</div>
+      {/* Single Primary CTA cleanly placed after Stage 4 */}
+      <div className="relative z-20 flex justify-center px-5 pt-8 pb-6">
+        <Link
+          href="/citizen/new"
+          className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-full text-base font-semibold bg-blue-600 text-white hover:bg-blue-500 shadow-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+        >
+          <span>{s3.ctaReport}</span>
+          <CivicArrowRightGlyph className="w-4 h-4" />
+        </Link>
       </div>
-    </div>
+
+      {/* Smooth bottom gradient edge transitioning seamlessly into the closing Band 4 canvas */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none relative z-20 h-24 sm:h-32 w-full bg-gradient-to-b from-[#0B1220] via-[#0B1220]/75 to-background"
+      />
+    </section>
   );
 }

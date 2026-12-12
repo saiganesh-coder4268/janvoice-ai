@@ -135,10 +135,12 @@ export function HomeLanding() {
               </div>
 
               {/* Grounded Bottom Telemetry Line */}
-              <div className="pt-6 mt-6 w-full max-w-[560px] flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs font-mono text-muted-foreground pointer-events-auto">
-                <span className="tabular-nums">
-                  {loading ? "—" : openCount} {t.home.hero.activeSignals.toUpperCase()} ·{" "}
-                  {loading ? "—" : wardCount} {t.home.spotlight.metricWards.toUpperCase()}
+              <div className="pt-6 mt-6 w-full max-w-[560px] flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs font-medium text-muted-foreground pointer-events-auto">
+                <span className="tabular-nums tracking-wide">
+                  {loading ? "—" : stats.totalRegistered} {t.home.hero.liveSignals} ·{" "}
+                  {loading ? "—" : openCount} {t.home.hero.activeSignals} ·{" "}
+                  {loading ? "—" : stats.resolvedCount} {t.home.section3.liveStatsResolvedSuffix} ·{" "}
+                  {loading ? "—" : wardCount} {t.home.spotlight.metricWards}
                 </span>
                 <span className="hidden lg:inline">{t.home.hero.mapHint}</span>
               </div>
@@ -194,7 +196,7 @@ export function HomeLanding() {
         {/* Crisp Architectural Footer */}
         <footer className="bg-[#121214] dark:bg-[#141414] border-t border-white/10 dark:border-border text-neutral-300 dark:text-muted-foreground">
           <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-9 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-            <p className="font-mono tracking-wider uppercase text-neutral-400 dark:text-muted-foreground">{t.common.madeForIndia}</p>
+            <p className="font-medium tracking-wider uppercase text-neutral-400 dark:text-muted-foreground">{t.common.madeForIndia}</p>
             <div className="flex flex-wrap items-center justify-center gap-6">
               <Link href="/citizen" className="hover:text-white dark:hover:text-foreground transition-colors">
                 {t.nav.reportIssue}

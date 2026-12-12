@@ -141,7 +141,7 @@ export const te: TranslationDictionary = {
       carouselHint: "నివేదికలను చూడటానికి స్వైప్ చేయండి లేదా బాణాలను నొక్కండి.",
       slideOfLabel: "/",
       citizenEvidenceBadge: "పౌరులు తీసిన ఫోటో",
-      illustrativeImageBadge: "ఉదాహరణ చిత్రం",
+      categoryImageBadge: "విభాగ చిత్రం",
     },
     howItWorks: {
       eyebrow: "పారదర్శక విధానం",
@@ -295,8 +295,7 @@ export const te: TranslationDictionary = {
         "అధికారుల సమీక్ష మరియు పరిష్కార నవీకరణ తర్వాత స్థితి పూర్తయిందిగా నమోదైంది. పూర్తి వివరాలు JanVoiceలో ఉంటాయి.",
       referenceLabel: "సూచన సంఖ్య",
       currentStatusLabel: "ప్రస్తుత స్థితి",
-      exampleFootnote:
-        "పూర్తి ప్రక్రియను చూపడానికి ఉదాహరణ తెలుగు నివేదిక ఇవ్వబడింది.",
+      exampleFootnote: "ఉదాహరణ నివేదిక",
       liveStatsResolvedSuffix: "నివేదికలు పరిష్కరించబడ్డాయి",
       ctaReport: "సమస్య నమోదు చేయండి",
       ctaDashboard: "అధికారుల పోర్టల్",

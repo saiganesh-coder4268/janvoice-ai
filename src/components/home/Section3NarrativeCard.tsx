@@ -1,23 +1,18 @@
 "use client";
 
 import type { RefObject } from "react";
-import { ComplaintCategory, ComplaintSeverity, ComplaintStatus } from "@/types";
+import { Check, CheckCircle2, MapPin, Mic } from "lucide-react";
+import { ComplaintCategory, ComplaintSeverity } from "@/types";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import type { Section3StoryData } from "./section3StoryData";
 
 export interface Section3CardRefs {
   cardContainerRef: RefObject<HTMLDivElement | null>;
-  cardProgressRef: RefObject<HTMLDivElement | null>;
-  tagSpokenRef: RefObject<HTMLSpanElement | null>;
-  tagUnderstoodRef: RefObject<HTMLDivElement | null>;
-  tagResolvedRef: RefObject<HTMLSpanElement | null>;
-  locationChipRef: RefObject<HTMLSpanElement | null>;
   stage1BodyRef: RefObject<HTMLDivElement | null>;
   stage2BodyRef: RefObject<HTMLDivElement | null>;
-  rankNoteRef: RefObject<HTMLDivElement | null>;
-  scoreValueRef: RefObject<HTMLSpanElement | null>;
-  rankedPanelRef: RefObject<HTMLDivElement | null>;
+  stage3BodyRef: RefObject<HTMLDivElement | null>;
   stage4BodyRef: RefObject<HTMLDivElement | null>;
+  scoreValueRef: RefObject<HTMLSpanElement | null>;
   lifecycleBarRef: RefObject<HTMLDivElement | null>;
   lifecycleNodesRef: RefObject<Array<HTMLDivElement | null>>;
 }
@@ -33,38 +28,36 @@ const STATIC_WAVEFORM_BARS = [
   14, 24, 18, 32, 40, 26, 44, 30, 20, 36, 42, 28, 18, 30, 22, 14,
 ];
 
-function getSeverityBadgeStyles(severity: ComplaintSeverity): string {
+/**
+ * Maps JanVoice severity tiers directly to existing map priority colors
+ * with guaranteed WCAG AA contrast on the crisp white card surface.
+ */
+function getSeverityAccent(severity: ComplaintSeverity) {
   switch (severity) {
     case "critical":
-      return "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/25";
     case "high":
-      return "bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/25";
+      return {
+        dotHex: "#FF003C",
+        scoreHex: "#E10034",
+        badgeClass: "bg-[#FF003C]/10 text-[#B8002B] border-[#FF003C]/25",
+      };
     case "medium":
-      return "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25";
+      return {
+        dotHex: "#FF9D00",
+        scoreHex: "#B45309",
+        badgeClass: "bg-[#FF9D00]/12 text-[#92400E] border-[#FF9D00]/30",
+      };
     default:
-      return "bg-muted text-muted-foreground border-border";
+      return {
+        dotHex: "#A855F7",
+        scoreHex: "#7E22CE",
+        badgeClass: "bg-[#A855F7]/10 text-[#6B21A8] border-[#A855F7]/25",
+      };
   }
 }
 
-function getSeverityAccentHex(severity: ComplaintSeverity): string {
-  switch (severity) {
-    case "critical":
-      return "#DC2626";
-    case "high":
-      return "#EA580C";
-    case "medium":
-      return "#D97706";
-    default:
-      return "#64748B";
-  }
-}
-
-function formatShortStatus(
-  status: ComplaintStatus,
-  labels: Record<string, string>
-): string {
-  return labels[status] || status.replace("_", " ");
-}
+const EXISTING_GREEN_TEXT = "#15803D";
+const EXISTING_GREEN_DOT = "#00FF40";
 
 export function Section3NarrativeCard({
   story,
@@ -73,352 +66,335 @@ export function Section3NarrativeCard({
 }: Section3NarrativeCardProps) {
   const { t } = useI18n();
   const s3 = t.home.section3;
+  const { primary } = story;
 
-  const isStatic = staticStage !== undefined;
-  const { primary, rankedList, lifecycleMaxIndex, resolutionMessage } = story;
-  const teluguWords = primary.teTranscript.split(" ");
-
-  const catLabel =
+  const isStatic = Boolean(staticStage);
+  const categoryLabel =
     t.categoryLabels[primary.category as ComplaintCategory] || primary.category;
-  const sevLabel =
-    t.severityLabels[primary.severity] || primary.severity;
+  const severityLabel =
+    t.severityLabels[primary.severity] || primary.severity.toUpperCase();
+  const severityAccent = getSeverityAccent(primary.severity);
 
-  const lifecycleSteps: Array<{ key: ComplaintStatus; label: string }> = [
+  const rankedRows = story.rankedList.slice(0, 3);
+
+  const lifecycleSteps = [
     { key: "reported", label: t.statusLabels.reported },
     { key: "under_review", label: t.statusLabels.under_review },
     { key: "assigned", label: t.statusLabels.assigned },
     { key: "resolved", label: t.statusLabels.resolved },
   ];
 
-  // Static visibility flags for Mobile / Tablet / Reduced Motion
-  const showSpoken = !isStatic || staticStage === 1;
-  const showUnderstood = !isStatic || staticStage === 2 || staticStage === 3;
-  const showRankedRows = !isStatic || staticStage === 3;
-  const showFixed = !isStatic || staticStage === 4;
+  const staticResolutionIdx =
+    primary.status === "resolved"
+      ? 3
+      : Math.max(0, Math.min(3, story.lifecycleMaxIndex));
 
-  const staticProgressScale =
-    staticStage === 1
-      ? 0.25
-      : staticStage === 2
-      ? 0.5
-      : staticStage === 3
-      ? 0.75
-      : staticStage === 4
-      ? 1
-      : 0.25;
+  const resolutionMessage =
+    primary.status === "resolved"
+      ? story.resolutionMessage
+      : `${s3.currentStatusLabel}: ${
+          t.statusLabels[primary.status] || primary.status
+        }.`;
 
-  const companionRows = rankedList.slice(1, 3);
-  const categoryBackdropPath = `/category-art/${primary.category || "other"}.jpg`;
-  const thumbSrc = primary.citizenPhotoUrl || categoryBackdropPath;
+  const layerStyle = (stageNum: 1 | 2 | 3 | 4) => {
+    if (isStatic) {
+      return undefined;
+    }
+    return {
+      opacity: stageNum === 1 ? 1 : 0,
+      pointerEvents: stageNum === 1 ? ("auto" as const) : ("none" as const),
+    };
+  };
 
   return (
-    <div className="w-full max-w-[540px] mx-auto relative">
-      {/* ONE Unified Editorial Product Ledger Card */}
+    <div className="w-full max-w-[520px] mx-auto relative">
+      {/* Bright focal product card floating over #0B1220 deep navy stage */}
       <div
         ref={cardRefs?.cardContainerRef}
-        className="relative z-20 rounded-2xl bg-card text-card-foreground border border-border shadow-[0_24px_56px_-28px_rgba(0,0,0,0.22)] dark:shadow-[0_28px_68px_-28px_rgba(0,0,0,0.72)] overflow-hidden will-change-transform"
+        className="relative z-20 rounded-2xl bg-white text-[#0F172A] border border-white/25 shadow-[0_32px_90px_-24px_rgba(0,0,0,0.72)] overflow-hidden will-change-transform"
       >
-        {/* Top Precision Progression Bar */}
-        <div className="h-[3px] w-full bg-muted overflow-hidden" aria-hidden="true">
-          <div
-            ref={cardRefs?.cardProgressRef}
-            className="h-full bg-blue-600 origin-left"
-            style={
-              isStatic ? { transform: `scaleX(${staticProgressScale})` } : undefined
-            }
-          />
-        </div>
+        {/* Minimal Persistent Record Header (wraps location cleanly on narrow 390px viewports) */}
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-1.5 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200/80 bg-slate-50/90">
+          <span className="font-mono text-[13px] font-semibold tracking-wider text-slate-600 shrink-0">
+            {primary.refCode}
+          </span>
+          <span aria-hidden="true" className="hidden sm:inline text-slate-300 shrink-0">
+            ·
+          </span>
+          <span className="order-3 basis-full sm:order-none sm:basis-auto sm:flex-1 min-w-0 inline-flex items-center gap-1.5 text-[15px] font-medium text-slate-700">
+            <MapPin className="w-4 h-4 text-blue-600 shrink-0" />
+            <span className="truncate">{primary.locationLabel}</span>
+          </span>
 
-        {/* Persistent Document Header Bar */}
-        <div className="px-4 sm:px-7 py-3.5 sm:py-4 border-b border-border flex flex-wrap items-center justify-between gap-2 bg-muted/35">
-          <div className="min-w-0 flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-blue-600 shrink-0" aria-hidden="true" />
-            <span className="font-mono text-[11px] font-semibold tracking-wider text-muted-foreground shrink-0">
-              {primary.refCode}
-            </span>
+          <span
+            className="order-2 sm:order-none inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[13px] font-semibold shrink-0"
+            style={{
+              borderColor: `${severityAccent.dotHex}44`,
+              backgroundColor: `${severityAccent.dotHex}12`,
+              color: severityAccent.scoreHex,
+            }}
+          >
             <span
-              ref={cardRefs?.locationChipRef}
-              className="text-xs font-medium text-foreground/80 truncate flex items-center gap-2"
-              style={
-                isStatic && staticStage === 1
-                  ? { opacity: 0, width: 0, overflow: "hidden" }
-                  : undefined
-              }
-            >
-              <span className="text-border" aria-hidden="true">
-                ·
-              </span>
-              <span className="truncate">{primary.locationLabel}</span>
-            </span>
-          </div>
-
-          {/* Right Context Badge Slot */}
-          <div className="relative h-7 flex items-center justify-end shrink-0">
-            {showSpoken && (
-              <span
-                ref={cardRefs?.tagSpokenRef}
-                className="inline-flex items-center rounded-full border border-blue-600/25 bg-blue-600/10 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 dark:text-blue-300 whitespace-nowrap"
-                style={isStatic ? { opacity: staticStage === 1 ? 1 : 0 } : undefined}
-              >
-                {s3.spokenCardMode}
-              </span>
-            )}
-
-            {showUnderstood && (
-              <div
-                ref={cardRefs?.tagUnderstoodRef}
-                className={`flex items-center gap-1.5 ${
-                  !isStatic ? "absolute right-0" : ""
-                }`}
-              >
-                <span className="rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-foreground whitespace-nowrap">
-                  {catLabel}
-                </span>
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${getSeverityBadgeStyles(
-                    primary.severity
-                  )}`}
-                >
-                  {sevLabel}
-                </span>
-              </div>
-            )}
-
-            {showFixed && (
-              <span
-                ref={cardRefs?.tagResolvedRef}
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
-                  !isStatic ? "absolute right-0" : ""
-                } ${
-                  primary.status === "resolved"
-                    ? "bg-emerald-600 text-white"
-                    : "bg-blue-600 text-white"
-                }`}
-              >
-                {formatShortStatus(primary.status, t.statusLabels)}
-              </span>
-            )}
-          </div>
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: severityAccent.dotHex }}
+              aria-hidden="true"
+            />
+            {categoryLabel}
+          </span>
         </div>
 
-        {/* Morphing Card Body Area */}
-        <div
-          className={`relative p-4 sm:p-6 ${
-            !isStatic ? "min-h-[290px] sm:min-h-[312px]" : ""
-          }`}
-        >
-          {/* ── STAGE 01 CONTENT: SPOKEN / VOICE TRANSCRIPTION ──────────── */}
-          {showSpoken && (
+        {/* Stacked Internal Crossfade Body ([grid-area:1/1] bg-white prevents double-text mud while never blank) */}
+        <div className={isStatic ? "p-4 sm:p-7" : "grid grid-cols-1 grid-rows-1 p-6 sm:p-7 min-h-[340px]"}>
+          {/* ── STAGE 01: SPOKEN ── */}
+          {(!isStatic || staticStage === 1) && (
             <div
-              ref={cardRefs?.stage1BodyRef}
-              className="space-y-4"
+              ref={!isStatic ? cardRefs?.stage1BodyRef : undefined}
+              style={layerStyle(1)}
+              className={`${!isStatic ? "[grid-area:1/1] bg-white" : ""} flex flex-col justify-between gap-4 sm:gap-5`}
             >
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                  {s3.spokenCardInputLabel}
-                </span>
-
-                {/* Clean Static Waveform Envelope */}
-                <div className="flex items-center gap-[3px] h-5" aria-hidden="true">
-                  {STATIC_WAVEFORM_BARS.map((h, i) => (
-                    <span
-                      key={i}
-                      className="w-[2.5px] rounded-full bg-blue-600 dark:bg-blue-400"
-                      style={{
-                        height: `${Math.round((h / 44) * 18)}px`,
-                        opacity: i % 3 === 0 ? 0.85 : 0.32,
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div className="rounded-xl bg-muted/40 border border-border/80 p-4 sm:p-5 space-y-3">
-                <p
-                  lang="te"
-                  className="text-[19px] sm:text-[21px] font-medium leading-[1.6] text-foreground"
-                >
-                  {teluguWords.map((word, idx) => (
-                    <span
-                      key={idx}
-                      data-te-word
-                      className="inline-block mr-[0.28em]"
-                    >
-                      {word}
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-2.5 text-[15px] font-medium text-slate-600">
+                    <span className="w-8 h-8 rounded-full bg-blue-600/10 text-blue-600 flex items-center justify-center shrink-0">
+                      <Mic className="w-4 h-4" />
                     </span>
-                  ))}
-                </p>
+                    <span>{s3.spokenCardInputLabel}</span>
+                  </div>
 
-                <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed border-t border-border/75 pt-2.5">
-                  &ldquo;{primary.translatedSummary}&rdquo;
-                </p>
+                  {/* Restrained static voice waveform */}
+                  <div className="flex items-center gap-[3px] h-7" aria-hidden="true">
+                    {STATIC_WAVEFORM_BARS.map((h, i) => (
+                      <span
+                        key={i}
+                        style={{ height: `${Math.round((h / 44) * 24 + 4)}px` }}
+                        className="w-[2.5px] rounded-full bg-blue-600/65"
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {/* Primary Telugu Transcript at 22px */}
+                <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-5 py-5">
+                  <p
+                    lang={primary.hasNativeTelugu ? "te" : undefined}
+                    className="text-[22px] leading-[1.52] font-medium text-[#0F172A] tracking-[-0.01em]"
+                  >
+                    “{primary.teTranscript}”
+                  </p>
+                </div>
               </div>
 
-              {/* Documentary Context Strip Connecting Section 02 Imagery */}
-              <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-muted/25 p-2.5">
-                <div className="relative h-12 w-16 shrink-0 overflow-hidden rounded-lg border border-border/70 bg-muted">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={thumbSrc}
-                    alt={primary.translatedSummary}
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-semibold text-foreground truncate">
-                    {primary.citizenPhotoUrl ? "Attached Field Photo" : `${catLabel} Context`}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground truncate">
-                    {primary.locationLabel}
-                  </p>
-                </div>
+              <div className="flex items-center justify-between gap-3 pt-2 text-[16px] text-slate-600">
+                <span className="truncate">{primary.translatedSummary}</span>
+                <span className="shrink-0 font-semibold text-blue-700">తెలుగు → Text</span>
               </div>
             </div>
           )}
 
-          {/* ── STAGE 02 / 03 CONTENT: UNDERSTOOD + PRIORITY READOUT ──── */}
-          {showUnderstood && (
+          {/* ── STAGE 02: UNDERSTOOD ── */}
+          {(!isStatic || staticStage === 2) && (
             <div
-              ref={cardRefs?.stage2BodyRef}
-              className={!isStatic ? "absolute inset-5 sm:inset-6 flex flex-col justify-between gap-4" : "space-y-5"}
+              ref={!isStatic ? cardRefs?.stage2BodyRef : undefined}
+              style={layerStyle(2)}
+              className={`${!isStatic ? "[grid-area:1/1] bg-white" : ""} flex flex-col justify-between gap-4 sm:gap-5`}
             >
-              {/* Preserved Citizen Words at Top */}
-              <div className="border-l-2 border-blue-600 pl-3.5 space-y-1">
-                <p
-                  lang="te"
-                  className="text-xs font-medium text-muted-foreground line-clamp-1"
-                >
-                  {primary.teTranscript}
-                </p>
-                <p className="text-[15px] font-semibold text-foreground leading-snug">
-                  {primary.translatedSummary}
-                </p>
-              </div>
+              <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50 border border-slate-200/80 px-5 py-4">
+                <div className="min-w-0 space-y-2">
+                  <div className="text-[14px] font-semibold uppercase tracking-[0.06em] text-slate-500">
+                    {s3.priorityScoreLabel}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center px-3 py-1 rounded-full text-[15px] font-semibold border ${severityAccent.badgeClass}`}
+                    >
+                      {severityLabel}
+                    </span>
+                    <span className="text-[16px] font-medium text-slate-700">
+                      {categoryLabel}
+                    </span>
+                  </div>
+                  <p className="text-[15px] text-slate-600 leading-snug max-w-[26ch]">
+                    {s3.understoodDisclaimer}
+                  </p>
+                </div>
 
-              {/* Structured Triage Details + Prominent Tabular Priority Score */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-end pt-3 border-t border-border/80">
-                <dl className="sm:col-span-7 space-y-2.5 text-sm">
-                  <div className="flex items-center justify-between gap-3">
-                    <dt className="text-muted-foreground text-xs">{t.common.category}</dt>
-                    <dd className="font-semibold text-foreground">{catLabel}</dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <dt className="text-muted-foreground text-xs">{t.common.location}</dt>
-                    <dd className="font-medium text-foreground/85 text-right">
-                      {primary.locationLabel}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <dt className="text-muted-foreground text-xs">{s3.severityLabel}</dt>
-                    <dd>
-                      <span
-                        className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getSeverityBadgeStyles(
-                          primary.severity
-                        )}`}
-                      >
-                        {sevLabel}
-                      </span>
-                    </dd>
-                  </div>
-                </dl>
-
-                {primary.priorityScore !== null ? (
-                  <div className="sm:col-span-5 sm:text-right border-t sm:border-t-0 sm:border-l border-border/80 pt-3 sm:pt-0 sm:pl-5">
-                    <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground mb-1">
-                      {s3.priorityScoreLabel}
-                    </div>
-                    <div className="flex sm:justify-end items-baseline gap-1.5">
-                      <span
-                        ref={cardRefs?.scoreValueRef}
-                        className="font-serif text-[64px] sm:text-[84px] leading-[0.88] font-semibold tracking-[-0.045em] tabular-nums"
-                        style={{ color: getSeverityAccentHex(primary.severity) }}
-                      >
-                        {isStatic ? primary.priorityScore : 0}
-                      </span>
-                      <span className="text-xs font-mono font-medium text-muted-foreground tabular-nums">
-                        / 100
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="sm:col-span-5 text-xs text-muted-foreground border-t sm:border-t-0 sm:border-l border-border/80 pt-3 sm:pt-0 sm:pl-5">
-                    {s3.severityLabel}: <strong className="text-foreground">{sevLabel}</strong>
+                {primary.priorityScore !== null && (
+                  <div className="shrink-0 text-right pl-2">
+                    <span
+                      ref={!isStatic ? cardRefs?.scoreValueRef : undefined}
+                      style={{
+                        fontSize: "clamp(96px, 7.2vw, 132px)",
+                        color: severityAccent.scoreHex,
+                      }}
+                      className="font-editorial font-normal tabular-nums leading-[0.86] tracking-[-0.035em] block select-none"
+                    >
+                      {primary.priorityScore}
+                    </span>
                   </div>
                 )}
               </div>
 
-              {(isStatic ? staticStage === 3 : true) && (
-                <div
-                  ref={cardRefs?.rankNoteRef}
-                  className="pt-2.5 border-t border-border/80 flex items-center justify-between gap-2 text-xs"
-                >
-                  <span className="font-semibold text-blue-600 dark:text-blue-400">
-                    #1 · {s3.primaryRankBadge}
-                  </span>
-                  <span className="text-muted-foreground">{s3.potentialMatchBadge}</span>
-                </div>
-              )}
+              <div className="space-y-1.5">
+                <h3 className="text-[18px] font-semibold text-[#0F172A] leading-snug">
+                  {primary.translatedSummary}
+                </h3>
+                <p className="text-[16px] text-slate-600 leading-relaxed line-clamp-2">
+                  {primary.originalWording}
+                </p>
+              </div>
             </div>
           )}
 
-          {/* ── STAGE 04 CONTENT: FIXED, AND TOLD ─────────────────────── */}
-          {showFixed && (
+          {/* ── STAGE 03: RANKED ── */}
+          {(!isStatic || staticStage === 3) && (
             <div
-              ref={cardRefs?.stage4BodyRef}
-              className={!isStatic ? "absolute inset-5 sm:inset-6 flex flex-col justify-between gap-4" : "space-y-5"}
+              ref={!isStatic ? cardRefs?.stage3BodyRef : undefined}
+              style={layerStyle(3)}
+              className={`${!isStatic ? "[grid-area:1/1] bg-white" : ""} flex flex-col justify-between gap-3`}
             >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-                  <span>{s3.currentStatusLabel}</span>
-                  <span className="font-mono text-[11px]">
-                    {primary.refCode}
+              <div className="flex items-center justify-between text-[15px] font-semibold text-slate-700 pb-1">
+                <span>{s3.rankedHeadline}</span>
+                <span className="text-blue-700">{s3.primaryRankBadge}</span>
+              </div>
+
+              <div className="space-y-2.5">
+                {rankedRows.map((row, idx) => {
+                  const rowCat =
+                    t.categoryLabels[row.category as ComplaintCategory] || row.category;
+                  const rowAccent = getSeverityAccent(row.severity);
+                  const isHero = idx === 0 || row.isPrimary;
+
+                  return (
+                    <div
+                      key={row.id}
+                      className={`rounded-xl px-4 py-3 flex items-center justify-between gap-3 border ${
+                        isHero
+                          ? "bg-blue-50/90 border-blue-600/35"
+                          : "bg-slate-50 border-slate-200/80"
+                      }`}
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2 text-[14px] text-slate-600">
+                          <span
+                            className={`font-semibold tabular-nums ${
+                              isHero ? "text-blue-700" : "text-slate-500"
+                            }`}
+                          >
+                            #{idx + 1}
+                          </span>
+                          <span className="font-medium text-slate-800">{rowCat}</span>
+                          {row.address && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="truncate">{row.address}</span>
+                            </>
+                          )}
+                        </div>
+                        <p className="text-[16px] font-semibold text-[#0F172A] truncate">
+                          {row.title}
+                        </p>
+                        {row.relationNote === "potentialMatch" && (
+                          <span className="inline-block text-[14px] font-medium text-blue-700">
+                            {s3.potentialMatchBadge}
+                          </span>
+                        )}
+                      </div>
+
+                      {row.priorityScore !== null && (
+                        <span
+                          className="text-[22px] font-editorial font-medium tabular-nums shrink-0"
+                          style={{ color: isHero ? severityAccent.scoreHex : rowAccent.scoreHex }}
+                        >
+                          {row.priorityScore}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ── STAGE 04: FIXED, AND TOLD ── */}
+          {(!isStatic || staticStage === 4) && (
+            <div
+              ref={!isStatic ? cardRefs?.stage4BodyRef : undefined}
+              style={layerStyle(4)}
+              className={`${!isStatic ? "[grid-area:1/1] bg-white" : ""} flex flex-col justify-between gap-3.5 sm:gap-5`}
+            >
+              <div className="space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <h3 className="text-[18px] font-semibold text-[#0F172A] leading-snug">
+                    {primary.translatedSummary}
+                  </h3>
+                  <span
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[15px] font-semibold shrink-0 bg-[#062E18] text-[#00FF40]"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>{t.statusLabels[primary.status] || primary.status}</span>
                   </span>
                 </div>
 
-                <div className="pt-1 pb-1">
-                  <div className="relative h-[3px] w-full bg-muted rounded-full overflow-hidden">
+                {/* 4-Step Resolution Rail */}
+                <div className="relative pt-1 pb-1">
+                  <div className="h-[3px] w-full bg-slate-200 rounded-full overflow-hidden">
                     <div
-                      ref={cardRefs?.lifecycleBarRef}
-                      className="h-full bg-emerald-600 origin-left rounded-full"
-                      style={
-                        isStatic
-                          ? { transform: `scaleX(${(lifecycleMaxIndex + 1) / 4})` }
-                          : undefined
-                      }
+                      ref={!isStatic ? cardRefs?.lifecycleBarRef : undefined}
+                      className="h-full origin-left rounded-full"
+                      style={{
+                        backgroundColor:
+                          primary.status === "resolved" ? EXISTING_GREEN_DOT : "#2563EB",
+                        transform: isStatic
+                          ? `scaleX(${(staticResolutionIdx + 1) / 4})`
+                          : "scaleX(1)",
+                      }}
                     />
                   </div>
 
                   <div className="mt-3 grid grid-cols-4 gap-2">
-                    {lifecycleSteps.map((step, i) => {
-                      const active = i <= lifecycleMaxIndex;
-                      const finalGreen = active && i === 3 && lifecycleMaxIndex === 3;
+                    {lifecycleSteps.map((step, idx) => {
+                      const active = idx <= staticResolutionIdx;
+                      const finalGreen =
+                        idx === 3 && primary.status === "resolved";
                       return (
                         <div
                           key={step.key}
                           ref={(el) => {
-                            if (cardRefs?.lifecycleNodesRef.current) {
-                              cardRefs.lifecycleNodesRef.current[i] = el;
+                            if (!isStatic && cardRefs?.lifecycleNodesRef.current) {
+                              cardRefs.lifecycleNodesRef.current[idx] = el;
                             }
                           }}
-                          className={`flex flex-col items-start gap-1 ${
+                          className={`flex flex-col items-start gap-1.5 ${
                             active ? "opacity-100" : "opacity-45"
                           }`}
                         >
                           <span
-                            className={`w-2 h-2 rounded-full ${
-                              finalGreen
-                                ? "bg-emerald-600"
+                            className="w-5 h-5 rounded-full flex items-center justify-center border"
+                            style={{
+                              backgroundColor: finalGreen
+                                ? "#062E18"
                                 : active
-                                ? "bg-blue-600"
-                                : "bg-muted-foreground/30"
-                            }`}
-                          />
+                                ? "#2563EB"
+                                : "#F1F5F9",
+                              borderColor: finalGreen
+                                ? EXISTING_GREEN_DOT
+                                : active
+                                ? "#2563EB"
+                                : "#CBD5E1",
+                              color: finalGreen ? EXISTING_GREEN_DOT : "#FFFFFF",
+                            }}
+                          >
+                            {active && <Check className="w-3 h-3" strokeWidth={2.5} />}
+                          </span>
                           <span
-                            className={`text-[11px] leading-tight font-medium ${
-                              finalGreen
-                                ? "text-emerald-700 dark:text-emerald-400 font-semibold"
-                                : "text-foreground/85"
-                            }`}
+                            className="text-[15px] leading-tight font-semibold"
+                            style={{
+                              color: finalGreen
+                                ? EXISTING_GREEN_TEXT
+                                : active
+                                ? "#0F172A"
+                                : "#64748B",
+                            }}
                           >
                             {step.label}
                           </span>
@@ -429,84 +405,63 @@ export function Section3NarrativeCard({
                 </div>
               </div>
 
-              {/* Citizen-Facing Update Message */}
+              {/* Citizen Update Callout filling card cleanly with zero dead space */}
               <div
-                className={`rounded-xl border p-4 space-y-1.5 ${
+                className={`rounded-xl border p-5 space-y-2 ${
                   primary.status === "resolved"
-                    ? "bg-emerald-500/10 border-emerald-500/25"
-                    : "bg-muted/40 border-border"
+                    ? "bg-emerald-50/90 border-emerald-600/25"
+                    : "bg-slate-50 border-slate-200"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className={`text-xs font-semibold ${
-                      primary.status === "resolved"
-                        ? "text-emerald-700 dark:text-emerald-400"
-                        : "text-foreground"
-                    }`}
+                    className="inline-flex items-center gap-2 text-[16px] font-semibold"
+                    style={{
+                      color:
+                        primary.status === "resolved"
+                          ? EXISTING_GREEN_TEXT
+                          : "#0F172A",
+                    }}
                   >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{
+                        backgroundColor:
+                          primary.status === "resolved"
+                            ? EXISTING_GREEN_DOT
+                            : "#2563EB",
+                      }}
+                      aria-hidden="true"
+                    />
                     {s3.resolvedUpdateTitle}
                   </span>
-                  <span className="text-[11px] font-medium text-muted-foreground">
+                  <span className="text-[14px] font-medium text-slate-600">
                     {primary.locationLabel}
                   </span>
                 </div>
-                <p className="text-sm text-foreground/90 leading-relaxed">
+                <p className="text-[16px] text-[#0F172A] leading-relaxed">
                   {resolutionMessage}
                 </p>
               </div>
             </div>
           )}
         </div>
-      </div>
 
-      {/* ── STAGE 03 COMPACT RANKED QUEUE COMPANION ROWS (Max 3 total incl. Hero Card) ── */}
-      {showRankedRows && companionRows.length > 0 && (
-        <div
-          ref={cardRefs?.rankedPanelRef}
-          className={!isStatic ? "mt-2.5 space-y-2 relative z-10" : "mt-3 space-y-2"}
-        >
-          {companionRows.map((row, i) => {
-            const rCat =
-              t.categoryLabels[row.category as ComplaintCategory] || row.category;
-            return (
-              <div
-                key={row.id}
-                className="rounded-xl bg-popover text-popover-foreground border border-border/90 shadow-sm px-4 py-3 flex items-center justify-between gap-4"
-              >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <span className="font-mono font-semibold text-foreground/70">
-                      #{i + 2}
-                    </span>
-                    <span>{rCat}</span>
-                    {row.address && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="truncate">{row.address}</span>
-                      </>
-                    )}
-                  </div>
-                  <p className="text-sm font-medium text-foreground truncate">
-                    {row.title}
-                  </p>
-                  {row.relationNote === "potentialMatch" && (
-                    <span className="inline-block text-[11px] font-medium text-blue-600 dark:text-blue-400">
-                      {s3.potentialMatchBadge}
-                    </span>
-                  )}
-                </div>
-
-                {row.priorityScore !== null && (
-                  <span className="font-mono text-sm font-semibold text-foreground/85 tabular-nums shrink-0">
-                    {row.priorityScore}
-                  </span>
-                )}
-              </div>
-            );
-          })}
+        {/* Clean compact card footer (single small example note + canonical DB resolved ratio) */}
+        <div className="flex items-center justify-between gap-4 px-6 py-3 border-t border-slate-200/80 bg-slate-50 text-xs text-slate-600">
+          <span>
+            {story.footnoteIsExample
+              ? s3.exampleFootnote
+              : `Record #${primary.id.slice(0, 8)}`}
+          </span>
+          {story.aggregateStats && (
+            <span className="font-medium tabular-nums text-slate-800">
+              {story.aggregateStats.resolvedCount} /{" "}
+              {story.aggregateStats.totalCount} {s3.liveStatsResolvedSuffix}
+            </span>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

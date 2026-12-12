@@ -141,7 +141,7 @@ export const hi: TranslationDictionary = {
       carouselHint: "रिपोर्ट देखने के लिए स्वाइप करें या तीर बटन दबाएँ।",
       slideOfLabel: "में से",
       citizenEvidenceBadge: "नागरिक की फ़ोटो",
-      illustrativeImageBadge: "उदाहरण चित्र",
+      categoryImageBadge: "श्रेणी चित्र",
     },
     howItWorks: {
       eyebrow: "पारदर्शी कार्यप्रणाली",
@@ -295,8 +295,7 @@ export const hi: TranslationDictionary = {
         "अधिकारी समीक्षा और कार्य अपडेट के बाद स्थिति ‘समाधान हो गया’ दर्ज की गई। पूरा रिकॉर्ड JanVoice पर खुला रहता है।",
       referenceLabel: "संदर्भ",
       currentStatusLabel: "वर्तमान स्थिति",
-      exampleFootnote:
-        "पूरी प्रक्रिया दिखाने के लिए एक उदाहरण तेलुगु रिपोर्ट दिखाई गई है।",
+      exampleFootnote: "उदाहरण रिपोर्ट",
       liveStatsResolvedSuffix: "रिपोर्ट हल हुईं",
       ctaReport: "समस्या दर्ज करें",
       ctaDashboard: "अधिकारी पोर्टल",
