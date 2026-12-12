@@ -1,23 +1,25 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { APIProvider, Map, AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
 import { Complaint } from "@/types";
 import TopBar from "@/components/layout/TopBar";
-import { MapPin, X, Info } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { Info } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nContext";
-import { ComplaintTranslator } from "@/components/i18n/ComplaintTranslator";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
+import { MapComplaintCard } from "@/components/maps/MapComplaintCard";
+import { getJanVoiceMarkerStyle } from "@/components/maps/markerStyle";
 
 const VIZAG_CENTER = { lat: 17.6868, lng: 83.2185 };
 
 function MapController({
   complaints,
   onZoomChange,
+  selectedPosition,
 }: {
   complaints: Complaint[];
   onZoomChange: (z: number) => void;
+  selectedPosition: { lat: number; lng: number } | null;
 }) {
   const map = useMap();
   const fittedRef = useRef(false);
@@ -54,6 +56,46 @@ function MapController({
     }
   }, [map, complaints]);
 
+  // Ease the map center gently so the selected pin stays visible alongside the card (no zoom change)
+  useEffect(() => {
+    if (!map || !selectedPosition || !window.google?.maps) return;
+    const div = map.getDiv();
+    const w = div?.clientWidth || (typeof window !== "undefined" ? window.innerWidth : 1200);
+    const h = div?.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 800);
+    const isDesktop = (typeof window !== "undefined" ? window.innerWidth : w) >= 768;
+
+    const dxPx = isDesktop ? 185 : 0;
+    const dyPx = isDesktop ? 0 : Math.round(Math.min(h * 0.24, 190));
+
+    const proj = map.getProjection();
+    const zoom = map.getZoom();
+    let target: google.maps.LatLngLiteral | google.maps.LatLng = selectedPosition;
+
+    if (proj && typeof zoom === "number") {
+      const scale = Math.pow(2, zoom);
+      const worldPoint = proj.fromLatLngToPoint(
+        new window.google.maps.LatLng(selectedPosition.lat, selectedPosition.lng)
+      );
+      if (worldPoint) {
+        const shifted = proj.fromPointToLatLng(
+          new window.google.maps.Point(worldPoint.x + dxPx / scale, worldPoint.y + dyPx / scale)
+        );
+        if (shifted) {
+          target = shifted;
+        }
+      }
+    }
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) {
+      map.setCenter(target);
+    } else {
+      map.panTo(target);
+    }
+  }, [map, selectedPosition]);
+
   return null;
 }
 
@@ -65,6 +107,45 @@ export default function PublicMapPage() {
 
   const [showLegend, setShowLegend] = useState(true);
   const legendTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const pinRefs = useRef<Map<string, HTMLButtonElement>>(new globalThis.Map());
+  const lastPinClickMsRef = useRef(0);
+  const lastSelectedPinKeyRef = useRef<string | null>(null);
+
+  const selectComplaint = useCallback((complaint: Complaint) => {
+    lastPinClickMsRef.current = performance.now();
+    lastSelectedPinKeyRef.current = complaint.id || complaint.title;
+    setActiveComplaint(complaint);
+  }, []);
+
+  const handleCloseCard = useCallback((restoreFocus = false) => {
+    const targetKey = restoreFocus ? lastSelectedPinKeyRef.current : null;
+    setActiveComplaint(null);
+    if (targetKey) {
+      const restore = () => {
+        const el = pinRefs.current.get(targetKey);
+        if (!el) return;
+        const host = el.closest("gmp-advanced-marker") as HTMLElement | null;
+        if (host && typeof host.focus === "function" && host.tabIndex >= 0) {
+          host.focus({ preventScroll: true });
+        } else {
+          el.focus({ preventScroll: true });
+        }
+      };
+      window.requestAnimationFrame(restore);
+      window.setTimeout(restore, 60);
+    }
+  }, []);
+
+  const selectedPosition = useMemo(() => {
+    if (!activeComplaint) return null;
+    const hash = (activeComplaint.id || "").split("").reduce((a, b) => a + b.charCodeAt(0), 0);
+    const latJitter = ((hash % 100) - 50) * 0.00005;
+    const lngJitter = (((hash * 7) % 100) - 50) * 0.00005;
+    const lat = Number(activeComplaint.location?.lat);
+    const lng = Number(activeComplaint.location?.lng);
+    if (isNaN(lat) || isNaN(lng)) return null;
+    return { lat: lat + latJitter, lng: lng + lngJitter };
+  }, [activeComplaint]);
 
   const resetLegendTimeout = () => {
     setShowLegend(true);
@@ -112,8 +193,16 @@ export default function PublicMapPage() {
             defaultZoom={13}
             mapId="DEMO_PUBLIC_MAP_ID"
             disableDefaultUI={false}
+            onClick={() => {
+              if (performance.now() - lastPinClickMsRef.current < 150) return;
+              if (activeComplaint) handleCloseCard(true);
+            }}
           >
-            <MapController complaints={complaints} onZoomChange={setGlobalZoom} />
+            <MapController
+              complaints={complaints}
+              onZoomChange={setGlobalZoom}
+              selectedPosition={selectedPosition}
+            />
             {[...complaints]
               .sort((a, b) => {
                 if (a.status === "resolved" && b.status !== "resolved") return 1;
@@ -121,7 +210,7 @@ export default function PublicMapPage() {
                 return (Number(a.priorityScore) || 0) - (Number(b.priorityScore) || 0);
               })
               .map((complaint) => {
-                const style = getMarkerStyle(complaint.priorityScore, complaint.status);
+                const style = getJanVoiceMarkerStyle(complaint.priorityScore, complaint.status);
                 const markerSize =
                   globalZoom > 13
                     ? "w-6 h-6 border-2"
@@ -137,15 +226,36 @@ export default function PublicMapPage() {
                 const lng = Number(complaint.location?.lng);
                 if (isNaN(lat) || isNaN(lng)) return null;
 
+                const pinKey = complaint.id || complaint.title;
+                const isSelected = Boolean(activeComplaint && (activeComplaint.id || activeComplaint.title) === pinKey);
+
                 return (
                   <AdvancedMarker
-                    key={complaint.id}
+                    key={pinKey}
                     position={{ lat: lat + latJitter, lng: lng + lngJitter }}
                     title={complaint.title}
-                    onClick={() => setActiveComplaint(complaint)}
+                    zIndex={isSelected ? 50 : undefined}
+                    onClick={() => selectComplaint(complaint)}
                   >
-                    <div
-                      className={`${markerSize} rounded-full border-white shadow-lg cursor-pointer hover:scale-110 transition-all`}
+                    <button
+                      ref={(el) => {
+                        if (el) pinRefs.current.set(pinKey, el);
+                        else pinRefs.current.delete(pinKey);
+                      }}
+                      type="button"
+                      aria-label={`${complaint.title} · ${complaint.priorityScore}`}
+                      aria-expanded={isSelected}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          selectComplaint(complaint);
+                        }
+                      }}
+                      className={`${markerSize} rounded-full border-white shadow-lg cursor-pointer transition-transform duration-150 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 ${
+                        isSelected
+                          ? "scale-125 ring-2 ring-white ring-offset-2 ring-offset-slate-900/55"
+                          : "hover:scale-110"
+                      }`}
                       style={{
                         backgroundColor: style.bg,
                         boxShadow: style.glow,
@@ -153,80 +263,23 @@ export default function PublicMapPage() {
                     >
                       {style.blink && (
                         <div
-                          className="absolute inset-0 rounded-full animate-ping opacity-30"
+                          className="pointer-events-none absolute inset-0 rounded-full animate-ping opacity-30"
                           style={{ backgroundColor: style.bg, animationDuration: "2s" }}
                         />
                       )}
-                    </div>
+                    </button>
                   </AdvancedMarker>
                 );
               })}
           </Map>
         </APIProvider>
 
-        {/* Animated Issue Card Overlay */}
-        <AnimatePresence>
-          {activeComplaint && (
-            <motion.div
-              initial={{ opacity: 0, y: 20, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 20, scale: 0.95 }}
-              transition={{ type: "spring", stiffness: 300, damping: 25 }}
-              className="absolute top-6 right-6 w-80 max-h-[82vh] overflow-y-auto bg-card/95 backdrop-blur-xl p-5 rounded-2xl shadow-2xl border border-border z-50"
-            >
-              <button
-                onClick={() => setActiveComplaint(null)}
-                aria-label={t.common.close}
-                className="absolute top-3 right-3 p-1.5 bg-muted hover:bg-secondary text-muted-foreground rounded-full transition-colors cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-
-              <div className="mb-3 pr-6">
-                <h3 className="font-bold text-foreground text-lg leading-tight">{activeComplaint.title}</h3>
-                <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-                  <MapPin className="h-3 w-3 shrink-0" /> {activeComplaint.location.address}
-                </p>
-              </div>
-
-              {activeComplaint.imageURLs && activeComplaint.imageURLs.length > 0 && (
-                <div className="relative w-full mb-3 bg-muted/50 rounded-xl overflow-hidden shadow-inner flex justify-center items-center">
-                  <img
-                    src={activeComplaint.imageURLs[0]}
-                    alt={activeComplaint.title}
-                    className="w-full h-auto max-h-[260px] object-contain"
-                  />
-                </div>
-              )}
-
-              <p className="text-sm text-muted-foreground mb-3">{activeComplaint.description}</p>
-
-              <div className="mb-4">
-                <ComplaintTranslator
-                  complaintId={activeComplaint.id}
-                  title={activeComplaint.title}
-                  description={activeComplaint.description}
-                  compact
-                />
-              </div>
-
-              <div className="flex items-center justify-between pt-3 border-t border-border">
-                <span
-                  className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                    activeComplaint.status === "resolved"
-                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                      : "bg-blue-500/15 text-blue-700 dark:text-blue-300"
-                  }`}
-                >
-                  {t.statusLabels[activeComplaint.status] || activeComplaint.status}
-                </span>
-                <span className="text-xs font-medium text-muted-foreground">
-                  {t.common.priority}: <span className="text-foreground font-bold">{activeComplaint.priorityScore}</span>
-                </span>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {/* Accessible Map Issue Dialog / Mobile Bottom Sheet */}
+        <MapComplaintCard
+          complaint={activeComplaint}
+          onClose={handleCloseCard}
+          desktopPositionClass="md:top-[68px] md:right-4"
+        />
 
         <div
           className={`absolute bottom-6 left-6 bg-card p-3 sm:p-4 rounded-xl shadow-lg border border-border z-10 hidden sm:block transition-opacity duration-700 ${

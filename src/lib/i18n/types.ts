@@ -630,4 +630,25 @@ export interface TranslationDictionary {
     dismiss: string;
     ofSeparator: string;
   };
+  mapCard: {
+    reportedPrefix: string;
+    resolvedPrefix: string;
+    whyPrefix: string;
+    whySuffix: string;
+    breakdownTitle: string;
+    breakdownPointsUnit: string;
+    breakdownUnavailable: string;
+    factorFrequency: string;
+    factorSeverity: string;
+    factorInfrastructure: string;
+    factorWardTier: string;
+    factorRecurrence: string;
+    viewDetails: string;
+    supportAction: string;
+    supportedAction: string;
+    supportSignInPrompt: string;
+    retry: string;
+    translationError: string;
+    dragToClose: string;
+  };
 }

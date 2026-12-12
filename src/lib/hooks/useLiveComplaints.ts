@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
 import { useAuth } from "@/lib/auth/AuthContext";
@@ -256,7 +256,9 @@ export function useCommunityVotes() {
   const { user, firebaseUser, isDemo } = useAuth();
   const [votedIds, setVotedIds] = useState<string[]>([]);
   const [voteCounts, setVoteCounts] = useState<Record<string, number>>({});
+  const [pendingIds, setPendingIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const inFlightVotesRef = useRef<Set<string>>(new Set());
 
   const uid = user?.uid || null;
   const isDemoSession = isDemo || isDemoMode() || Boolean(uid?.startsWith("demo_"));
@@ -313,6 +315,10 @@ export function useCommunityVotes() {
 
   const toggleVote = useCallback(
     async (complaintId: string) => {
+      if (inFlightVotesRef.current.has(complaintId)) {
+        return { ok: false, error: "Request already in progress." };
+      }
+
       setError(null);
       if (!uid) {
         setError("Please sign in to support an issue.");
@@ -336,6 +342,9 @@ export function useCommunityVotes() {
         return { ok: false, error: "Verified sign-in required." };
       }
 
+      inFlightVotesRef.current.add(complaintId);
+      setPendingIds((prev) => (prev.includes(complaintId) ? prev : [...prev, complaintId]));
+
       const prevVoted = votedIds;
       const wasVoted = prevVoted.includes(complaintId);
       setVotedIds(
@@ -358,7 +367,16 @@ export function useCommunityVotes() {
         });
         if (!res.ok) {
           const j = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(j.error || "Support update failed");
+          if (res.status === 401 || res.status === 403) {
+            throw new Error(j.error || "Sign in required to confirm this issue.");
+          }
+          if (res.status === 429) {
+            throw new Error(j.error || "Too many requests. Please wait a moment and retry.");
+          }
+          if (res.status >= 500) {
+            throw new Error(j.error || "Server error while saving support. Please retry.");
+          }
+          throw new Error(j.error || "Support update failed.");
         }
         return { ok: true, supported: !wasVoted };
       } catch (err) {
@@ -367,15 +385,23 @@ export function useCommunityVotes() {
           ...prev,
           [complaintId]: Math.max(0, (prev[complaintId] || 0) + (wasVoted ? 1 : -1)),
         }));
-        const msg = err instanceof Error ? err.message : "Could not record support.";
+        const msg =
+          typeof navigator !== "undefined" && !navigator.onLine
+            ? "Offline. Reconnect and retry."
+            : err instanceof Error
+            ? err.message
+            : "Could not record support.";
         setError(msg);
         return { ok: false, error: msg };
+      } finally {
+        inFlightVotesRef.current.delete(complaintId);
+        setPendingIds((prev) => prev.filter((id) => id !== complaintId));
       }
     },
     [uid, isDemoSession, firebaseUser, votedIds]
   );
 
-  return { votedIds, voteCounts, toggleVote, voteError: error };
+  return { votedIds, voteCounts, pendingIds, toggleVote, voteError: error };
 }
 
 // =========================================================================

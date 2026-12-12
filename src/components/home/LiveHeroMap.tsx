@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { APIProvider, Map, AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
-import { ArrowUpRight, Info, MapPin, X } from "lucide-react";
+import { ArrowUpRight, Info } from "lucide-react";
 import { Complaint } from "@/types";
 import { useI18n } from "@/lib/i18n/I18nContext";
-import { ComplaintTranslator } from "@/components/i18n/ComplaintTranslator";
+import { MapComplaintCard } from "@/components/maps/MapComplaintCard";
+import { getJanVoiceMarkerStyle } from "@/components/maps/markerStyle";
 
 const DEFAULT_CENTER = { lat: 17.6868, lng: 83.2185 };
 
@@ -15,11 +16,13 @@ function HeroMapController({
   source,
   fullBleed,
   onZoomChange,
+  selectedPosition,
 }: {
   complaints: Complaint[];
   source: "firestore" | "demo";
   fullBleed: boolean;
   onZoomChange: (z: number) => void;
+  selectedPosition: { lat: number; lng: number } | null;
 }) {
   const map = useMap();
   const fittedKeyRef = useRef<string | null>(null);
@@ -65,26 +68,50 @@ function HeroMapController({
     }
   }, [map, complaints, source, fullBleed]);
 
+  // Ease the map center so the selected pin sits clearly beside the detail card (no zoom change)
+  useEffect(() => {
+    if (!map || !selectedPosition || !window.google?.maps) return;
+    const div = map.getDiv();
+    const w = div?.clientWidth || (typeof window !== "undefined" ? window.innerWidth : 1200);
+    const h = div?.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 700);
+    const isDesktop = (typeof window !== "undefined" ? window.innerWidth : w) >= 768;
+
+    const dxPx = isDesktop ? (fullBleed ? 95 : 175) : 0;
+    const dyPx = isDesktop ? 0 : Math.round(Math.min(h * 0.22, 160));
+
+    const proj = map.getProjection();
+    const zoom = map.getZoom();
+    let target: google.maps.LatLngLiteral | google.maps.LatLng = selectedPosition;
+
+    if (proj && typeof zoom === "number") {
+      const scale = Math.pow(2, zoom);
+      const worldPoint = proj.fromLatLngToPoint(
+        new window.google.maps.LatLng(selectedPosition.lat, selectedPosition.lng)
+      );
+      if (worldPoint) {
+        const shifted = proj.fromPointToLatLng(
+          new window.google.maps.Point(worldPoint.x + dxPx / scale, worldPoint.y + dyPx / scale)
+        );
+        if (shifted) {
+          target = shifted;
+        }
+      }
+    }
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) {
+      map.setCenter(target);
+    } else {
+      map.panTo(target);
+    }
+  }, [map, selectedPosition, fullBleed]);
+
   return null;
 }
 
-/**
- * Preserves the exact JanVoice marker palette, zoom-scaling, deterministic
- * overlap jitter, and Google Map geographic styling (`mapId="DEMO_PUBLIC_MAP_ID"`).
- */
-export function getJanVoiceMarkerStyle(score: number | string, status: string) {
-  const priorityScore = Number(score) || 0;
-  if (status === "resolved") {
-    return { bg: "#00FF40", glow: "0 0 8px rgba(0,255,64,0.6)", blink: true };
-  }
-  if (priorityScore >= 70) {
-    return { bg: "#FF003C", glow: "0 0 10px rgba(255,0,60,0.8)", blink: true };
-  }
-  if (priorityScore >= 45) {
-    return { bg: "#FF9D00", glow: "0 0 8px rgba(255,157,0,0.6)", blink: true };
-  }
-  return { bg: "#A855F7", glow: "0 0 6px rgba(168,85,247,0.5)", blink: true };
-}
+export { getJanVoiceMarkerStyle };
 
 const subscribeDesktopViewport = (cb: () => void) => {
   const mq = window.matchMedia("(min-width: 1024px)");
@@ -111,7 +138,46 @@ export function LiveHeroMap({
   const { t } = useI18n();
   const [activeComplaint, setActiveComplaint] = useState<Complaint | null>(null);
   const [globalZoom, setGlobalZoom] = useState(13);
+  const pinRefs = useRef<globalThis.Map<string, HTMLButtonElement>>(new globalThis.Map());
+  const lastPinClickMsRef = useRef(0);
+  const lastSelectedPinKeyRef = useRef<string | null>(null);
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
+
+  const selectComplaint = useCallback((complaint: Complaint) => {
+    lastPinClickMsRef.current = performance.now();
+    lastSelectedPinKeyRef.current = complaint.id || complaint.title;
+    setActiveComplaint(complaint);
+  }, []);
+
+  const handleCloseCard = useCallback((restoreFocus = false) => {
+    const targetKey = restoreFocus ? lastSelectedPinKeyRef.current : null;
+    setActiveComplaint(null);
+    if (targetKey) {
+      const restore = () => {
+        const el = pinRefs.current.get(targetKey);
+        if (!el) return;
+        const host = el.closest("gmp-advanced-marker") as HTMLElement | null;
+        if (host && typeof host.focus === "function" && host.tabIndex >= 0) {
+          host.focus({ preventScroll: true });
+        } else {
+          el.focus({ preventScroll: true });
+        }
+      };
+      window.requestAnimationFrame(restore);
+      window.setTimeout(restore, 60);
+    }
+  }, []);
+
+  const selectedPosition = useMemo(() => {
+    if (!activeComplaint) return null;
+    const hash = (activeComplaint.id || "").split("").reduce((a, b) => a + b.charCodeAt(0), 0);
+    const latJitter = ((hash % 100) - 50) * 0.00005;
+    const lngJitter = (((hash * 7) % 100) - 50) * 0.00005;
+    const lat = Number(activeComplaint.location?.lat);
+    const lng = Number(activeComplaint.location?.lng);
+    if (isNaN(lat) || isNaN(lng)) return null;
+    return { lat: lat + latJitter, lng: lng + lngJitter };
+  }, [activeComplaint]);
 
   // Never mount two hidden/visible Google Maps instances simultaneously on `/`
   if (isDesktop === null || (fullBleed ? !isDesktop : isDesktop)) {
@@ -123,11 +189,6 @@ export function LiveHeroMap({
     if (b.status === "resolved" && a.status !== "resolved") return -1;
     return (Number(a.priorityScore) || 0) - (Number(b.priorityScore) || 0);
   });
-
-  const getStatusText = (status: Complaint["status"]) =>
-    t.statusLabels[status] || status.replace("_", " ");
-  const getCategoryText = (cat: Complaint["category"]) =>
-    t.categoryLabels[cat] || cat;
 
   return (
     <div
@@ -151,12 +212,17 @@ export function LiveHeroMap({
             zoomControl={true}
             gestureHandling="cooperative"
             className="w-full h-full"
+            onClick={() => {
+              if (performance.now() - lastPinClickMsRef.current < 150) return;
+              if (activeComplaint) handleCloseCard(true);
+            }}
           >
             <HeroMapController
               complaints={sortedComplaints}
               source={source}
               fullBleed={fullBleed}
               onZoomChange={setGlobalZoom}
+              selectedPosition={selectedPosition}
             />
             {sortedComplaints.map((complaint) => {
               const style = getJanVoiceMarkerStyle(complaint.priorityScore, complaint.status);
@@ -175,15 +241,36 @@ export function LiveHeroMap({
               const lng = Number(complaint.location?.lng);
               if (isNaN(lat) || isNaN(lng)) return null;
 
+              const pinKey = complaint.id || complaint.title;
+              const isSelected = Boolean(activeComplaint && (activeComplaint.id || activeComplaint.title) === pinKey);
+
               return (
                 <AdvancedMarker
-                  key={complaint.id}
+                  key={pinKey}
                   position={{ lat: lat + latJitter, lng: lng + lngJitter }}
                   title={complaint.title}
-                  onClick={() => setActiveComplaint(complaint)}
+                  zIndex={isSelected ? 50 : undefined}
+                  onClick={() => selectComplaint(complaint)}
                 >
-                  <div
-                    className={`${markerSize} rounded-full border-white shadow-lg cursor-pointer hover:scale-110 transition-transform duration-150 relative`}
+                  <button
+                    ref={(el) => {
+                      if (el) pinRefs.current.set(pinKey, el);
+                      else pinRefs.current.delete(pinKey);
+                    }}
+                    type="button"
+                    aria-label={`${complaint.title} · ${complaint.priorityScore}`}
+                    aria-expanded={isSelected}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        selectComplaint(complaint);
+                      }
+                    }}
+                    className={`${markerSize} rounded-full border-white shadow-lg cursor-pointer transition-transform duration-150 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 ${
+                      isSelected
+                        ? "scale-125 ring-2 ring-white ring-offset-2 ring-offset-slate-900/55"
+                        : "hover:scale-110"
+                    }`}
                     style={{
                       backgroundColor: style.bg,
                       boxShadow: style.glow,
@@ -266,75 +353,12 @@ export function LiveHeroMap({
         </div>
       </div>
 
-      {/* Sharp Architectural Issue Inspector Panel */}
-      {activeComplaint && (
-        <div className="absolute top-14 right-4 w-80 max-w-[calc(100%-2rem)] max-h-[68vh] overflow-y-auto bg-card p-4 rounded-md shadow-xl border border-border z-30">
-          <button
-            onClick={() => setActiveComplaint(null)}
-            aria-label={t.common.close}
-            className="absolute top-3 right-3 p-1 bg-muted hover:bg-secondary text-muted-foreground rounded-sm transition-colors cursor-pointer"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-
-          <div className="mb-3 pr-7">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-              {t.common.ward} {activeComplaint.location?.ward || "—"} · {getCategoryText(activeComplaint.category)}
-            </span>
-            <h3 className="font-semibold text-foreground text-base leading-snug mt-0.5">
-              {activeComplaint.title}
-            </h3>
-            <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-              <MapPin className="h-3 w-3 shrink-0 text-blue-600" />
-              <span className="truncate">{activeComplaint.location?.address}</span>
-            </p>
-          </div>
-
-          {activeComplaint.imageURLs && activeComplaint.imageURLs.length > 0 && (
-            <div className="relative w-full mb-3 bg-muted rounded-sm overflow-hidden max-h-36 flex justify-center items-center border border-border">
-              <img
-                src={activeComplaint.imageURLs[0]}
-                alt={activeComplaint.title}
-                className="w-full h-36 object-cover"
-              />
-            </div>
-          )}
-
-          <p className="text-xs text-foreground/85 mb-3 leading-relaxed">
-            {activeComplaint.description}
-          </p>
-
-          <div className="mb-3">
-            <ComplaintTranslator
-              complaintId={activeComplaint.id}
-              title={activeComplaint.title}
-              description={activeComplaint.description}
-              compact
-            />
-          </div>
-
-          <div className="flex items-center justify-between pt-3 border-t border-border">
-            <span
-              className={`px-2 py-0.5 rounded-sm text-[11px] font-mono font-semibold uppercase tracking-wide ${
-                activeComplaint.status === "resolved"
-                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                  : "bg-blue-500/15 text-blue-700 dark:text-blue-300"
-              }`}
-            >
-              {getStatusText(activeComplaint.status)}
-            </span>
-            <Link
-              href="/citizen"
-              className="text-xs font-mono font-semibold text-blue-600 hover:underline inline-flex items-center gap-1"
-            >
-              <span>
-                {t.common.score} {activeComplaint.priorityScore}
-              </span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-        </div>
-      )}
+      {/* Shared Accessible Map Complaint Card / Mobile Bottom Sheet */}
+      <MapComplaintCard
+        complaint={activeComplaint}
+        onClose={handleCloseCard}
+        desktopPositionClass={fullBleed ? "md:top-[142px] md:right-4" : "md:top-[64px] md:right-4"}
+      />
     </div>
   );
 }
