@@ -8,6 +8,7 @@ import {
   MixamoActorRig,
 } from "./mixamoAssetLoader";
 import type { StoryCanvasScreensRig } from "./storyCanvasScreens";
+import { ACTOR_MOTION_CONFIG } from "../living-city/storyMotionConfig";
 
 export interface OfficeEnvironmentRig {
   root: THREE.Group;
@@ -15,7 +16,7 @@ export interface OfficeEnvironmentRig {
   monitorAnchorWorldPos: THREE.Vector3;
   officer: MixamoActorRig | null;
   loadOfficeAsync: () => Promise<void>;
-  update: (scene04T: number, interiorActivity: number, elapsed: number) => void;
+  update: (scene04T: number, interiorActivity: number, elapsed: number, officeLightOverride?: number) => void;
   dispose: () => void;
 }
 
@@ -216,7 +217,10 @@ export function createOfficeEnvironment(
     floorMat.needsUpdate = true;
     await yieldFrame();
 
-    const leonardRig = await loadMixamoActor("/story/assets/characters/authority_leonard.glb", 1.76);
+    const leonardRig = await loadMixamoActor(
+      "/story/assets/characters/authority_leonard.glb",
+      ACTOR_MOTION_CONFIG.heights.officer * ACTOR_MOTION_CONFIG.sharedHeightScale
+    );
     await leonardRig.loadClip("typing", "/story/assets/clips/typing.json", { loop: false });
     await yieldFrame();
 
@@ -286,9 +290,10 @@ export function createOfficeEnvironment(
       return officer;
     },
     loadOfficeAsync,
-    update: (scene04T, interiorActivity) => {
+    update: (scene04T, interiorActivity, _elapsed, officeLightOverride) => {
       const act = Math.max(0, Math.min(1, interiorActivity));
-      ceilingOfficeLight.intensity = act * 7.8;
+      ceilingOfficeLight.intensity =
+        officeLightOverride !== undefined ? act * officeLightOverride : act * 7.8;
 
       if (officer) {
         const smooth = (e0: number, e1: number, x: number) => {

@@ -244,7 +244,13 @@ async function loadGltfSceneOnce(url: string, skinned = false): Promise<THREE.Gr
     rawGltfCache.set(url, p);
   }
   const src = await p;
-  return (skinned ? cloneSkinnedScene(src) : src.clone(true)) as THREE.Group;
+  let hasSkinnedMesh = skinned;
+  if (!hasSkinnedMesh) {
+    src.traverse((obj) => {
+      if ((obj as THREE.SkinnedMesh).isSkinnedMesh) hasSkinnedMesh = true;
+    });
+  }
+  return (hasSkinnedMesh ? cloneSkinnedScene(src) : src.clone(true)) as THREE.Group;
 }
 
 /**

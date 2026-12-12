@@ -65,11 +65,12 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
   let lastMonKey = "";
   let lastResKey = "";
 
-  // 1. Phone Canvas (`512x1024`) — disable mipmap generation so dynamic updates skip 9x texSubImage2D churn
+  // 1. Phone Canvas (`384x768` Retina-crisp & light GPU upload, mipmaps off)
   const phoneCanvas = document.createElement("canvas");
-  phoneCanvas.width = 512;
-  phoneCanvas.height = 1024;
+  phoneCanvas.width = 384;
+  phoneCanvas.height = 768;
   const phoneCtx = phoneCanvas.getContext("2d")!;
+  phoneCtx.scale(0.75, 0.75);
   const phoneTexture = new THREE.CanvasTexture(phoneCanvas);
   phoneTexture.colorSpace = THREE.SRGBColorSpace;
   phoneTexture.generateMipmaps = false;
@@ -139,30 +140,46 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
   const shopInteriorTexture = new THREE.CanvasTexture(shopCanvas);
   shopInteriorTexture.colorSpace = THREE.SRGBColorSpace;
 
-  // Preload before/after verification photos if running in browser
-  let beforeImg: HTMLImageElement | null = null;
-  let afterImg: HTMLImageElement | null = null;
+  // Preload & pre-rasterize before/after verification thumbnails once so Ch2/Ch6 never decode JPEGs on scroll
+  let beforeImg: HTMLCanvasElement | HTMLImageElement | null = null;
+  let afterImg: HTMLCanvasElement | HTMLImageElement | null = null;
   if (typeof Image !== "undefined") {
+    const preScaleThumb = (img: HTMLImageElement, w: number, h: number) => {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      c.getContext("2d")?.drawImage(img, 0, 0, w, h);
+      return c;
+    };
     const b = new Image();
     b.onload = () => {
-      beforeImg = b;
+      beforeImg = preScaleThumb(b, 444, 290);
+      lastPhoneKey = "";
       lastResKey = "";
     };
     b.src = "/before-pothole.jpg";
 
     const a = new Image();
     a.onload = () => {
-      afterImg = a;
+      afterImg = preScaleThumb(a, 448, 320);
+      lastPhoneKey = "";
       lastResKey = "";
     };
     a.src = "/after-pothole.jpg";
   }
 
+  const phoneBgGrad = phoneCtx.createLinearGradient(0, 0, 0, 1024);
+  phoneBgGrad.addColorStop(0, "#0b1426");
+  phoneBgGrad.addColorStop(1, "#0f172a");
+  const resolvedBgGrad = phoneCtx.createLinearGradient(0, 0, 0, 1024);
+  resolvedBgGrad.addColorStop(0, "#f8fafc");
+  resolvedBgGrad.addColorStop(1, "#e2e8f0");
+
   const paintPhone = (mode: "voice" | "resolved", progressSeed: number, waveStrength: number, tapProgress = 0) => {
     const uploadU = Math.max(0, Math.min(1, progressSeed));
-    const step = Math.round(uploadU * 14);
+    const step = Math.round(uploadU * 8);
     const tapBucket = tapProgress >= 0.72 ? 3 : tapProgress >= 0.42 ? 2 : tapProgress > 0.15 ? 1 : 0;
-    const key = `${mode}-${step}-${Math.round(waveStrength * 3)}-${tapBucket}-${!!beforeImg}-${!!afterImg}-${copy.voiceUi.submitReport}`;
+    const key = `${mode}-${step}-${Math.round(waveStrength * 2)}-${tapBucket}-${!!beforeImg}-${!!afterImg}-${copy.voiceUi.submitReport}`;
     if (key === lastPhoneKey) return;
     lastPhoneKey = key;
 
@@ -170,10 +187,7 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
     c.clearRect(0, 0, 512, 1024);
 
     if (mode === "voice") {
-      const bg = c.createLinearGradient(0, 0, 0, 1024);
-      bg.addColorStop(0, "#0b1426");
-      bg.addColorStop(1, "#0f172a");
-      c.fillStyle = bg;
+      c.fillStyle = phoneBgGrad;
       roundRect(c, 0, 0, 512, 1024, 54);
       c.fill();
 
@@ -317,10 +331,7 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
       }
     } else {
       // Morning Scene 06 Resolved Notification UI
-      const bg = c.createLinearGradient(0, 0, 0, 1024);
-      bg.addColorStop(0, "#f8fafc");
-      bg.addColorStop(1, "#e2e8f0");
-      c.fillStyle = bg;
+      c.fillStyle = resolvedBgGrad;
       roundRect(c, 0, 0, 512, 1024, 54);
       c.fill();
 
@@ -526,7 +537,7 @@ export function createStoryCanvasScreens(initialCopy: StoryV3Copy): StoryCanvasS
     c.fillText(`${copy.actionUi.trackingLabel.toUpperCase()} • #JV-2048`, 44, 58);
 
     // Before / After photo pair
-    const drawPhoto = (img: HTMLImageElement | null, x: number, label: string, badgeBg: string, badgeFg: string) => {
+    const drawPhoto = (img: HTMLCanvasElement | HTMLImageElement | null, x: number, label: string, badgeBg: string, badgeFg: string) => {
       c.fillStyle = "#1e293b";
       roundRect(c, x, 86, 444, 290, 18);
       c.fill();

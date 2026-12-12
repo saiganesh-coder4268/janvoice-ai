@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { StoryPerfTracker } from "@/lib/perf/storyPerfTracker";
 import {
   createWasteTextureBundle,
   warmWasteSurfaceMapsAsync,
@@ -100,6 +101,10 @@ export class CivicRenewalScene {
   private activeDpr = 1;
   private slowFrameCount = 0;
   private lastRafTime = 0;
+  private perf = new StoryPerfTracker("band4");
+  private resizeObserver: ResizeObserver | null = null;
+  private lastCssWidth = 0;
+  private lastCssHeight = 0;
 
   private disposables: Array<{ dispose: () => void }> = [];
 
@@ -132,7 +137,9 @@ export class CivicRenewalScene {
     } catch {}
     this.activeDpr = isSoftwareGl ? 0.72 : Math.min(window.devicePixelRatio || 1, 1.4);
     this.renderer.setPixelRatio(this.activeDpr);
-    this.renderer.setSize(width, height);
+    this.lastCssWidth = Math.round(width);
+    this.lastCssHeight = Math.round(height);
+    this.renderer.setSize(this.lastCssWidth, this.lastCssHeight, false);
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
@@ -143,7 +150,9 @@ export class CivicRenewalScene {
     this.renderer.domElement.style.width = "100%";
     this.renderer.domElement.style.height = "100%";
     this.renderer.domElement.style.opacity = "0";
-    this.renderer.domElement.style.transition = "opacity 160ms ease-out";
+    this.renderer.domElement.style.transition = "opacity 200ms ease-out";
+    this.renderer.domElement.addEventListener("webglcontextlost", this.handleContextLost, false);
+    this.renderer.domElement.addEventListener("webglcontextrestored", this.handleContextRestored, false);
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
@@ -264,6 +273,11 @@ export class CivicRenewalScene {
     }
     this.renderer.render(this.scene, this.camera);
     this.renderer.domElement.style.opacity = "1";
+    this.perf.markBaseline(
+      this.renderer.info.programs?.length ?? 0,
+      this.renderer.info.memory.textures,
+      this.renderer.info.memory.geometries
+    );
 
     this.clock.start();
     this.lastRafTime = performance.now();
@@ -576,17 +590,52 @@ export class CivicRenewalScene {
   }
 
   private bindEvents() {
-    window.addEventListener("resize", this.handleResize);
+    if (typeof ResizeObserver !== "undefined") {
+      this.resizeObserver = new ResizeObserver(() => this.handleResize());
+      this.resizeObserver.observe(this.container);
+    }
     window.addEventListener("pointermove", this.handlePointerMove, { passive: true });
   }
 
+  private handleContextLost = (ev: Event) => {
+    ev.preventDefault();
+    this.perf.logEvent("contextLost", 1, this.smoothProgress, "webglcontextlost");
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  };
+
+  private handleContextRestored = () => {
+    if (this.disposed) return;
+    this.perf.logEvent("contextRestored", 1, this.smoothProgress, "webglcontextrestored");
+    this.updateFrame(this.simElapsed, 0.016);
+    this.renderer.render(this.scene, this.camera);
+    if (this.isVisible && this.rafId === null) {
+      this.lastRafTime = performance.now();
+      this.clock.getDelta();
+      this.rafId = requestAnimationFrame(this.animate);
+    }
+  };
+
   private handleResize = () => {
     if (this.disposed) return;
-    const width = Math.max(this.container.clientWidth, 1);
-    const height = Math.max(this.container.clientHeight, 1);
-    this.camera.aspect = width / height;
+    const width = Math.round(Math.max(this.container.clientWidth, 1));
+    const height = Math.round(Math.max(this.container.clientHeight, 1));
+    if (width === this.lastCssWidth && height === this.lastCssHeight) {
+      return;
+    }
+    this.lastCssWidth = width;
+    this.lastCssHeight = height;
+    this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(width, height);
+    this.renderer.setPixelRatio(this.activeDpr);
+    this.renderer.setSize(width, height, false);
+    if (this.initialized) {
+      this.updateFrame(this.simElapsed, 0.016);
+      this.renderer.render(this.scene, this.camera);
+    }
+    this.perf.logEvent("resize", 1, this.smoothProgress, `${width}x${height}`);
   };
 
   private handlePointerMove = (e: PointerEvent) => {
@@ -756,16 +805,15 @@ export class CivicRenewalScene {
     const rawDelta = now - this.lastRafTime;
     this.lastRafTime = now;
 
-    // Automatically back off shadow map & pixel ratio on slow/software GPUs so scrolling stays smooth
-    if (rawDelta > 45) {
+    // Step DPR gently without disabling shadowMap mid-scroll (avoids full-scene shader recompile stall)
+    let didDprAdjust = false;
+    if (rawDelta > 48) {
       this.slowFrameCount++;
-      if (this.slowFrameCount >= 3) {
-        if (this.renderer.shadowMap.enabled) {
-          this.renderer.shadowMap.enabled = false;
-        }
-        if (this.activeDpr > 0.7) {
-          this.activeDpr = Math.max(0.7, this.activeDpr * 0.72);
+      if (this.slowFrameCount >= 4) {
+        if (this.activeDpr > 0.72) {
+          this.activeDpr = Math.max(0.72, this.activeDpr * 0.78);
           this.renderer.setPixelRatio(this.activeDpr);
+          didDprAdjust = true;
         }
         this.slowFrameCount = 0;
       }
@@ -778,21 +826,39 @@ export class CivicRenewalScene {
       this.smoothProgress >= 0.94 &&
       Math.abs(this.targetProgress - this.smoothProgress) < 0.0004 &&
       Math.abs(this.pointerX - this.smoothPointerX) < 0.004;
-    if (isQuoteSettled) {
+    if (isQuoteSettled && !didDprAdjust) {
       return;
     }
 
     this.simElapsed += dt;
     this.updateFrame(this.simElapsed, dt);
     this.renderer.render(this.scene, this.camera);
+
+    const p = this.smoothProgress;
+    const stage = p < 0.13 ? 1 : p < 0.36 ? 2 : p < 0.56 ? 3 : p < 0.78 ? 4 : 5;
+    this.perf.recordFrame({
+      chapter: stage,
+      p,
+      ms: Math.min(1200, rawDelta),
+      isScrolling: Math.abs(this.targetProgress - this.smoothProgress) > 0.0004,
+      programs: this.renderer.info.programs?.length ?? 0,
+      textures: this.renderer.info.memory.textures,
+      geometries: this.renderer.info.memory.geometries,
+      gl: this.perf.perfHud ? this.renderer.getContext() : null,
+    });
+
     this.rafId = requestAnimationFrame(this.animate);
   };
 
   public dispose() {
     this.disposed = true;
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
-    window.removeEventListener("resize", this.handleResize);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.renderer.domElement.removeEventListener("webglcontextlost", this.handleContextLost);
+    this.renderer.domElement.removeEventListener("webglcontextrestored", this.handleContextRestored);
     window.removeEventListener("pointermove", this.handlePointerMove);
+    this.perf.dispose();
 
     this.streetDiorama?.dispose();
     this.earthRig?.dispose();

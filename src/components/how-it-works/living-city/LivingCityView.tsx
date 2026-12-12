@@ -7,8 +7,9 @@ import { ArrowDown, ArrowRight, ArrowUpRight, MapPin, Pause, Play } from "lucide
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { StoryHeaderV3 } from "../v3/StoryHeaderV3";
 import type { LivingCityDirector as DirectorType } from "./LivingCityDirector";
+import { STORY_CHAPTERS } from "./storyMotionConfig";
 
-const CHAPTER_TARGETS = [0.02, 0.28, 0.42, 0.62, 0.8, 0.995];
+const CHAPTER_TARGETS = STORY_CHAPTERS.map((c) => c.targetT);
 
 function subscribeReducedMotion(cb: () => void) {
   if (typeof window === "undefined") return () => {};
@@ -192,6 +193,7 @@ export function LivingCityView() {
       data-story-ready={ready ? "true" : "false"}
       data-chapter={activeChapterIdx + 1}
       data-finale={isFinaleOpen ? "true" : "false"}
+      style={{ backgroundColor: isLightSurface ? "#c4ddf4" : "#0f1b2e" }}
       className={`relative min-h-screen w-full overflow-x-clip transition-colors duration-700 ${
         isLightSurface ? "bg-[#c4ddf4]" : "bg-[#0f1b2e]"
       }`}
@@ -203,28 +205,11 @@ export function LivingCityView() {
         }
       `}</style>
 
-      {/* Instant opening visual plate matching Frame 0 (zero wait screen or duplicate glitch) */}
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none fixed inset-0 z-0 transition-opacity duration-500 ${
-          ready ? "opacity-0" : "opacity-100"
-        }`}
-      >
-        <Image
-          src="/how-it-works/city-opening-frame.webp"
-          alt=""
-          fill
-          priority
-          unoptimized
-          sizes="100vw"
-          className="object-cover object-center"
-        />
-      </div>
-
+      {/* Synchronous coastal twilight canvas container: holds reveal until Frame 1 paints, fades in over 200ms */}
       <div
         ref={stageRef}
         aria-hidden="true"
-        className={`pointer-events-none fixed inset-0 z-0 transition-opacity duration-500 ${
+        className={`pointer-events-none fixed inset-0 z-0 bg-[#0f1b2e] transition-opacity duration-200 ease-out ${
           ready ? "opacity-100" : "opacity-0"
         }`}
       />
@@ -302,7 +287,7 @@ export function LivingCityView() {
         </div>
       )}
 
-      {!isFinaleOpen ? (
+      {!ready ? null : !isFinaleOpen ? (
         <div
           key={`city-chapter-${activeChapterIdx}`}
           style={{ animation: reducedMotion ? "none" : "jvCityFadeIn 200ms ease-out both" }}

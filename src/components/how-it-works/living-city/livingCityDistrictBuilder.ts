@@ -5,6 +5,7 @@ import { loadNormalizedEnvAsset, loadPbrTexture } from "../cinema/mixamoAssetLoa
 import { createInstancedCityBatch, PlacementSpec } from "./livingCityAssets";
 
 import type { StoryCanvasScreensRig } from "../cinema/storyCanvasScreens";
+import type { InterpolatedLightingState } from "./storyMotionConfig";
 
 export interface LivingCityDistrictRig {
   root: THREE.Group;
@@ -21,7 +22,12 @@ export interface LivingCityDistrictRig {
   ) => Promise<void>;
   prebuildStage2Async: (maxAnisotropy: number) => Promise<void>;
   prebuildAllAsync: (maxAnisotropy: number) => Promise<void>;
-  updateAtmosphereAndTraffic: (globalP: number, morningT: number, elapsed: number) => void;
+  updateAtmosphereAndTraffic: (
+    globalP: number,
+    morningT: number,
+    elapsed: number,
+    lightingState?: InterpolatedLightingState
+  ) => void;
   dispose: () => void;
 }
 
@@ -542,6 +548,28 @@ export function buildLivingCityDistrict(
   const signalTube = new THREE.Mesh(track(new THREE.TubeGeometry(signalCurve, 84, 0.022, 8, false)), signalMat);
   signalTube.visible = false;
   root.add(signalTube);
+
+  // Motivated Ch4 -> Ch5 Work-Order Dispatch Signal Ribbon (`2F Monitor Window -> Intersection -> Pre-Dawn JCB Workzone`)
+  const dispatchCurve = new THREE.CatmullRomCurve3([
+    officeMonitorPos.clone(),
+    new THREE.Vector3(18.6, 5.2, -33.2),
+    new THREE.Vector3(5.6, 4.35, -23.8),
+    new THREE.Vector3(1.6, 2.85, -10.0),
+    new THREE.Vector3(-1.45, 1.42, -1.1),
+  ]);
+  const dispatchMat = track(
+    new THREE.MeshBasicMaterial({
+      map: pulseTex,
+      color: "#38bdf8",
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  const dispatchTube = new THREE.Mesh(track(new THREE.TubeGeometry(dispatchCurve, 88, 0.024, 8, false)), dispatchMat);
+  dispatchTube.visible = false;
+  root.add(dispatchTube);
 
   // Sleek Architectural Civic Extraction Totem (`Scene 03`: slender chamfered glass-and-steel hub beside corner plaza)
   const steelMat = track(new THREE.MeshStandardMaterial({ color: "#1d2430", roughness: 0.35, metalness: 0.78 }));
@@ -1286,6 +1314,7 @@ export function buildLivingCityDistrict(
     seaMesh,
     setShaderWarmup: (active) => {
       signalTube.visible = active;
+      dispatchTube.visible = active;
       ch3Kiosk.visible = active;
       ch5Board.visible = active;
       ch5BarriersGroup.visible = active;
@@ -1301,24 +1330,30 @@ export function buildLivingCityDistrict(
     prebuildStage2WavesAsync,
     prebuildStage2Async,
     prebuildAllAsync,
-    updateAtmosphereAndTraffic: (globalP, morningT, elapsed) => {
+    updateAtmosphereAndTraffic: (globalP, morningT, elapsed, lightingState) => {
       const smooth = (e0: number, e1: number, x: number) => {
         const u = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
         return u * u * (3 - 2 * u);
       };
-      const inOfficeInterior = globalP >= 0.525 && globalP <= 0.66;
-      const inSouthWorkzone = globalP >= 0.68 && globalP <= 0.84;
+      // Smooth interior culling bounds: only hide behind-wall geometry while camera is strictly inside the office
+      const inOfficeInterior = globalP >= 0.53 && globalP <= 0.625;
       southBlockGroup.visible = !inOfficeInterior;
-      northBlockGroup.visible = globalP >= 0.24 && !inOfficeInterior && !inSouthWorkzone;
+      northBlockGroup.visible = globalP >= 0.24 && !inOfficeInterior;
       avenuePropsGroup.visible = !inOfficeInterior;
-      coastHorizonGroup.visible = globalP >= 0.34 && !inOfficeInterior && !inSouthWorkzone;
+      coastHorizonGroup.visible = globalP >= 0.34 && !inOfficeInterior;
       potholeMaps.rippleNormalTex.offset.set(elapsed * 0.022, elapsed * 0.016);
       pulseTex.offset.x = -elapsed * 0.9;
 
       const dusk = 1 - morningT;
-      heroLampLight.intensity = 28 * dusk + 3.0 * morningT;
-      cornerLampLight.intensity = 18 * dusk + 2.0 * morningT;
-      warmRoomBackMat.emissiveIntensity = 0.78 * dusk + 0.08 * morningT;
+      heroLampLight.intensity = lightingState
+        ? lightingState.heroLampIntensity
+        : 28 * dusk + 3.0 * morningT;
+      cornerLampLight.intensity = lightingState
+        ? lightingState.cornerLampIntensity
+        : 18 * dusk + 2.0 * morningT;
+      warmRoomBackMat.emissiveIntensity = lightingState
+        ? lightingState.warmRoomEmissive
+        : 0.78 * dusk + 0.08 * morningT;
 
       // Scene 05 Feathered Asphalt Repair Reveal (`p = 0.68..0.78`)
       const repairFade = smooth(0.68, 0.78, globalP);
@@ -1330,6 +1365,11 @@ export function buildLivingCityDistrict(
       const beamVis = smooth(0.288, 0.315, globalP) * (1 - smooth(0.43, 0.46, globalP));
       signalMat.opacity = beamVis * 0.94;
       signalTube.visible = beamVis > 0.02;
+
+      // Dispatch ribbon connects Office Priority Queue directly down avenue to JCB repair site (`p=0.615..0.765`)
+      const dispatchVis = smooth(0.615, 0.642, globalP) * (1 - smooth(0.735, 0.768, globalP));
+      dispatchMat.opacity = dispatchVis * 0.92;
+      dispatchTube.visible = dispatchVis > 0.02;
 
       ch3Kiosk.visible = globalP >= 0.325 && globalP <= 0.46;
       const inRepairWorkzone = globalP >= 0.665 && globalP <= 0.855;
