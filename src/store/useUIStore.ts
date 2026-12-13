@@ -180,7 +180,7 @@ export function useDisposableMapTheme(
   onBeforeRemount?: () => void
 ): ResolvedTheme | null {
   const [mountedTheme, setMountedTheme] = useState<ResolvedTheme | null>(null);
-  const prevTargetRef = useRef<ResolvedTheme | null>(null);
+  const disposedPreviousRef = useRef(false);
   const onBeforeRemountRef = useRef(onBeforeRemount);
 
   useEffect(() => {
@@ -188,38 +188,37 @@ export function useDisposableMapTheme(
   }, [onBeforeRemount]);
 
   useEffect(() => {
-    const prev = prevTargetRef.current;
-    prevTargetRef.current = targetTheme;
     if (!targetTheme) return;
 
-    // Initial client mount: mount asynchronously after hydration without a placeholder delay
-    if (prev === null) {
-      const rafId = window.requestAnimationFrame(() => {
-        setMountedTheme(targetTheme);
-      });
-      return () => window.cancelAnimationFrame(rafId);
+    if (mountedTheme === targetTheme) {
+      disposedPreviousRef.current = false;
+      return;
     }
 
-    if (prev === targetTheme) return;
+    // Old map instance still active while targetTheme changed: snapshot camera and unmount first
+    if (mountedTheme !== null) {
+      const unmountRaf = window.requestAnimationFrame(() => {
+        onBeforeRemountRef.current?.();
+        disposedPreviousRef.current = true;
+        setMountedTheme(null);
+      });
+      return () => window.cancelAnimationFrame(unmountRaf);
+    }
 
-    // Theme switched: capture camera state, unmount old map first, hold neutral surface briefly, then mount new scheme
-    let remountTimer: number | null = null;
-    const unmountRaf = window.requestAnimationFrame(() => {
-      onBeforeRemountRef.current?.();
-      setMountedTheme(null);
-      remountTimer = window.setTimeout(() => {
-        remountTimer = null;
+    // Hold neutral map surface briefly after disposing an old WebGL map before mounting the next one
+    if (disposedPreviousRef.current) {
+      const remountTimer = window.setTimeout(() => {
         setMountedTheme(targetTheme);
       }, 60);
-    });
+      return () => window.clearTimeout(remountTimer);
+    }
 
-    return () => {
-      window.cancelAnimationFrame(unmountRaf);
-      if (remountTimer !== null) {
-        window.clearTimeout(remountTimer);
-      }
-    };
-  }, [targetTheme]);
+    // Initial mount (StrictMode-safe: re-schedules cleanly if first effect is cancelled before RAF)
+    const mountRaf = window.requestAnimationFrame(() => {
+      setMountedTheme(targetTheme);
+    });
+    return () => window.cancelAnimationFrame(mountRaf);
+  }, [targetTheme, mountedTheme]);
 
   return mountedTheme;
 }
