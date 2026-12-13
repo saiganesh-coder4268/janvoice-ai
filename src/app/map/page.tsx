@@ -1,28 +1,35 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { APIProvider, Map, AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
+import { useState, useEffect, useRef, useCallback, useMemo, type MutableRefObject } from "react";
+import { APIProvider, Map, AdvancedMarker, MapCameraChangedEvent, useMap } from "@vis.gl/react-google-maps";
 import { Complaint } from "@/types";
 import TopBar from "@/components/layout/TopBar";
 import { Info } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
+import { MapErrorBoundary, useDisposableMapTheme, useResolvedTheme } from "@/store/useUIStore";
 import { MapComplaintCard } from "@/components/maps/MapComplaintCard";
 import { getJanVoiceMarkerStyle } from "@/components/maps/markerStyle";
 
 const VIZAG_CENTER = { lat: 17.6868, lng: 83.2185 };
+const DEFAULT_MAP_ID = "DEMO_PUBLIC_MAP_ID";
 
 function MapController({
   complaints,
+  fittedRef,
   onZoomChange,
   selectedPosition,
+  selectedPinKey,
+  lastPannedPinKeyRef,
 }: {
   complaints: Complaint[];
+  fittedRef: MutableRefObject<boolean>;
   onZoomChange: (z: number) => void;
   selectedPosition: { lat: number; lng: number } | null;
+  selectedPinKey: string | null;
+  lastPannedPinKeyRef: MutableRefObject<string | null>;
 }) {
   const map = useMap();
-  const fittedRef = useRef(false);
 
   useEffect(() => {
     if (!map) return;
@@ -54,11 +61,15 @@ function MapController({
       map.fitBounds(bounds, 56);
       fittedRef.current = true;
     }
-  }, [map, complaints]);
+  }, [map, complaints, fittedRef]);
 
-  // Ease the map center gently so the selected pin stays visible alongside the card (no zoom change)
+  // Ease the map center gently so the selected pin stays visible alongside the card (skip re-pan during theme remount)
   useEffect(() => {
     if (!map || !selectedPosition || !window.google?.maps) return;
+    if (selectedPinKey && lastPannedPinKeyRef.current === selectedPinKey) {
+      return;
+    }
+    lastPannedPinKeyRef.current = selectedPinKey;
     const div = map.getDiv();
     const w = div?.clientWidth || (typeof window !== "undefined" ? window.innerWidth : 1200);
     const h = div?.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 800);
@@ -94,7 +105,7 @@ function MapController({
     } else {
       map.panTo(target);
     }
-  }, [map, selectedPosition]);
+  }, [map, selectedPosition, selectedPinKey, lastPannedPinKeyRef]);
 
   return null;
 }
@@ -102,14 +113,30 @@ function MapController({
 export default function PublicMapPage() {
   const { t } = useI18n();
   const { complaints } = useLiveComplaints();
+  const resolvedTheme = useResolvedTheme();
   const [activeComplaint, setActiveComplaint] = useState<Complaint | null>(null);
   const [globalZoom, setGlobalZoom] = useState(13);
+  const [mountCamera, setMountCamera] = useState<{
+    center: { lat: number; lng: number };
+    zoom: number;
+  }>({ center: VIZAG_CENTER, zoom: 13 });
+  const cameraRef = useRef<{ center: { lat: number; lng: number }; zoom: number }>({
+    center: VIZAG_CENTER,
+    zoom: 13,
+  });
+  const fittedRef = useRef(false);
+  const lastPannedPinKeyRef = useRef<string | null>(null);
 
   const [showLegend, setShowLegend] = useState(true);
   const legendTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const pinRefs = useRef<Map<string, HTMLButtonElement>>(new globalThis.Map());
   const lastPinClickMsRef = useRef(0);
   const lastSelectedPinKeyRef = useRef<string | null>(null);
+
+  const handleBeforeRemount = useCallback(() => {
+    setMountCamera(cameraRef.current);
+  }, []);
+  const mountedTheme = useDisposableMapTheme(resolvedTheme, handleBeforeRemount);
 
   const selectComplaint = useCallback((complaint: Complaint) => {
     lastPinClickMsRef.current = performance.now();
@@ -119,6 +146,7 @@ export default function PublicMapPage() {
 
   const handleCloseCard = useCallback((restoreFocus = false) => {
     const targetKey = restoreFocus ? lastSelectedPinKeyRef.current : null;
+    lastPannedPinKeyRef.current = null;
     setActiveComplaint(null);
     if (targetKey) {
       const restore = () => {
@@ -178,101 +206,133 @@ export default function PublicMapPage() {
     }
   };
 
+  const isDarkMap = mountedTheme === "dark";
+  const targetIsDark = resolvedTheme === "dark";
+  const activeMapId = isDarkMap
+    ? process.env.NEXT_PUBLIC_GOOGLE_MAP_ID || DEFAULT_MAP_ID
+    : DEFAULT_MAP_ID;
+  const activePinKey = activeComplaint ? activeComplaint.id || activeComplaint.title : null;
+
   return (
-    <div className="flex flex-col h-screen bg-muted overflow-hidden">
+    <div
+      className={`flex flex-col h-screen overflow-hidden ${
+        targetIsDark ? "bg-[#1a232e]" : "bg-[#eaeef3]"
+      }`}
+    >
       <TopBar />
 
       <main
-        className="flex-1 relative bg-muted"
+        className={`flex-1 relative ${targetIsDark ? "bg-[#1a232e]" : "bg-[#eaeef3]"}`}
         onMouseMove={resetLegendTimeout}
         onMouseLeave={() => setShowLegend(false)}
       >
-        <APIProvider apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || ""}>
-          <Map
-            defaultCenter={VIZAG_CENTER}
-            defaultZoom={13}
-            mapId="DEMO_PUBLIC_MAP_ID"
-            disableDefaultUI={false}
-            onClick={() => {
-              if (performance.now() - lastPinClickMsRef.current < 150) return;
-              if (activeComplaint) handleCloseCard(true);
-            }}
-          >
-            <MapController
-              complaints={complaints}
-              onZoomChange={setGlobalZoom}
-              selectedPosition={selectedPosition}
-            />
-            {[...complaints]
-              .sort((a, b) => {
-                if (a.status === "resolved" && b.status !== "resolved") return 1;
-                if (b.status === "resolved" && a.status !== "resolved") return -1;
-                return (Number(a.priorityScore) || 0) - (Number(b.priorityScore) || 0);
-              })
-              .map((complaint) => {
-                const style = getJanVoiceMarkerStyle(complaint.priorityScore, complaint.status);
-                const markerSize =
-                  globalZoom > 13
-                    ? "w-6 h-6 border-2"
-                    : globalZoom > 11
-                    ? "w-4 h-4 border-[1.5px]"
-                    : "w-3 h-3 border-[1px]";
+        <MapErrorBoundary>
+          <APIProvider apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || ""}>
+            {mountedTheme ? (
+            <Map
+              key={mountedTheme}
+              defaultCenter={mountCamera.center}
+              defaultZoom={mountCamera.zoom}
+              mapId={activeMapId}
+              colorScheme={isDarkMap ? "DARK" : "LIGHT"}
+              reuseMaps={false}
+              disableDefaultUI={false}
+              onCameraChanged={(ev: MapCameraChangedEvent) => {
+                cameraRef.current = { center: ev.detail.center, zoom: ev.detail.zoom };
+                setGlobalZoom(Math.round(ev.detail.zoom));
+              }}
+              onClick={() => {
+                if (performance.now() - lastPinClickMsRef.current < 150) return;
+                if (activeComplaint) handleCloseCard(true);
+              }}
+            >
+              <MapController
+                complaints={complaints}
+                fittedRef={fittedRef}
+                onZoomChange={setGlobalZoom}
+                selectedPosition={selectedPosition}
+                selectedPinKey={activePinKey}
+                lastPannedPinKeyRef={lastPannedPinKeyRef}
+              />
+              {[...complaints]
+                .sort((a, b) => {
+                  if (a.status === "resolved" && b.status !== "resolved") return 1;
+                  if (b.status === "resolved" && a.status !== "resolved") return -1;
+                  return (Number(a.priorityScore) || 0) - (Number(b.priorityScore) || 0);
+                })
+                .map((complaint) => {
+                  const style = getJanVoiceMarkerStyle(complaint.priorityScore, complaint.status);
+                  const markerSize =
+                    globalZoom > 13
+                      ? "w-6 h-6 border-2"
+                      : globalZoom > 11
+                      ? "w-4 h-4 border-[1.5px]"
+                      : "w-3 h-3 border-[1px]";
 
-                const hash = (complaint.id || "").split("").reduce((a, b) => a + b.charCodeAt(0), 0);
-                const latJitter = ((hash % 100) - 50) * 0.00005;
-                const lngJitter = (((hash * 7) % 100) - 50) * 0.00005;
+                  const hash = (complaint.id || "").split("").reduce((a, b) => a + b.charCodeAt(0), 0);
+                  const latJitter = ((hash % 100) - 50) * 0.00005;
+                  const lngJitter = (((hash * 7) % 100) - 50) * 0.00005;
 
-                const lat = Number(complaint.location?.lat);
-                const lng = Number(complaint.location?.lng);
-                if (isNaN(lat) || isNaN(lng)) return null;
+                  const lat = Number(complaint.location?.lat);
+                  const lng = Number(complaint.location?.lng);
+                  if (isNaN(lat) || isNaN(lng)) return null;
 
-                const pinKey = complaint.id || complaint.title;
-                const isSelected = Boolean(activeComplaint && (activeComplaint.id || activeComplaint.title) === pinKey);
+                  const pinKey = complaint.id || complaint.title;
+                  const isSelected = Boolean(activeComplaint && (activeComplaint.id || activeComplaint.title) === pinKey);
 
-                return (
-                  <AdvancedMarker
-                    key={pinKey}
-                    position={{ lat: lat + latJitter, lng: lng + lngJitter }}
-                    title={complaint.title}
-                    zIndex={isSelected ? 50 : undefined}
-                    onClick={() => selectComplaint(complaint)}
-                  >
-                    <button
-                      ref={(el) => {
-                        if (el) pinRefs.current.set(pinKey, el);
-                        else pinRefs.current.delete(pinKey);
-                      }}
-                      type="button"
-                      aria-label={`${complaint.title} · ${complaint.priorityScore}`}
-                      aria-expanded={isSelected}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          selectComplaint(complaint);
-                        }
-                      }}
-                      className={`${markerSize} rounded-full border-white shadow-lg cursor-pointer transition-transform duration-150 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 ${
-                        isSelected
-                          ? "scale-125 ring-2 ring-white ring-offset-2 ring-offset-slate-900/55"
-                          : "hover:scale-110"
-                      }`}
-                      style={{
-                        backgroundColor: style.bg,
-                        boxShadow: style.glow,
-                      }}
+                  return (
+                    <AdvancedMarker
+                      key={pinKey}
+                      position={{ lat: lat + latJitter, lng: lng + lngJitter }}
+                      title={complaint.title}
+                      zIndex={isSelected ? 50 : undefined}
+                      onClick={() => selectComplaint(complaint)}
                     >
-                      {style.blink && (
-                        <div
-                          className="pointer-events-none absolute inset-0 rounded-full animate-ping opacity-30"
-                          style={{ backgroundColor: style.bg, animationDuration: "2s" }}
-                        />
-                      )}
-                    </button>
-                  </AdvancedMarker>
-                );
-              })}
-          </Map>
-        </APIProvider>
+                      <button
+                        ref={(el) => {
+                          if (el) pinRefs.current.set(pinKey, el);
+                          else pinRefs.current.delete(pinKey);
+                        }}
+                        type="button"
+                        aria-label={`${complaint.title} · ${complaint.priorityScore}`}
+                        aria-expanded={isSelected}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            selectComplaint(complaint);
+                          }
+                        }}
+                        className={`${markerSize} rounded-full border-white shadow-lg cursor-pointer transition-transform duration-150 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 ${
+                          isSelected
+                            ? "scale-125 ring-2 ring-white ring-offset-2 ring-offset-slate-900/55"
+                            : isDarkMap
+                            ? "ring-[1.5px] ring-white/95 hover:scale-110"
+                            : "hover:scale-110"
+                        }`}
+                        style={{
+                          backgroundColor: style.bg,
+                          boxShadow: style.glow,
+                        }}
+                      >
+                        {style.blink && (
+                          <div
+                            className="pointer-events-none absolute inset-0 rounded-full animate-ping opacity-30"
+                            style={{ backgroundColor: style.bg, animationDuration: "2s" }}
+                          />
+                        )}
+                      </button>
+                    </AdvancedMarker>
+                  );
+                })}
+            </Map>
+          ) : (
+            <div
+              aria-hidden="true"
+              className={`w-full h-full ${targetIsDark ? "bg-[#1a232e]" : "bg-[#eaeef3]"}`}
+            />
+          )}
+          </APIProvider>
+        </MapErrorBoundary>
 
         {/* Accessible Map Issue Dialog / Mobile Bottom Sheet */}
         <MapComplaintCard

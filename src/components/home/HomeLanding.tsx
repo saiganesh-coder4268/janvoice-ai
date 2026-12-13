@@ -67,15 +67,19 @@ export function HomeLanding() {
               <LiveHeroMap complaints={scopedComplaints} source={source} fullBleed />
             </div>
 
-            {/* Feathered Multi-Stop Edge Merge (Zero Hard Dividing Border) */}
+            {/* Feathered Multi-Stop Edge Merge (Zero Hard Dividing Border, Google Logo Corner Preserved) */}
             <div
               aria-hidden="true"
               className="hidden lg:block absolute inset-0 z-10 pointer-events-none"
               style={{
                 background: [
-                  "linear-gradient(90deg, hsl(var(--background)) 0%, hsl(var(--background)) 26%, hsl(var(--background) / 0.94) 37%, hsl(var(--background) / 0.54) 49%, hsl(var(--background) / 0.12) 61%, transparent 73%)",
-                  "linear-gradient(180deg, hsl(var(--background) / 0.58) 0%, transparent 13%, transparent 86%, hsl(var(--background) / 0.72) 100%)",
+                  "linear-gradient(90deg, hsl(var(--background)) 0%, hsl(var(--background)) 40%, hsl(var(--background) / 0.94) 45%, hsl(var(--background) / 0.72) 49%, hsl(var(--background) / 0.34) 53%, hsl(var(--background) / 0.08) 56%, transparent 58%)",
+                  "linear-gradient(180deg, hsl(var(--background) / 0.62) 0%, transparent 13%, transparent 86%, hsl(var(--background) / 0.72) 100%)",
                 ].join(", "),
+                WebkitMaskImage:
+                  "radial-gradient(98px 28px at 42px 100%, transparent 0%, transparent 55%, #000 92%)",
+                maskImage:
+                  "radial-gradient(98px 28px at 42px 100%, transparent 0%, transparent 55%, #000 92%)",
               }}
             />
 

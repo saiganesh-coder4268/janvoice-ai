@@ -1,7 +1,9 @@
+import { Component, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-type Theme = 'light' | 'dark' | 'system';
+export type Theme = 'light' | 'dark' | 'system';
+export type ResolvedTheme = 'light' | 'dark';
 type Accent = 'default' | 'cinematic';
 
 interface UIState {
@@ -117,3 +119,131 @@ export const useUIStore = create<UIState>()(
     }
   )
 );
+
+const subscribeResolvedTheme = (cb: () => void) => {
+  if (typeof window === 'undefined') return () => {};
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  const onMediaChange = () => {
+    // Keep DOM attributes synchronized whenever System mode tracks live OS changes
+    if (useUIStore.getState().theme === 'system') {
+      const resolved = mq.matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', resolved);
+      document.documentElement.classList.toggle('dark', resolved === 'dark');
+      document.documentElement.style.colorScheme = resolved;
+    }
+    cb();
+  };
+  mq.addEventListener('change', onMediaChange);
+  const observer = new MutationObserver(() => cb());
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme'],
+  });
+  return () => {
+    mq.removeEventListener('change', onMediaChange);
+    observer.disconnect();
+  };
+};
+
+const getClientResolvedTheme = (): ResolvedTheme => {
+  const theme = useUIStore.getState().theme;
+  if (theme === 'dark') return 'dark';
+  if (theme === 'light') return 'light';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+};
+
+const getServerResolvedTheme = (): ResolvedTheme | null => null;
+
+/**
+ * Reactively resolves the app theme ('light' | 'dark'), honoring explicit toggles
+ * and live OS 'prefers-color-scheme' updates when theme === 'system'.
+ */
+export function useResolvedTheme(): ResolvedTheme | null {
+  const theme = useUIStore((s) => s.theme);
+  const snapshot = useSyncExternalStore(
+    subscribeResolvedTheme,
+    getClientResolvedTheme,
+    getServerResolvedTheme
+  );
+  if (snapshot === null) return null;
+  if (theme === 'dark') return 'dark';
+  if (theme === 'light') return 'light';
+  return snapshot;
+}
+
+/**
+ * Safely unmounts and disposes an active WebGL map instance before remounting with
+ * the next colorScheme, ensuring two WebGL maps never coexist simultaneously.
+ */
+export function useDisposableMapTheme(
+  targetTheme: ResolvedTheme | null,
+  onBeforeRemount?: () => void
+): ResolvedTheme | null {
+  const [mountedTheme, setMountedTheme] = useState<ResolvedTheme | null>(null);
+  const prevTargetRef = useRef<ResolvedTheme | null>(null);
+  const onBeforeRemountRef = useRef(onBeforeRemount);
+
+  useEffect(() => {
+    onBeforeRemountRef.current = onBeforeRemount;
+  }, [onBeforeRemount]);
+
+  useEffect(() => {
+    const prev = prevTargetRef.current;
+    prevTargetRef.current = targetTheme;
+    if (!targetTheme) return;
+
+    // Initial client mount: mount asynchronously after hydration without a placeholder delay
+    if (prev === null) {
+      const rafId = window.requestAnimationFrame(() => {
+        setMountedTheme(targetTheme);
+      });
+      return () => window.cancelAnimationFrame(rafId);
+    }
+
+    if (prev === targetTheme) return;
+
+    // Theme switched: capture camera state, unmount old map first, hold neutral surface briefly, then mount new scheme
+    let remountTimer: number | null = null;
+    const unmountRaf = window.requestAnimationFrame(() => {
+      onBeforeRemountRef.current?.();
+      setMountedTheme(null);
+      remountTimer = window.setTimeout(() => {
+        remountTimer = null;
+        setMountedTheme(targetTheme);
+      }, 60);
+    });
+
+    return () => {
+      window.cancelAnimationFrame(unmountRaf);
+      if (remountTimer !== null) {
+        window.clearTimeout(remountTimer);
+      }
+    };
+  }, [targetTheme]);
+
+  return mountedTheme;
+}
+
+/**
+ * Isolates Google Maps / AdvancedMarker lifecycle errors (for instance when
+ * demo key quota exhaustion invalidates an active map during theme remount)
+ * so the page stays interactive over its neutral map backdrop.
+ */
+export class MapErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch() {
+    // Contained inside the map container; neutral map backdrop remains rendered.
+  }
+
+  render() {
+    return this.state.hasError ? null : this.props.children;
+  }
+}
