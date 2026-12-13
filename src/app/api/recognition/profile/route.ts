@@ -343,8 +343,9 @@ export async function PATCH(req: Request) {
       finalMode !== "private" &&
       sanitizedUpdates.isPublicProfile !== false;
 
+    let publicDirectorySynced = true;
     if (caller.idToken) {
-      await syncPublicProfileDoc(caller.uid, caller.idToken, {
+      publicDirectorySynced = await syncPublicProfileDoc(caller.uid, caller.idToken, {
         displayMode: finalMode,
         profileSetup: finalSetup,
         publicName: finalPublicName,
@@ -362,9 +363,14 @@ export async function PATCH(req: Request) {
           typeof sanitizedUpdates.showActivityPublic === "boolean"
             ? sanitizedUpdates.showActivityPublic
             : existing?.showActivityPublic,
-      }).catch(() => {});
+      }).catch(() => false);
     }
     invalidateRecognitionServerCache(caller.uid);
+
+    const publicSyncWarning =
+      persisted && !publicDirectorySynced && !caller.isDemoCaller
+        ? "Saved to your account, but Firestore rules for 'publicProfiles' blocked public directory sync (HTTP 403). Deploy firestore.rules in Firebase Console to publish contributor names on the community board."
+        : null;
 
     return NextResponse.json({
       ok: true,
@@ -374,6 +380,8 @@ export async function PATCH(req: Request) {
       publicName: finalPublicName,
       updated: sanitizedUpdates,
       persistedToFirestore: persisted,
+      publicDirectorySynced,
+      ...(publicSyncWarning ? { publicSyncWarning } : {}),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Update failed";

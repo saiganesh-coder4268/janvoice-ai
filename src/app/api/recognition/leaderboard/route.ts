@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { SCORING_WEIGHTS, evaluateCivicContributions } from "@/lib/recognition/engine";
 import {
-  fetchAccessibleUserPrefsMap,
+  fetchAccessibleUserPrefsWithDiagnostics,
   fetchServerRecognitionInputs,
   resolveVerifiedCaller,
 } from "@/lib/recognition/serverData";
@@ -47,10 +47,11 @@ async function handleLeaderboardRequest(params: {
 
     const effectiveSource = allowSandboxMerge && caller?.isDemoCaller ? "demo" : dataSource;
 
-    const userPrefsMap = await fetchAccessibleUserPrefsMap(complaints, caller, {
-      avatarId: appliedAvatarId,
-      displayName: demoName,
-    });
+    const { userPrefsMap, publicProfilesBlocked } =
+      await fetchAccessibleUserPrefsWithDiagnostics(complaints, caller, {
+        avatarId: appliedAvatarId,
+        displayName: demoName,
+      });
 
     const result = evaluateCivicContributions({
       complaints,
@@ -64,6 +65,16 @@ async function handleLeaderboardRequest(params: {
       viewerUid,
     });
 
+    const auditWithDiagnostics = publicProfilesBlocked
+      ? {
+          ...result.audit,
+          publicProfilesBlocked: true,
+          integrityIssues: Array.from(
+            new Set([...(result.audit.integrityIssues || []), "publicProfiles_permission_denied"])
+          ),
+        }
+      : result.audit;
+
     const payload: RecognitionLeaderboardResponse = {
       ruleVersion: result.ruleVersion,
       generatedAt: new Date().toISOString(),
@@ -75,7 +86,7 @@ async function handleLeaderboardRequest(params: {
       allContributorsCount: result.contributors.length,
       currentUserSummary: result.currentUserSummary,
       recentActivity: result.recentActivity,
-      audit: result.audit,
+      audit: auditWithDiagnostics,
       scoringRulesSummary: {
         baseReport: SCORING_WEIGHTS.baseReport,
         completeness: SCORING_WEIGHTS.completeness,

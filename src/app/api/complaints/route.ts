@@ -12,7 +12,12 @@ import {
 import { getFirestoreDoc, setFirestoreDoc } from "@/lib/firebase/restServer";
 import { callGeminiStructuredJson } from "@/lib/gemini/client";
 import { heuristicStructureFallback } from "@/app/api/complaints/structure/route";
-import { invalidateRecognitionServerCache } from "@/lib/recognition/serverData";
+import {
+  computePublicNameForMode,
+  fetchAuthenticatedUserDoc,
+  invalidateRecognitionServerCache,
+  sanitizeDisplayText,
+} from "@/lib/recognition/serverData";
 import { AIAnalysis, Complaint } from "@/types";
 
 export const maxDuration = 60;
@@ -318,6 +323,38 @@ Context:
     }
   }
 
+  const callerDoc =
+    caller.idToken && !isDemoMode()
+      ? await fetchAuthenticatedUserDoc(caller.uid, caller.idToken)
+      : null;
+  const callerOptedPrivate =
+    callerDoc?.displayMode === "private" || callerDoc?.isPublicProfile === false;
+  const derivedAuthorName = (() => {
+    if (callerOptedPrivate) return "";
+    if (typeof body.authorName === "string") {
+      const cleaned = sanitizeDisplayText(body.authorName, 60);
+      if (cleaned.length >= 2 && !cleaned.includes("@")) return cleaned;
+    }
+    if (
+      callerDoc &&
+      callerDoc.profileSetup === "complete" &&
+      callerDoc.displayMode &&
+      callerDoc.displayMode !== "private"
+    ) {
+      return (
+        callerDoc.publicName ||
+        computePublicNameForMode({
+          displayMode: callerDoc.displayMode,
+          fullName: callerDoc.displayName || caller.displayName,
+        })
+      );
+    }
+    if (caller.isDemoCaller && caller.displayName) {
+      return caller.displayName.slice(0, 60);
+    }
+    return "";
+  })();
+
   const newComplaint: Complaint = {
     id: complaintId,
     title: finalTitle,
@@ -345,15 +382,15 @@ Context:
     imageURLs: cleanImages,
     voiceURL: cleanVoice,
     createdBy: caller.uid,
-    ...(typeof body.authorName === "string" && body.authorName.trim().length >= 2
-      ? { authorName: body.authorName.trim().slice(0, 60) }
-      : caller.displayName
-        ? { authorName: caller.displayName.slice(0, 60) }
-        : {}),
-    ...(typeof body.authorAvatarId === "string" && body.authorAvatarId.startsWith("game-avatar-")
+    ...(derivedAuthorName.length >= 2 ? { authorName: derivedAuthorName } : {}),
+    ...(!callerOptedPrivate &&
+    typeof body.authorAvatarId === "string" &&
+    body.authorAvatarId.startsWith("game-avatar-")
       ? { authorAvatarId: body.authorAvatarId.slice(0, 32) }
       : {}),
-    ...(typeof body.authorPublicUsername === "string" && body.authorPublicUsername.trim().length >= 2
+    ...(!callerOptedPrivate &&
+    typeof body.authorPublicUsername === "string" &&
+    body.authorPublicUsername.trim().length >= 2
       ? { authorPublicUsername: body.authorPublicUsername.trim().slice(0, 28) }
       : {}),
     createdAt: now,

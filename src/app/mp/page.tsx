@@ -3,10 +3,11 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { APIProvider, Map, AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
 import { Complaint } from "@/types";
-import { Lightbulb, MapPin, X, Info } from "lucide-react";
+import { Lightbulb, MapPin, X, Info, User as UserIcon } from "lucide-react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
+import { resolveComplaintReporterName, useMPReporterNames } from "@/lib/hooks/useMPReporterNames";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { computeLivePlatformStats } from "@/lib/complaints/stats";
 import { useI18n } from "@/lib/i18n/I18nContext";
@@ -64,6 +65,7 @@ export default function MPDashboard() {
   const { t } = useI18n();
   const { firebaseUser } = useAuth();
   const { complaints: rawComplaints, source, loading: complaintsLoading } = useLiveComplaints();
+  const reportersByUid = useMPReporterNames(rawComplaints);
   const { scopedComplaints } = computeLivePlatformStats(rawComplaints, {
     allowDemoIds: source === "demo",
   });
@@ -265,6 +267,15 @@ export default function MPDashboard() {
                 <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
                   <MapPin className="h-3 w-3 shrink-0 text-blue-600" /> {activeComplaint.location.address}
                 </p>
+                {(() => {
+                  const reporter = resolveComplaintReporterName(activeComplaint, reportersByUid);
+                  return reporter ? (
+                    <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
+                      <UserIcon className="h-3 w-3 shrink-0" />
+                      <span>{reporter}</span>
+                    </p>
+                  ) : null;
+                })()}
               </div>
 
               {activeComplaint.imageURLs && activeComplaint.imageURLs.length > 0 && (
@@ -388,9 +399,15 @@ export default function MPDashboard() {
                     <MapPin className="h-3 w-3 shrink-0 text-blue-600" />
                     {complaint.location.address}
                   </p>
-                  <div className="flex items-center justify-between mt-1 text-[11px]">
-                    <span className="text-muted-foreground">{t.common.ward} {complaint.location.ward}</span>
-                    <span className="font-bold text-foreground">{t.common.score}: {complaint.priorityScore}</span>
+                  <div className="flex items-center justify-between mt-1 text-[11px] gap-2">
+                    <span className="text-muted-foreground truncate">
+                      {t.common.ward} {complaint.location.ward}
+                      {(() => {
+                        const reporter = resolveComplaintReporterName(complaint, reportersByUid);
+                        return reporter ? ` · ${reporter}` : "";
+                      })()}
+                    </span>
+                    <span className="font-bold text-foreground shrink-0">{t.common.score}: {complaint.priorityScore}</span>
                   </div>
                 </div>
               </div>

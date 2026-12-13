@@ -4,7 +4,9 @@ import { createContext, useContext, useEffect, useState, useCallback } from "rea
 import {
   onAuthStateChanged,
   User as FirebaseUser,
+  getRedirectResult,
   signInWithPopup,
+  signInWithRedirect,
   GoogleAuthProvider,
   signOut,
   setPersistence,
@@ -16,6 +18,74 @@ import { auth, db } from "../firebase/config";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { User } from "../../types";
 import { DEMO_USER, DEMO_MP_USER, isDemoMode } from "../demo/demoData";
+import { useUIStore } from "@/store/useUIStore";
+
+export function formatFirebaseAuthError(err: unknown, flow: "google" | "email" = "google"): string {
+  const authErr = err as { code?: string; message?: string };
+  const code = authErr?.code || "";
+  const rawMessage = authErr?.message || "";
+
+  if (code === "auth/popup-blocked" || rawMessage.includes("popup-blocked")) {
+    return "Sign-in popup was blocked by your browser. Redirecting to Google Sign-In...";
+  }
+  if (
+    code === "auth/operation-not-allowed" ||
+    rawMessage.includes("PASSWORD_LOGIN_DISABLED") ||
+    rawMessage.includes("operation-not-allowed")
+  ) {
+    return flow === "email"
+      ? "Email/password sign-in is disabled in Firebase Console for this project. Use Google Sign-In instead."
+      : "Google Sign-In provider is disabled in Firebase Console.";
+  }
+  if (code === "auth/unauthorized-domain") {
+    return "This domain is not authorized in Firebase Authentication settings.";
+  }
+  if (
+    code === "auth/invalid-credential" ||
+    code === "auth/wrong-password" ||
+    code === "auth/user-not-found" ||
+    code === "auth/invalid-email"
+  ) {
+    return "Incorrect email or password. Please verify your credentials.";
+  }
+  if (code === "auth/too-many-requests") {
+    return "Too many sign-in attempts. Please wait a moment and try again.";
+  }
+  if (code === "auth/network-request-failed") {
+    return "Network error contacting Firebase Authentication. Check your internet connection.";
+  }
+  if (code === "auth/account-exists-with-different-credential") {
+    return "An account with this email already exists with a different sign-in provider.";
+  }
+  if (code === "auth/invalid-api-key" || code === "auth/internal-error") {
+    return "Firebase authentication configuration error. Verify project keys and try again.";
+  }
+
+  const cleaned = rawMessage
+    .replace(/^Firebase:\s*/i, "")
+    .replace(/\s*\(auth\/[^)]+\)\.?$/i, "")
+    .trim();
+  return cleaned || (flow === "email" ? "Sign-in failed. Please try again." : "Google sign-in failed. Please try again.");
+}
+
+function derivePublicNameForMode(
+  mode: User["displayMode"],
+  fullName: string,
+  explicitPublicName?: string
+): string {
+  if (!mode || mode === "private") return "";
+  if (mode === "nickname") return (explicitPublicName || "").trim().slice(0, 48);
+  const cleaned = fullName.trim().slice(0, 48);
+  if (!cleaned) return "";
+  if (mode === "first_initial") {
+    const parts = cleaned.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
+    }
+    return parts[0] || "";
+  }
+  return cleaned;
+}
 
 interface AuthContextType {
   user: User | null;
@@ -122,6 +192,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     try {
       setPersistence(auth, browserLocalPersistence).catch(() => {});
+      getRedirectResult(auth).catch((redirectErr) => {
+        if (cancelled) return;
+        const code = (redirectErr as { code?: string })?.code || "";
+        if (
+          code &&
+          code !== "auth/popup-closed-by-user" &&
+          code !== "auth/cancelled-popup-request"
+        ) {
+          setError(formatFirebaseAuthError(redirectErr, "google"));
+        }
+      });
     } catch {}
 
     const unsubscribe = onAuthStateChanged(
@@ -136,38 +217,38 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
               if (userDoc.exists()) {
                 const existing = userDoc.data() as User;
-                const publicProfileRef = doc(db, "publicProfiles", fbUser.uid);
-                let pubExisting: Partial<User> | null = null;
-                try {
-                  const pubSnap = await getDoc(publicProfileRef);
-                  if (pubSnap.exists()) {
-                    pubExisting = pubSnap.data() as Partial<User>;
-                  }
-                } catch {
-                  pubExisting = null;
-                }
-
-                // Backfill consent-first state: never auto-publish existing names without explicit consent
+                // Preserve existing consented visibility; never coerce `isPublicProfile: true` into `"private"`.
                 const hasCompletedSetup =
-                  existing.profileSetup === "complete" || pubExisting?.profileSetup === "complete";
+                  existing.profileSetup === "complete" ||
+                  existing.displayMode === "full_name" ||
+                  existing.displayMode === "first_initial" ||
+                  existing.displayMode === "nickname" ||
+                  existing.isPublicProfile === true;
                 const resolvedProfileSetup = hasCompletedSetup ? "complete" : "pending";
+                const resolvedName =
+                  (existing.name && existing.name.trim()) ||
+                  fbUser.displayName?.trim() ||
+                  fbUser.email?.split("@")[0] ||
+                  "Citizen";
                 const resolvedDisplayMode =
                   existing.displayMode ||
-                  pubExisting?.displayMode ||
-                  (existing.isPublicProfile === false ? "private" : "private");
+                  (existing.isPublicProfile === false ? "private" : hasCompletedSetup ? "full_name" : "private");
                 const resolvedPublicName =
                   resolvedDisplayMode === "private" || resolvedProfileSetup === "pending"
                     ? ""
-                    : existing.publicName || pubExisting?.publicName || "";
+                    : derivePublicNameForMode(resolvedDisplayMode, resolvedName, existing.publicName);
                 const resolvedIsPublic =
-                  resolvedProfileSetup === "complete" && resolvedDisplayMode !== "private"
-                    ? true
-                    : false;
+                  resolvedProfileSetup === "complete" && resolvedDisplayMode !== "private";
 
-                if (existing.profileSetup === undefined || existing.showActivityPublic === undefined) {
+                if (
+                  existing.profileSetup === undefined ||
+                  existing.showActivityPublic === undefined ||
+                  !existing.name
+                ) {
                   await setDoc(
                     userDocRef,
                     {
+                      name: resolvedName,
                       profileSetup: resolvedProfileSetup,
                       displayMode: resolvedDisplayMode,
                       publicName: resolvedPublicName,
@@ -178,14 +259,27 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                   ).catch(() => {});
                 }
 
-                setUser({
+                const resolvedUser: User = {
                   ...existing,
+                  name: resolvedName,
                   profileSetup: resolvedProfileSetup,
                   displayMode: resolvedDisplayMode,
                   publicName: resolvedPublicName,
                   isPublicProfile: resolvedIsPublic,
                   showActivityPublic: existing.showActivityPublic ?? true,
+                };
+                setUser(resolvedUser);
+                useUIStore.getState().setPublicProfileSettings({
+                  displayMode: resolvedDisplayMode,
+                  publicName: resolvedPublicName,
+                  profileSetup: resolvedProfileSetup,
+                  publicUsername: existing.publicUsername || "",
+                  isPublicProfile: resolvedIsPublic,
+                  showActivityPublic: existing.showActivityPublic ?? true,
                 });
+                if (existing.avatarId) {
+                  useUIStore.getState().setAvatar(existing.avatarId);
+                }
               } else {
                 const newUser: User = {
                   uid: fbUser.uid,
@@ -264,15 +358,31 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       await signInWithPopup(auth, provider);
     } catch (err: unknown) {
       const authErr = err as { code?: string; message?: string };
-      if (authErr?.code === "auth/popup-closed-by-user") return;
+      const code = authErr?.code || "";
+      if (
+        code === "auth/popup-closed-by-user" ||
+        code === "auth/cancelled-popup-request"
+      ) {
+        return;
+      }
+      if (
+        code === "auth/popup-blocked" ||
+        code === "auth/operation-not-supported-in-this-environment"
+      ) {
+        try {
+          await signInWithRedirect(auth, provider);
+          return;
+        } catch (redirectErr: unknown) {
+          setError(formatFirebaseAuthError(redirectErr, "google"));
+          return;
+        }
+      }
       if (isDemoMode()) {
         signInAsDemo("citizen");
         setError("Switched to Demo Mode (sandbox fallback active)");
         return;
       }
-      const message = authErr?.message || "Google sign-in failed. Please try again.";
-      setError(message);
-      throw new Error(message);
+      setError(formatFirebaseAuthError(err, "google"));
     }
   }, [signInAsDemo]);
 
@@ -291,14 +401,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     try {
       await signInWithEmailAndPassword(auth, normalized, password);
     } catch (err: unknown) {
-      const authErr = err as { code?: string; message?: string };
       // Demo credential fallback is strictly restricted to NEXT_PUBLIC_DEMO_MODE=true
       if (isDemoMode() && (normalized === "mp@vizag.gov.in" || normalized === "demo@vizag.gov.in")) {
         const role = normalized === "mp@vizag.gov.in" ? "mp" : "citizen";
         signInAsDemo(role);
         return;
       }
-      const message = authErr?.message || "Invalid email or password.";
+      const message = formatFirebaseAuthError(err, "email");
       setError(message);
       throw new Error(message);
     }
@@ -332,38 +441,63 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const updateName = useCallback(
     async (newName: string) => {
       if (!user) return;
-      setUser((prev) => (prev ? { ...prev, name: newName } : prev));
+      const trimmed = newName.trim();
+      if (!trimmed) return;
+      const nextPublicName =
+        user.displayMode === "full_name" || user.displayMode === "first_initial"
+          ? derivePublicNameForMode(user.displayMode, trimmed, user.publicName)
+          : user.publicName;
+      setUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              name: trimmed,
+              ...(nextPublicName !== undefined ? { publicName: nextPublicName } : {}),
+            }
+          : prev
+      );
+      if (nextPublicName !== undefined) {
+        useUIStore.getState().setPublicProfileSettings({ publicName: nextPublicName });
+      }
       if (typeof window !== "undefined" && isDemoMode()) {
-        const updated = { ...user, name: newName };
+        const updated = {
+          ...user,
+          name: trimmed,
+          ...(nextPublicName !== undefined ? { publicName: nextPublicName } : {}),
+        };
         localStorage.setItem("janvoice_demo_logged_in_user", JSON.stringify(updated));
       }
       if (auth?.currentUser) {
         try {
-          await updateProfile(auth.currentUser, { displayName: newName });
+          await updateProfile(auth.currentUser, { displayName: trimmed }).catch(() => {});
           if (db && typeof db.type === "string") {
             const userDocRef = doc(db, "users", auth.currentUser.uid);
-            await setDoc(userDocRef, { name: newName }, { merge: true });
-            if (
-              user.profileSetup === "complete" &&
-              (user.displayMode === "full_name" || user.displayMode === "first_initial")
-            ) {
-              const parts = newName.trim().split(/\s+/).filter(Boolean);
-              const computedPublic =
-                user.displayMode === "full_name"
-                  ? newName.trim().slice(0, 48)
-                  : parts.length > 1
-                  ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`
-                  : parts[0] || "";
-              const publicRef = doc(db, "publicProfiles", auth.currentUser.uid);
-              await setDoc(
-                publicRef,
-                {
-                  uid: auth.currentUser.uid,
-                  publicName: computedPublic,
-                  updatedAt: new Date(),
+            await setDoc(
+              userDocRef,
+              {
+                name: trimmed,
+                ...(nextPublicName !== undefined ? { publicName: nextPublicName } : {}),
+              },
+              { merge: true }
+            ).catch(() => {});
+          }
+          if (
+            user.profileSetup === "complete" &&
+            (user.displayMode === "full_name" || user.displayMode === "first_initial")
+          ) {
+            const token = await auth.currentUser.getIdToken().catch(() => null);
+            if (token) {
+              await fetch("/api/recognition/profile", {
+                method: "PATCH",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${token}`,
                 },
-                { merge: true }
-              ).catch(() => {});
+                body: JSON.stringify({
+                  displayMode: user.displayMode,
+                  publicName: nextPublicName || trimmed,
+                }),
+              }).catch(() => {});
             }
           }
         } catch {}
@@ -383,13 +517,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       if (auth?.currentUser && db && typeof db.type === "string") {
         try {
           const userDocRef = doc(db, "users", auth.currentUser.uid);
-          await setDoc(userDocRef, { avatarId }, { merge: true });
-          const publicRef = doc(db, "publicProfiles", auth.currentUser.uid);
-          await setDoc(
-            publicRef,
-            { uid: auth.currentUser.uid, avatarId, updatedAt: new Date() },
-            { merge: true }
-          ).catch(() => {});
+          await setDoc(userDocRef, { avatarId }, { merge: true }).catch(() => {});
         } catch {}
       }
     },

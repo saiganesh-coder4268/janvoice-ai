@@ -5,6 +5,7 @@ import { FileDown, Printer, Filter, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
+import { resolveComplaintReporterName, useMPReporterNames, ResolvedReporterInfo } from "@/lib/hooks/useMPReporterNames";
 import { Complaint } from "@/types";
 
 function escapeCsv(val: unknown): string {
@@ -12,16 +13,22 @@ function escapeCsv(val: unknown): string {
   return `"${s}"`;
 }
 
-function downloadComplaintsCsv(rows: Complaint[], filename: string) {
-  const header = ["ID", "Title", "Category", "Severity", "Priority Score", "Status", "Ward", "Address", "Created At"];
+function downloadComplaintsCsv(
+  rows: Complaint[],
+  filename: string,
+  reportersByUid: Record<string, ResolvedReporterInfo>
+) {
+  const header = ["ID", "Title", "Reporter", "Category", "Severity", "Priority Score", "Status", "Ward", "Address", "Created At"];
   const lines = [
     header.join(","),
     ...rows.map((c) => {
       const maybeDoc = c.createdAt as unknown as { toDate?: () => Date };
       const dt = maybeDoc?.toDate ? maybeDoc.toDate() : new Date(c.createdAt);
+      const reporter = resolveComplaintReporterName(c, reportersByUid) || "";
       return [
         escapeCsv(c.id || ""),
         escapeCsv(c.title),
+        escapeCsv(reporter),
         escapeCsv(c.category),
         escapeCsv(c.severity),
         escapeCsv(c.priorityScore),
@@ -49,6 +56,7 @@ const CATEGORY_KEYS = ["all", "roads", "sanitation", "electricity", "water"] as 
 export default function ReportsPage() {
   const { t } = useI18n();
   const { complaints } = useLiveComplaints();
+  const reportersByUid = useMPReporterNames(complaints);
   const [dateFilterIdx, setDateFilterIdx] = useState(1); // Last 30 Days
   const [wardFilter, setWardFilter] = useState("all");
   const [catFilterIdx, setCatFilterIdx] = useState(0); // All Categories
@@ -79,7 +87,7 @@ export default function ReportsPage() {
   }, [complaints, dateFilterIdx, wardFilter, catFilterIdx, referenceNow]);
 
   const handleExport = (rows: Complaint[], filename: string) => {
-    downloadComplaintsCsv(rows, filename);
+    downloadComplaintsCsv(rows, filename, reportersByUid);
     setExportNotice(`${t.mp.reports.exportedPrefix} ${rows.length} ${t.mp.reports.exportedRowsSuffix}`);
     setTimeout(() => setExportNotice(null), 4000);
   };
@@ -234,6 +242,7 @@ export default function ReportsPage() {
               <thead className="bg-muted/60 uppercase font-semibold border-b border-border">
                 <tr>
                   <th className="px-5 py-3">{t.mp.issues.colDetails}</th>
+                  <th className="px-5 py-3">Reporter</th>
                   <th className="px-5 py-3">{t.common.ward}</th>
                   <th className="px-5 py-3">{t.common.category}</th>
                   <th className="px-5 py-3 text-center">{t.common.score}</th>
@@ -244,6 +253,7 @@ export default function ReportsPage() {
                 {filtered.map((item) => (
                   <tr key={item.id}>
                     <td className="px-5 py-3 font-medium text-foreground">{item.title}</td>
+                    <td className="px-5 py-3">{resolveComplaintReporterName(item, reportersByUid) || "—"}</td>
                     <td className="px-5 py-3 font-mono">{item.location?.ward || "—"}</td>
                     <td className="px-5 py-3">{t.categoryLabels[item.category] || item.category}</td>
                     <td className="px-5 py-3 text-center font-mono font-bold text-foreground">

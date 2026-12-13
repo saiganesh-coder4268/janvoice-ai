@@ -3,6 +3,7 @@ import { db } from "@/lib/firebase/config";
 import { INITIAL_DEMO_COMPLAINTS, isDemoMode } from "@/lib/demo/demoData";
 import {
   listFirestoreCollection,
+  listFirestoreCollectionWithStatus,
   setFirestoreDoc,
 } from "@/lib/firebase/restServer";
 import { AIAnalysis, Complaint } from "@/types";
@@ -327,22 +328,27 @@ export async function fetchAuthenticatedUserDoc(
   }
 }
 
-export async function fetchAccessibleUserPrefsMap(
+export async function fetchAccessibleUserPrefsWithDiagnostics(
   complaints: Complaint[],
   caller: VerifiedCallerIdentity | null,
   callerAppliedOverrides?: { avatarId?: string | null; displayName?: string | null }
-): Promise<Record<string, PublicProfilePreferences>> {
+): Promise<{
+  userPrefsMap: Record<string, PublicProfilePreferences>;
+  publicProfilesBlocked: boolean;
+}> {
   const userPrefsMap: Record<string, PublicProfilePreferences> = {};
+  let publicProfilesBlocked = false;
 
   // Always consult privacy-safe `publicProfiles` (zero emails/phones/PII) so `displayMode`
   // & opt-outs are honored consistently for both anonymous and signed-in visitors.
   if (!isDemoMode()) {
-    const publicDocs = await listFirestoreCollection<PublicProfilePreferences>(
+    const publicRes = await listFirestoreCollectionWithStatus<PublicProfilePreferences>(
       "publicProfiles",
       300,
       caller?.idToken || null
     );
-    for (const doc of publicDocs) {
+    publicProfilesBlocked = publicRes.permissionDenied;
+    for (const doc of publicRes.docs) {
       const safePublicName = sanitizeDisplayText(String(doc.publicName || doc.displayName || ""), 48);
       userPrefsMap[doc.id] = {
         displayName: safePublicName || undefined,
@@ -358,7 +364,7 @@ export async function fetchAccessibleUserPrefsMap(
     }
   }
 
-  if (!caller) return userPrefsMap;
+  if (!caller) return { userPrefsMap, publicProfilesBlocked };
 
   const uniqueUids = new Set<string>();
   uniqueUids.add(caller.uid);
@@ -372,11 +378,16 @@ export async function fetchAccessibleUserPrefsMap(
   if (caller.idToken) {
     const callerOwnDoc = await fetchAuthenticatedUserDoc(caller.uid, caller.idToken);
     if (callerOwnDoc) {
+      const hasLegacyPublic =
+        callerOwnDoc.isPublicProfile === true ||
+        callerOwnDoc.displayMode === "full_name" ||
+        callerOwnDoc.displayMode === "first_initial" ||
+        callerOwnDoc.displayMode === "nickname";
       const resolvedMode: CommunityDisplayMode =
         callerOwnDoc.displayMode ||
-        (callerOwnDoc.isPublicProfile === false ? "private" : "private");
+        (callerOwnDoc.isPublicProfile === false ? "private" : hasLegacyPublic ? "full_name" : "private");
       const resolvedSetup: ProfileSetupStatus =
-        callerOwnDoc.profileSetup === "complete" ? "complete" : "pending";
+        callerOwnDoc.profileSetup === "complete" || hasLegacyPublic ? "complete" : "pending";
       const safeName =
         resolvedMode === "private" || resolvedSetup === "pending"
           ? ""
@@ -419,7 +430,20 @@ export async function fetchAccessibleUserPrefsMap(
       : baseCallerPref.avatarId || validLocalAvatar,
   };
 
-  return userPrefsMap;
+  return { userPrefsMap, publicProfilesBlocked };
+}
+
+export async function fetchAccessibleUserPrefsMap(
+  complaints: Complaint[],
+  caller: VerifiedCallerIdentity | null,
+  callerAppliedOverrides?: { avatarId?: string | null; displayName?: string | null }
+): Promise<Record<string, PublicProfilePreferences>> {
+  const res = await fetchAccessibleUserPrefsWithDiagnostics(
+    complaints,
+    caller,
+    callerAppliedOverrides
+  );
+  return res.userPrefsMap;
 }
 
 /**

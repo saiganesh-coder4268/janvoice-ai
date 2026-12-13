@@ -40,7 +40,7 @@ function ProfilePageContent() {
   const searchParams = useSearchParams();
   const contributorParam = searchParams.get("contributor")?.trim() || "";
 
-  const { user, firebaseUser, isDemo, signInWithGoogle, signInAsDemo, loading: authLoading } =
+  const { user, firebaseUser, isDemo, error: authError, signInWithGoogle, signInAsDemo, loading: authLoading } =
     useAuth();
   const { t } = useI18n();
   const r = t.recognition;
@@ -105,15 +105,19 @@ function ProfilePageContent() {
         if (cancelled) return;
         setData(res);
         setError(null);
-        if (res.isOwnProfile && res.contributor?.username) {
+      if (res.isOwnProfile) {
+        const syncedMode: CommunityDisplayMode =
+          res.displayMode || user?.displayMode || "private";
+        setDisplayModeInput(syncedMode);
+        if (syncedMode === "nickname") {
+          setNicknameInput(res.publicName || user?.publicName || "");
+        }
+        if (res.contributor?.username) {
           setUsernameInput(res.contributor.username.replace(/^@/, ""));
+        } else if (user?.publicUsername) {
+          setUsernameInput(user.publicUsername.replace(/^@/, ""));
         }
-        if (res.isOwnProfile && res.displayMode) {
-          setDisplayModeInput(res.displayMode);
-          if (res.displayMode === "nickname" && res.publicName) {
-            setNicknameInput(res.publicName);
-          }
-        }
+      }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -223,7 +227,11 @@ function ProfilePageContent() {
         );
       }
 
-      setSaveMessage("Profile preferences saved.");
+      if (res?.publicDirectorySynced === false && res?.publicSyncWarning) {
+        setSaveMessage(String(res.publicSyncWarning));
+      } else {
+        setSaveMessage("Profile preferences saved.");
+      }
       triggerReload();
     } catch (err) {
       setSaveError(
@@ -307,7 +315,7 @@ function ProfilePageContent() {
           <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
-              onClick={() => signInWithGoogle()}
+              onClick={() => void signInWithGoogle()}
               className="min-h-[44px] rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 transition-colors cursor-pointer"
             >
               Sign in with Google
@@ -328,6 +336,11 @@ function ProfilePageContent() {
               Explore Leaderboard
             </Link>
           </div>
+          {authError && (
+            <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+              {authError}
+            </p>
+          )}
         </div>
       </main>
     );

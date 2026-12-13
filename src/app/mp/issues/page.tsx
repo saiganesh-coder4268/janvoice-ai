@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { Complaint } from "@/types";
-import { Search, Clock, FileText } from "lucide-react";
+import { Search, Clock, FileText, User as UserIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isDemoMode } from "@/lib/demo/demoData";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { ComplaintTranslator } from "@/components/i18n/ComplaintTranslator";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
+import { resolveComplaintReporterName, useMPReporterNames } from "@/lib/hooks/useMPReporterNames";
 import {
   CivicCategoryArtwork,
   CivicPinGlyph,
@@ -17,6 +18,7 @@ import {
 export default function IssuesPage() {
   const { t } = useI18n();
   const { complaints, loading, updateStatus } = useLiveComplaints();
+  const reportersByUid = useMPReporterNames(complaints);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusError, setStatusError] = useState<string | null>(null);
 
@@ -174,11 +176,22 @@ export default function IssuesPage() {
                               compact
                             />
                           </div>
-                          <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
-                            <Clock className="h-3.5 w-3.5" />
-                            <span>
-                              {t.mp.issues.reportedOn} {dateStr}
+                          <div className="flex flex-wrap items-center gap-3 mt-2 text-xs text-muted-foreground">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Clock className="h-3.5 w-3.5" />
+                              <span>
+                                {t.mp.issues.reportedOn} {dateStr}
+                              </span>
                             </span>
+                            {(() => {
+                              const reporter = resolveComplaintReporterName(complaint, reportersByUid);
+                              return reporter ? (
+                                <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-foreground">
+                                  <UserIcon className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                                  <span>{reporter}</span>
+                                </span>
+                              ) : null;
+                            })()}
                           </div>
                         </td>
                         <td className="px-6 py-4">

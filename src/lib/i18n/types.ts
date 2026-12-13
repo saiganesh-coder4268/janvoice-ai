@@ -435,12 +435,19 @@ export interface TranslationDictionary {
     login: {
       title: string;
       subtitle: string;
+      continueWithGoogle: string;
+      orCredentials: string;
       quickAccessTitle: string;
       enterDemo: string;
       officialEmail: string;
       password: string;
       signInCredentials: string;
       signingIn: string;
+      emailDisabledHint: string;
+      roleRequiredTitle: string;
+      roleRequiredDesc: string;
+      signedInAsLabel: string;
+      switchAccount: string;
     };
   };
   myComplaints: {

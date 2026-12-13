@@ -128,6 +128,7 @@ export interface RecognitionAuditStats {
   evidenceBackedComplaints: number;
   totalAwardedPoints: number;
   hiddenPrivateContributors: number;
+  publicProfilesBlocked?: boolean;
   breakdownMismatchCount?: number;
   integrityIssues?: string[];
 }

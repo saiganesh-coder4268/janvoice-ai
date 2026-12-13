@@ -12,7 +12,7 @@ export function isSandboxDemoUid(uid: string): boolean {
   );
 }
 
-const FIREBASE_API_KEY = process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "";
+const FIREBASE_API_KEY = (process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "").trim();
 
 export interface AuthenticatedCaller {
   uid: string;

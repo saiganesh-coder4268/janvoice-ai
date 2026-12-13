@@ -12,7 +12,7 @@ import { CivicVerifiedSeal } from "@/components/icons/CivicIcons";
 
 export default function NotificationsPage() {
   const { t } = useI18n();
-  const { user, signInWithGoogle } = useAuth();
+  const { user, error: authError, signInWithGoogle } = useAuth();
   const { notifications, unreadCount, loading, markRead, markAllRead } = useUserNotifications();
   const [renderNowMs] = useState(() => Date.now());
 
@@ -96,6 +96,11 @@ export default function NotificationsPage() {
             >
               {t.common.signIn}
             </button>
+            {authError && (
+              <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400 max-w-md mx-auto">
+                {authError}
+              </p>
+            )}
           </div>
         ) : loading ? (
           <div className="flex justify-center py-20">

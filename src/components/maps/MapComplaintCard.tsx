@@ -200,7 +200,7 @@ function MapComplaintCardPanel({
   desktopPositionClass: string;
 }) {
   const { locale, t } = useI18n();
-  const { user, signInWithGoogle } = useAuth();
+  const { user, error: authError, signInWithGoogle } = useAuth();
   const { votedIds, voteCounts, pendingIds, toggleVote } = useCommunityVotes();
   const prefersReduced = useReducedMotion();
 
@@ -554,29 +554,36 @@ function MapComplaintCardPanel({
                   {supportFeedback && (
                     <div
                       role="status"
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200"
+                      className="flex flex-col gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200"
                     >
-                      <span>{supportFeedback.message}</span>
-                      {supportFeedback.needsAuth ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSupportFeedback(null);
-                            void signInWithGoogle();
-                          }}
-                          className="min-h-[44px] md:min-h-[28px] px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                        >
-                          {t.common.signIn}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => void handleSupportClick()}
-                          className="inline-flex items-center gap-1 min-h-[44px] md:min-h-[28px] px-2 py-1 rounded-md border border-amber-600/30 bg-card hover:bg-muted font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                        >
-                          <RotateCcw className="w-3 h-3" />
-                          <span>{t.mapCard.retry}</span>
-                        </button>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>{supportFeedback.message}</span>
+                        {supportFeedback.needsAuth ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSupportFeedback(null);
+                              void signInWithGoogle();
+                            }}
+                            className="min-h-[44px] md:min-h-[28px] px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                          >
+                            {t.common.signIn}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void handleSupportClick()}
+                            className="inline-flex items-center gap-1 min-h-[44px] md:min-h-[28px] px-2 py-1 rounded-md border border-amber-600/30 bg-card hover:bg-muted font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>{t.mapCard.retry}</span>
+                          </button>
+                        )}
+                      </div>
+                      {authError && supportFeedback.needsAuth && (
+                        <p className="text-[11px] font-medium text-red-700 dark:text-red-300">
+                          {authError}
+                        </p>
                       )}
                     </div>
                   )}

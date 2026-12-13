@@ -89,7 +89,7 @@ export default function ProfileHeader() {
         </div>
       ) : (
         <h2 className="text-xl font-bold text-foreground mb-1 flex items-center gap-2 group">
-          {user?.name || "Anonymous User"}
+          {user?.name?.trim() || user?.email?.split("@")[0] || "Civic Contributor"}
         </h2>
       )}
       

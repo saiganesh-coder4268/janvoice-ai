@@ -329,19 +329,11 @@ export function DynamicUtilityIsland({
               </button>
             ) : (
               <div className="hidden sm:flex items-center gap-1.5">
-                {authError && (
-                  <span
-                    className="hidden xl:inline text-[11px] text-red-600 max-w-[130px] truncate px-1"
-                    title={authError}
-                  >
-                    {authError}
-                  </span>
-                )}
                 <button
                   type="button"
                   onClick={() => {
                     clearError();
-                    signInWithGoogle();
+                    void signInWithGoogle();
                   }}
                   className="h-8 text-xs font-semibold bg-foreground text-background hover:opacity-90 active:scale-[0.98] px-3 rounded-[10px] transition-all cursor-pointer whitespace-nowrap"
                 >
@@ -371,6 +363,24 @@ export function DynamicUtilityIsland({
             )}
           </div>
         </div>
+
+        {/* Floating Dismissible Auth Error Banner (visible across all viewports) */}
+        {authError && (
+          <div
+            role="alert"
+            className="absolute right-0 top-[calc(100%+8px)] w-72 sm:w-80 rounded-[12px] border border-red-500/35 bg-card/95 backdrop-blur-md px-3 py-2.5 text-xs text-red-700 dark:text-red-300 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.2)] flex items-start justify-between gap-2 z-[96]"
+          >
+            <span className="leading-snug">{authError}</span>
+            <button
+              type="button"
+              onClick={clearError}
+              aria-label={t.common.close}
+              className="p-0.5 rounded text-muted-foreground hover:text-foreground shrink-0 cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Attached Dynamic Drop Trays (anchored flush underneath the utility island) */}
         <AnimatePresence>

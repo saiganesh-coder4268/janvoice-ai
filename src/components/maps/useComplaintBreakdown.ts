@@ -85,8 +85,8 @@ async function fetchAiAnalysisBreakdown(
   const existingPromise = inFlightRequests.get(complaintId);
   if (existingPromise) return existingPromise;
 
-  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
-  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
+  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim();
+  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim();
 
   if (!projectId || !apiKey || isDemoMode()) {
     const res: CachedBreakdownEntry = { status: "missing" };

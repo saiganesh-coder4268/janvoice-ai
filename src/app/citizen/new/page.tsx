@@ -81,8 +81,9 @@ function generateIdKey(): string {
 }
 
 function NewComplaintContent() {
-  const { user, firebaseUser, isDemo, signInWithGoogle, signInAsDemo } = useAuth();
-  const { selectedAvatarId, publicUsername, isPublicProfile } = useUIStore();
+  const { user, firebaseUser, isDemo, error: authError, signInWithGoogle, signInAsDemo } = useAuth();
+  const { selectedAvatarId, publicUsername, isPublicProfile, displayMode, publicName, profileSetup } =
+    useUIStore();
   const { locale, t } = useI18n();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -520,6 +521,29 @@ function NewComplaintContent() {
         }
       }
 
+      const effectiveSetup = user.profileSetup || profileSetup;
+      const effectiveMode = user.displayMode || displayMode;
+      const effectiveIsPublic =
+        effectiveSetup === "complete" &&
+        effectiveMode !== "private" &&
+        (user.isPublicProfile ?? isPublicProfile);
+
+      const consentedAuthorName = (() => {
+        if (!effectiveIsPublic) return "";
+        const stored = (user.publicName || publicName || "").trim();
+        if (effectiveMode === "nickname") return stored;
+        if (stored && stored.length >= 2) return stored;
+        const full = (user.name || "").trim();
+        if (!full || full.includes("@")) return "";
+        if (effectiveMode === "first_initial") {
+          const parts = full.split(/\s+/).filter(Boolean);
+          return parts.length >= 2
+            ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`
+            : parts[0] || "";
+        }
+        return full;
+      })();
+
       const payload = {
         description: data.description.trim(),
         ...(originalTranscript ? { originalTranscript } : {}),
@@ -541,9 +565,9 @@ function NewComplaintContent() {
         },
         idempotencyKey: idempotencyKeyRef.current,
         createdBy: user.uid,
-        ...(isPublicProfile && user.name && user.name.trim().length >= 2
+        ...(consentedAuthorName.length >= 2
           ? {
-              authorName: user.name.trim(),
+              authorName: consentedAuthorName,
               authorAvatarId: selectedAvatarId,
               ...(publicUsername ? { authorPublicUsername: publicUsername } : {}),
             }
@@ -603,13 +627,20 @@ function NewComplaintContent() {
       </div>
 
       {!user && (
-        <div className="mb-6 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-amber-900 dark:text-amber-200">
-            Sign in with your account to record voice audio, upload evidence, and submit verified reports.
-          </p>
-          <Button type="button" size="sm" onClick={() => void signInWithGoogle()}>
-            {t.common.signIn}
-          </Button>
+        <div className="mb-6 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-amber-900 dark:text-amber-200">
+              Sign in with your account to record voice audio, upload evidence, and submit verified reports.
+            </p>
+            <Button type="button" size="sm" onClick={() => void signInWithGoogle()}>
+              {t.common.signIn}
+            </Button>
+          </div>
+          {authError && (
+            <p role="alert" className="text-xs font-medium text-red-700 dark:text-red-300">
+              {authError}
+            </p>
+          )}
         </div>
       )}
 

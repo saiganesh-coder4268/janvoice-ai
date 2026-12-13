@@ -162,7 +162,7 @@ export function HomeNav() {
                     onClick={() => {
                       setMobileOpen(false);
                       clearError();
-                      signInWithGoogle();
+                      void signInWithGoogle();
                     }}
                     className="w-full text-xs font-semibold text-background bg-foreground px-3.5 py-2.5 rounded-[10px] cursor-pointer"
                   >

@@ -4,14 +4,19 @@ import { getFirestore, Firestore } from "firebase/firestore";
 import { getStorage, FirebaseStorage } from "firebase/storage";
 import { isDemoMode } from "../demo/demoData";
 
+const envStr = (value: string | undefined, fallback?: string): string => {
+  const trimmed = value?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : fallback || "";
+};
+
 const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "AIzaSyDummyDemoKeyForBuildWithoutEnv123",
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "janvoice-demo.firebaseapp.com",
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "janvoice-demo",
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "janvoice-demo.firebasestorage.app",
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "1234567890",
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "1:1234567890:web:demoappid12345",
-  measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
+  apiKey: envStr(process.env.NEXT_PUBLIC_FIREBASE_API_KEY, "AIzaSyDummyDemoKeyForBuildWithoutEnv123"),
+  authDomain: envStr(process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN, "janvoice-demo.firebaseapp.com"),
+  projectId: envStr(process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID, "janvoice-demo"),
+  storageBucket: envStr(process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET, "janvoice-demo.firebasestorage.app"),
+  messagingSenderId: envStr(process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID, "1234567890"),
+  appId: envStr(process.env.NEXT_PUBLIC_FIREBASE_APP_ID, "1:1234567890:web:demoappid12345"),
+  measurementId: envStr(process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID) || undefined,
 };
 
 let app: FirebaseApp;

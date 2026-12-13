@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { ComplaintCategory } from "@/types";
-import { Clock, CheckCircle, FileText, Plus, Radio, ThumbsUp } from "lucide-react";
+import { Clock, CheckCircle, FileText, Plus, Radio, ThumbsUp, User as UserIcon } from "lucide-react";
 import { isDemoMode } from "@/lib/demo/demoData";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { ComplaintTranslator } from "@/components/i18n/ComplaintTranslator";
@@ -296,9 +296,19 @@ function CitizenDashboardContent() {
                         )}
                       </button>
                     </div>
-                    <div className="flex items-center text-xs text-muted-foreground gap-2">
-                      <Clock className="h-3.5 w-3.5 shrink-0" />
-                      <span>{formattedDate}</span>
+                    <div className="flex flex-wrap items-center justify-between text-xs text-muted-foreground gap-2">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Clock className="h-3.5 w-3.5 shrink-0" />
+                        <span>{formattedDate}</span>
+                      </span>
+                      {complaint.authorName &&
+                        complaint.authorName.trim().length >= 2 &&
+                        !complaint.authorName.includes("@") && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-foreground/85 truncate max-w-[160px]">
+                            <UserIcon className="h-3 w-3 shrink-0 text-blue-600 dark:text-blue-400" />
+                            <span className="truncate">{complaint.authorName.trim()}</span>
+                          </span>
+                        )}
                     </div>
                   </div>
                 </div>

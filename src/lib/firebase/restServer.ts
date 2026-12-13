@@ -1,4 +1,4 @@
-const FIREBASE_PROJECT_ID = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "";
+const FIREBASE_PROJECT_ID = (process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "").trim();
 
 function isConfiguredProject(): boolean {
   return Boolean(FIREBASE_PROJECT_ID && FIREBASE_PROJECT_ID !== "janvoice-demo");
@@ -253,12 +253,20 @@ export async function queryFirestoreCollection<T = Record<string, unknown>>(
   }
 }
 
-export async function listFirestoreCollection<T = Record<string, unknown>>(
+export interface CollectionListResult<T> {
+  docs: Array<T & { id: string }>;
+  httpStatus: number;
+  permissionDenied: boolean;
+}
+
+export async function listFirestoreCollectionWithStatus<T = Record<string, unknown>>(
   collectionName: string,
   pageSize = 300,
   idToken?: string | null
-): Promise<Array<T & { id: string }>> {
-  if (!isConfiguredProject()) return [];
+): Promise<CollectionListResult<T>> {
+  if (!isConfiguredProject()) {
+    return { docs: [], httpStatus: 0, permissionDenied: false };
+  }
   try {
     const res = await fetch(`${baseDocUrl(collectionName)}?pageSize=${pageSize}`, {
       headers: buildAuthHeaders(idToken),
@@ -269,12 +277,16 @@ export async function listFirestoreCollection<T = Record<string, unknown>>(
       if (res.status >= 400 && res.status !== 404) {
         console.warn(`[FirestoreREST] GET ${collectionName} returned HTTP ${res.status}`);
       }
-      return [];
+      return {
+        docs: [],
+        httpStatus: res.status,
+        permissionDenied: res.status === 401 || res.status === 403,
+      };
     }
     const json = (await res.json()) as {
       documents?: Array<{ name?: string; fields?: Record<string, Record<string, unknown>> }>;
     };
-    return (json.documents || [])
+    const docs = (json.documents || [])
       .map((docItem) => {
         const id = docItem.name?.split("/").pop() || "";
         return {
@@ -283,7 +295,17 @@ export async function listFirestoreCollection<T = Record<string, unknown>>(
         };
       })
       .filter((d) => Boolean(d.id));
+    return { docs, httpStatus: res.status, permissionDenied: false };
   } catch {
-    return [];
+    return { docs: [], httpStatus: 0, permissionDenied: false };
   }
+}
+
+export async function listFirestoreCollection<T = Record<string, unknown>>(
+  collectionName: string,
+  pageSize = 300,
+  idToken?: string | null
+): Promise<Array<T & { id: string }>> {
+  const result = await listFirestoreCollectionWithStatus<T>(collectionName, pageSize, idToken);
+  return result.docs;
 }
