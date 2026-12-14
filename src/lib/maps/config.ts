@@ -38,13 +38,25 @@ export function useGoogleMapsFailureGuard(
   } | null>(null);
   const [readyState, setReadyState] = useState<{ key: string; token: string } | null>(null);
   const failedRef = useRef(false);
+  const readyStateRef = useRef<{ key: string; token: string } | null>(null);
+  const readyTimerRef = useRef<number | null>(null);
+
+  const clearReadyTimer = useCallback(() => {
+    if (readyTimerRef.current !== null && typeof window !== "undefined") {
+      window.clearTimeout(readyTimerRef.current);
+      readyTimerRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     failedRef.current = !apiKey;
+    readyStateRef.current = null;
+    clearReadyTimer();
     if (!apiKey || typeof window === "undefined") return;
 
     const triggerFail = (reason: MapFailureReason) => {
       failedRef.current = true;
+      clearReadyTimer();
       setDetectedReason((prev) =>
         prev?.key === routeKey && prev.reason ? prev : { key: routeKey, reason }
       );
@@ -84,34 +96,57 @@ export function useGoogleMapsFailureGuard(
 
     return () => {
       observer.disconnect();
+      clearReadyTimer();
       timers.forEach((id) => window.clearTimeout(id));
       if (win.gm_authFailure !== prevAuthFailure) {
         win.gm_authFailure = prevAuthFailure;
       }
     };
-  }, [apiKey, containerRef, routeKey]);
+  }, [apiKey, clearReadyTimer, containerRef, routeKey]);
 
   const markRuntimeFailure = useCallback(() => {
     failedRef.current = true;
+    clearReadyTimer();
     setDetectedReason({ key: routeKey, reason: "runtime_error" });
-  }, [routeKey]);
+  }, [clearReadyTimer, routeKey]);
 
   const markTilesLoaded = useCallback(
     (token = "default") => {
-      if (failedRef.current) return;
-      const root = containerRef.current;
-      if (root?.querySelector(".gm-err-container, .gm-err-title, .gm-err-message")) {
-        failedRef.current = true;
-        setDetectedReason((prev) =>
-          prev?.key === routeKey && prev.reason ? prev : { key: routeKey, reason: "error_overlay" }
-        );
+      if (failedRef.current || typeof window === "undefined") return;
+      if (readyStateRef.current?.key === routeKey && readyStateRef.current.token === token) {
         return;
       }
-      setReadyState((prev) =>
-        prev?.key === routeKey && prev.token === token ? prev : { key: routeKey, token }
-      );
+      clearReadyTimer();
+
+      const verifyAndArm = (attemptsLeft: number) => {
+        if (failedRef.current) return;
+        const root = containerRef.current;
+        if (root?.querySelector(".gm-err-container, .gm-err-title, .gm-err-message")) {
+          failedRef.current = true;
+          setDetectedReason((prev) =>
+            prev?.key === routeKey && prev.reason ? prev : { key: routeKey, reason: "error_overlay" }
+          );
+          return;
+        }
+        // Google Maps fires an initial tilesloaded before AuthenticationService finishes on blocked
+        // URLs; only mount AdvancedMarkers once rendered map surface (canvas/img) is present after auth settles.
+        const hasRenderedSurface = Boolean(root?.querySelector(".gm-style canvas, .gm-style img"));
+        if (hasRenderedSurface) {
+          const next = { key: routeKey, token };
+          readyStateRef.current = next;
+          setReadyState((prev) =>
+            prev?.key === routeKey && prev.token === token ? prev : next
+          );
+          return;
+        }
+        if (attemptsLeft > 0) {
+          readyTimerRef.current = window.setTimeout(() => verifyAndArm(attemptsLeft - 1), 300);
+        }
+      };
+
+      readyTimerRef.current = window.setTimeout(() => verifyAndArm(10), 750);
     },
-    [containerRef, routeKey]
+    [clearReadyTimer, containerRef, routeKey]
   );
 
   const failedReason: MapFailureReason = !apiKey
