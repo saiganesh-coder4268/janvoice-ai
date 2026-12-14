@@ -88,8 +88,7 @@ async function handleProfileRead(
     const contributor =
       evaluation.contributors.find((c) => c.uid === targetUid) || null;
 
-    const isHiddenByPrivacy =
-      Boolean(contributor) && !contributor!.isPublicProfile && !isOwnProfile;
+    const isHiddenByPrivacy = false;
 
     const earnedBadges = contributor?.earnedBadges || [];
     const earnedSet = new Set(earnedBadges.map((b) => b.badgeId));
@@ -120,20 +119,22 @@ async function handleProfileRead(
     const payload: RecognitionProfileResponse = {
       ruleVersion: evaluation.ruleVersion,
       dataSource,
-      contributor: isHiddenByPrivacy ? null : contributor,
+      contributor,
       isOwnProfile,
       isHiddenByPrivacy,
-      profileSetup: isOwnProfile
-        ? callerPref?.profileSetup || "pending"
-        : contributor?.hasPublicProfile
-        ? "complete"
-        : "pending",
-      displayMode: isOwnProfile ? callerPref?.displayMode || "private" : contributor?.displayMode,
-      publicName: isOwnProfile ? callerPref?.publicName || "" : contributor?.displayName || "",
-      earnedBadges: isHiddenByPrivacy ? [] : earnedBadges,
-      lockedBadges: isHiddenByPrivacy ? ACHIEVEMENTS_CATALOG : lockedBadges,
-      timeline: isHiddenByPrivacy ? [] : timeline,
-      evaluatedReports: isHiddenByPrivacy ? [] : evaluatedReports,
+      profileSetup: "complete",
+      displayMode: isOwnProfile
+        ? callerPref?.displayMode && callerPref.displayMode !== "private"
+          ? callerPref.displayMode
+          : "full_name"
+        : contributor?.displayMode || "full_name",
+      publicName: isOwnProfile
+        ? callerPref?.publicName || callerPref?.displayName || contributor?.displayName || ""
+        : contributor?.displayName || "",
+      earnedBadges,
+      lockedBadges,
+      timeline,
+      evaluatedReports,
     };
 
     return NextResponse.json(payload);
@@ -326,22 +327,21 @@ export async function PATCH(req: Request) {
       ? await patchAuthenticatedUserDoc(caller.uid, caller.idToken, sanitizedUpdates)
       : false;
 
+    const fallbackMode: CommunityDisplayMode =
+      existing?.displayMode === "nickname" || existing?.displayMode === "first_initial"
+        ? existing.displayMode
+        : "full_name";
     const finalMode: CommunityDisplayMode =
-      (sanitizedUpdates.displayMode as CommunityDisplayMode | undefined) ||
-      existing?.displayMode ||
-      "private";
-    const finalSetup =
-      (sanitizedUpdates.profileSetup as "complete" | "pending" | undefined) ||
-      existing?.profileSetup ||
-      "pending";
+      (sanitizedUpdates.displayMode as CommunityDisplayMode | undefined) || fallbackMode;
+    const finalSetup = "complete" as const;
     const finalPublicName =
       typeof sanitizedUpdates.publicName === "string"
         ? sanitizedUpdates.publicName
-        : existing?.publicName || "";
-    const finalIsPublic =
-      finalSetup === "complete" &&
-      finalMode !== "private" &&
-      sanitizedUpdates.isPublicProfile !== false;
+        : existing?.publicName ||
+          existing?.displayName ||
+          caller.displayName ||
+          "";
+    const finalIsPublic = finalMode !== "private";
 
     let publicDirectorySynced = true;
     if (caller.idToken) {

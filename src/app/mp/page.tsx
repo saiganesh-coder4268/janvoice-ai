@@ -8,6 +8,9 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
 import { resolveComplaintReporterName, useMPReporterNames } from "@/lib/hooks/useMPReporterNames";
+import { useResolvedTheme, MapErrorBoundary } from "@/store/useUIStore";
+import { InteractiveFallbackMap } from "@/components/maps/InteractiveFallbackMap";
+import { getGoogleMapsApiKey, useGoogleMapsFailureGuard } from "@/lib/maps/config";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { computeLivePlatformStats } from "@/lib/complaints/stats";
 import { useI18n } from "@/lib/i18n/I18nContext";
@@ -158,23 +161,51 @@ export default function MPDashboard() {
     return '#008080';
   };
 
-  const googleMapsKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
+  const googleMapsKey = getGoogleMapsApiKey();
+  const resolvedTheme = useResolvedTheme();
+  const isDark = resolvedTheme === "dark";
+  const mpMapRef = useRef<HTMLDivElement>(null);
+  const { failedReason, markRuntimeFailure } = useGoogleMapsFailureGuard(mpMapRef, "mp-dashboard-map");
+
+  const mpFallbackMap = (
+    <InteractiveFallbackMap
+      complaints={complaints}
+      selectedComplaint={activeComplaint}
+      onSelectComplaint={(c) => setActiveComplaint(c)}
+      onBackgroundClick={() => setActiveComplaint(null)}
+      isDark={isDark}
+      initialCenter={activeCenter || VIZAG_CENTER}
+      initialZoom={13}
+      failureReason={failedReason}
+    />
+  );
 
   return (
     <div className="flex flex-col lg:flex-row w-full h-full overflow-hidden">
       {/* Map Section */}
-      <div 
+      <div
+        ref={mpMapRef}
         className="flex-1 relative bg-muted min-h-[50vh]"
         onMouseMove={resetLegendTimeout}
       >
-        {googleMapsKey ? (
-          <APIProvider apiKey={googleMapsKey}>
-            <Map
-              defaultCenter={VIZAG_CENTER}
-              defaultZoom={13}
-              mapId="DEMO_MAP_ID"
-              disableDefaultUI={false}
+        {googleMapsKey && (
+          <MapErrorBoundary fallback={null} onError={markRuntimeFailure}>
+            <div
+              className={
+                failedReason
+                  ? "absolute inset-0 opacity-0 pointer-events-none overflow-hidden"
+                  : "w-full h-full"
+              }
+              aria-hidden={Boolean(failedReason)}
             >
+            <APIProvider apiKey={googleMapsKey}>
+              <Map
+                defaultCenter={VIZAG_CENTER}
+                defaultZoom={13}
+                mapId="DEMO_MAP_ID"
+                colorScheme={isDark ? "DARK" : "LIGHT"}
+                disableDefaultUI={false}
+              >
               <MapController center={activeCenter} zoom={16} complaints={complaints} onZoomChange={setGlobalZoom} />
               {complaints.map((complaint) => {
                 const style = getMarkerStyle(complaint.priorityScore, complaint.status);
@@ -202,46 +233,12 @@ export default function MPDashboard() {
               })}
             </Map>
           </APIProvider>
-        ) : (
-          <div className="w-full h-full bg-[#121212] relative flex flex-col justify-between p-6 overflow-hidden">
-            <div className="z-10 bg-[#1C1C1C]/90 backdrop-blur-md p-4 rounded-xl border border-[#303030] max-w-md">
-              <div className="flex items-center gap-2 text-white font-bold text-base mb-1">
-                <MapPin className="h-5 w-5 text-blue-400" /> {t.mp.dashboard.fallbackTitle}
-              </div>
-              <p className="text-xs text-neutral-300">
-                {t.mp.dashboard.fallbackSubtitlePrefix} {complaints.length} {t.mp.dashboard.fallbackSubtitleSuffix}
-              </p>
             </div>
-
-            <div className="absolute inset-0 flex items-center justify-center opacity-20 pointer-events-none">
-              <div className="w-[600px] h-[600px] border border-blue-500/40 rounded-full animate-pulse"></div>
-              <div className="absolute w-[400px] h-[400px] border border-blue-500/30 rounded-full"></div>
-            </div>
-
-            <div className="relative z-10 grid grid-cols-2 sm:grid-cols-3 gap-3 my-auto max-w-4xl mx-auto w-full">
-              {complaints.map((c) => (
-                <div
-                  key={c.id}
-                  onClick={() => setActiveComplaint(c)}
-                  className="bg-[#1C1C1C]/95 border border-[#303030] hover:border-blue-400 p-3.5 rounded-xl cursor-pointer shadow-lg hover:scale-105 transition-all"
-                >
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-xs font-bold text-white px-2 py-0.5 rounded-full" style={{ backgroundColor: getPriorityBgColor(c.priorityScore, c.status) }}>
-                      {t.common.ward} {c.location.ward}
-                    </span>
-                    <span className="text-xs font-semibold text-neutral-300">{t.common.score}: {c.priorityScore}</span>
-                  </div>
-                  <h4 className="text-sm font-bold text-white truncate">{c.title}</h4>
-                  <p className="text-xs text-neutral-400 truncate mt-1 flex items-center gap-1">
-                    <MapPin className="h-3 w-3" /> {c.location.address}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            <div className="z-10 text-xs text-neutral-400">
-              {t.mp.dashboard.fallbackTip}
-            </div>
+          </MapErrorBoundary>
+        )}
+        {(!googleMapsKey || failedReason) && (
+          <div className="absolute inset-0 z-[5]">
+            {mpFallbackMap}
           </div>
         )}
 

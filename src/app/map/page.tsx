@@ -10,9 +10,14 @@ import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
 import { MapErrorBoundary, useDisposableMapTheme, useResolvedTheme } from "@/store/useUIStore";
 import { MapComplaintCard } from "@/components/maps/MapComplaintCard";
 import { getJanVoiceMarkerStyle } from "@/components/maps/markerStyle";
+import { InteractiveFallbackMap } from "@/components/maps/InteractiveFallbackMap";
+import {
+  getGoogleMapId,
+  getGoogleMapsApiKey,
+  useGoogleMapsFailureGuard,
+} from "@/lib/maps/config";
 
 const VIZAG_CENTER = { lat: 17.6868, lng: 83.2185 };
-const DEFAULT_MAP_ID = "DEMO_PUBLIC_MAP_ID";
 
 function MapController({
   complaints,
@@ -130,8 +135,11 @@ export default function PublicMapPage() {
   const [showLegend, setShowLegend] = useState(true);
   const legendTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const pinRefs = useRef<Map<string, HTMLButtonElement>>(new globalThis.Map());
+  const mapHostRef = useRef<HTMLElement>(null);
   const lastPinClickMsRef = useRef(0);
   const lastSelectedPinKeyRef = useRef<string | null>(null);
+  const apiKey = getGoogleMapsApiKey();
+  const { failedReason, markRuntimeFailure } = useGoogleMapsFailureGuard(mapHostRef, "public-map-page");
 
   const handleBeforeRemount = useCallback(() => {
     setMountCamera(cameraRef.current);
@@ -208,10 +216,23 @@ export default function PublicMapPage() {
 
   const isDarkMap = mountedTheme === "dark";
   const targetIsDark = resolvedTheme === "dark";
-  const activeMapId = isDarkMap
-    ? process.env.NEXT_PUBLIC_GOOGLE_MAP_ID || DEFAULT_MAP_ID
-    : DEFAULT_MAP_ID;
+  const activeMapId = getGoogleMapId(isDarkMap);
   const activePinKey = activeComplaint ? activeComplaint.id || activeComplaint.title : null;
+
+  const fallbackElement = (
+    <InteractiveFallbackMap
+      complaints={complaints}
+      selectedComplaint={activeComplaint}
+      onSelectComplaint={selectComplaint}
+      onBackgroundClick={() => {
+        if (activeComplaint) handleCloseCard(true);
+      }}
+      isDark={targetIsDark}
+      initialCenter={VIZAG_CENTER}
+      initialZoom={13}
+      failureReason={failedReason}
+    />
+  );
 
   return (
     <div
@@ -222,12 +243,22 @@ export default function PublicMapPage() {
       <TopBar />
 
       <main
+        ref={mapHostRef}
         className={`flex-1 relative ${targetIsDark ? "bg-[#1a232e]" : "bg-[#eaeef3]"}`}
         onMouseMove={resetLegendTimeout}
         onMouseLeave={() => setShowLegend(false)}
       >
-        <MapErrorBoundary>
-          <APIProvider apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || ""}>
+        {apiKey && (
+        <MapErrorBoundary fallback={null} onError={markRuntimeFailure}>
+          <div
+            className={
+              failedReason
+                ? "absolute inset-0 opacity-0 pointer-events-none overflow-hidden"
+                : "w-full h-full"
+            }
+            aria-hidden={Boolean(failedReason)}
+          >
+          <APIProvider apiKey={apiKey}>
             {mountedTheme ? (
             <Map
               key={mountedTheme}
@@ -332,7 +363,14 @@ export default function PublicMapPage() {
             />
           )}
           </APIProvider>
+          </div>
         </MapErrorBoundary>
+        )}
+        {(!apiKey || failedReason) && (
+          <div className="absolute inset-0 z-[5]">
+            {fallbackElement}
+          </div>
+        )}
 
         {/* Accessible Map Issue Dialog / Mobile Bottom Sheet */}
         <MapComplaintCard

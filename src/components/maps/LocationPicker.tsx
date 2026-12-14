@@ -1,10 +1,13 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { APIProvider, AdvancedMarker, Map } from "@vis.gl/react-google-maps";
 import { AlertTriangle, CheckCircle2, Loader2, MapPin, Navigation, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LocationSource } from "@/types";
+import { useResolvedTheme, MapErrorBoundary } from "@/store/useUIStore";
+import { InteractiveFallbackMap } from "@/components/maps/InteractiveFallbackMap";
+import { getGoogleMapsApiKey, useGoogleMapsFailureGuard } from "@/lib/maps/config";
 
 export interface SelectedLocationState {
   lat: number | null;
@@ -52,7 +55,11 @@ export function LocationPicker({
   const [manualLat, setManualLat] = useState("");
   const [manualLng, setManualLng] = useState("");
 
-  const mapsApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
+  const mapsApiKey = getGoogleMapsApiKey();
+  const resolvedTheme = useResolvedTheme();
+  const isDark = resolvedTheme === "dark";
+  const pickerMapRef = useRef<HTMLDivElement>(null);
+  const { failedReason, markRuntimeFailure } = useGoogleMapsFailureGuard(pickerMapRef, "location-picker");
 
   const reverseGeocode = useCallback(
     async (lat: number, lng: number) => {
@@ -309,55 +316,92 @@ export function LocationPicker({
       )}
 
       {/* Interactive Pin Map (click or drag marker to fine-tune exact issue location) */}
-      {mapsApiKey ? (
-        <div className="space-y-1.5">
-          <div className="h-52 w-full rounded-lg overflow-hidden border border-border relative bg-muted">
-            <APIProvider apiKey={mapsApiKey}>
-              <Map
-                center={mapCenter}
-                zoom={value.lat !== null ? 16 : 12}
-                mapId="DEMO_MAP_ID"
-                gestureHandling="greedy"
-                disableDefaultUI={false}
-                onClick={(ev) => {
-                  const latLng = ev.detail?.latLng;
-                  if (latLng && typeof latLng.lat === "number" && typeof latLng.lng === "number") {
-                    void handlePinPick(latLng.lat, latLng.lng);
-                  }
-                }}
-              >
-                {value.lat !== null && value.lng !== null && (
-                  <AdvancedMarker
-                    position={{ lat: value.lat, lng: value.lng }}
-                    draggable
-                    onDragEnd={(ev) => {
-                      const latLng = ev.latLng;
-                      if (latLng) {
-                        const lat = typeof latLng.lat === "function" ? latLng.lat() : Number(latLng.lat);
-                        const lng = typeof latLng.lng === "function" ? latLng.lng() : Number(latLng.lng);
-                        if (Number.isFinite(lat) && Number.isFinite(lng)) {
-                          void handlePinPick(lat, lng);
-                        }
+      <div className="space-y-1.5">
+        <div
+          ref={pickerMapRef}
+          className="h-52 w-full rounded-lg overflow-hidden border border-border relative bg-muted"
+        >
+          {(() => {
+            const pickerFallback = (
+              <InteractiveFallbackMap
+                isDark={isDark}
+                initialCenter={mapCenter}
+                initialZoom={value.lat !== null ? 15 : 12}
+                pickMode
+                pickedPosition={
+                  value.lat !== null && value.lng !== null
+                    ? { lat: value.lat, lng: value.lng }
+                    : null
+                }
+                onPickPosition={(lat, lng) => void handlePinPick(lat, lng)}
+                failureReason={failedReason}
+              />
+            );
+            return (
+              <>
+                {mapsApiKey && (
+                  <MapErrorBoundary fallback={null} onError={markRuntimeFailure}>
+                    <div
+                      className={
+                        failedReason
+                          ? "absolute inset-0 opacity-0 pointer-events-none overflow-hidden"
+                          : "w-full h-full"
                       }
-                    }}
-                  >
-                    <div className="w-6 h-6 rounded-full bg-blue-600 border-2 border-white shadow-lg flex items-center justify-center">
-                      <span className="w-2 h-2 rounded-full bg-white" />
+                      aria-hidden={Boolean(failedReason)}
+                    >
+                      <APIProvider apiKey={mapsApiKey}>
+                        <Map
+                          center={mapCenter}
+                          zoom={value.lat !== null ? 16 : 12}
+                          mapId="DEMO_MAP_ID"
+                          colorScheme={isDark ? "DARK" : "LIGHT"}
+                          gestureHandling="greedy"
+                          disableDefaultUI={false}
+                          onClick={(ev) => {
+                            const latLng = ev.detail?.latLng;
+                            if (latLng && typeof latLng.lat === "number" && typeof latLng.lng === "number") {
+                              void handlePinPick(latLng.lat, latLng.lng);
+                            }
+                          }}
+                        >
+                          {value.lat !== null && value.lng !== null && (
+                            <AdvancedMarker
+                              position={{ lat: value.lat, lng: value.lng }}
+                              draggable
+                              onDragEnd={(ev) => {
+                                const latLng = ev.latLng;
+                                if (latLng) {
+                                  const lat = typeof latLng.lat === "function" ? latLng.lat() : Number(latLng.lat);
+                                  const lng = typeof latLng.lng === "function" ? latLng.lng() : Number(latLng.lng);
+                                  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                                    void handlePinPick(lat, lng);
+                                  }
+                                }
+                              }}
+                            >
+                              <div className="w-6 h-6 rounded-full bg-blue-600 border-2 border-white shadow-lg flex items-center justify-center">
+                                <span className="w-2 h-2 rounded-full bg-white" />
+                              </div>
+                            </AdvancedMarker>
+                          )}
+                        </Map>
+                      </APIProvider>
                     </div>
-                  </AdvancedMarker>
+                  </MapErrorBoundary>
                 )}
-              </Map>
-            </APIProvider>
-          </div>
-          <p className="text-[11px] text-muted-foreground">
-            Click anywhere on the map or drag the blue pin to adjust the exact issue spot.
-          </p>
+                {(!mapsApiKey || failedReason) && (
+                  <div className="absolute inset-0 z-[5]">
+                    {pickerFallback}
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
-      ) : (
-        <div className="rounded-lg border border-border bg-card p-3 text-xs text-muted-foreground">
-          Interactive map preview requires <code className="font-mono">NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code>. Use GPS detect, search, or manual coordinate entry below.
-        </div>
-      )}
+        <p className="text-[11px] text-muted-foreground">
+          Click anywhere on the map or drag the blue pin to adjust the exact issue spot.
+        </p>
+      </div>
 
       {/* Coordinate & Accuracy Telemetry + Explicit Confirm Button */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">

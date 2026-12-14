@@ -521,19 +521,17 @@ function NewComplaintContent() {
         }
       }
 
-      const effectiveSetup = user.profileSetup || profileSetup;
-      const effectiveMode = user.displayMode || displayMode;
-      const effectiveIsPublic =
-        effectiveSetup === "complete" &&
-        effectiveMode !== "private" &&
-        (user.isPublicProfile ?? isPublicProfile);
+      const effectiveMode =
+        user.displayMode && user.displayMode !== "private"
+          ? user.displayMode
+          : displayMode !== "private"
+            ? displayMode
+            : "full_name";
 
-      const consentedAuthorName = (() => {
-        if (!effectiveIsPublic) return "";
+      const resolvedAuthorName = (() => {
         const stored = (user.publicName || publicName || "").trim();
-        if (effectiveMode === "nickname") return stored;
-        if (stored && stored.length >= 2) return stored;
-        const full = (user.name || "").trim();
+        if (effectiveMode === "nickname" && stored.length >= 2) return stored;
+        const full = (user.name || stored || "").trim();
         if (!full || full.includes("@")) return "";
         if (effectiveMode === "first_initial") {
           const parts = full.split(/\s+/).filter(Boolean);
@@ -565,9 +563,9 @@ function NewComplaintContent() {
         },
         idempotencyKey: idempotencyKeyRef.current,
         createdBy: user.uid,
-        ...(consentedAuthorName.length >= 2
+        ...(resolvedAuthorName.length >= 2
           ? {
-              authorName: consentedAuthorName,
+              authorName: resolvedAuthorName,
               authorAvatarId: selectedAvatarId,
               ...(publicUsername ? { authorPublicUsername: publicUsername } : {}),
             }

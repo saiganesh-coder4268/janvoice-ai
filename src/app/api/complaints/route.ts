@@ -9,7 +9,12 @@ import {
   isSandboxDemoUid,
   requireAuthenticatedCaller,
 } from "@/lib/auth/serverAuth";
-import { getFirestoreDoc, setFirestoreDoc } from "@/lib/firebase/restServer";
+import {
+  getFirestoreDoc,
+  listFirestoreCollection,
+  setFirestoreDoc,
+} from "@/lib/firebase/restServer";
+import { deduplicateComplaints, isEligibleLiveComplaint } from "@/lib/complaints/stats";
 import { callGeminiStructuredJson } from "@/lib/gemini/client";
 import { heuristicStructureFallback } from "@/app/api/complaints/structure/route";
 import {
@@ -137,8 +142,31 @@ function sanitizeVoiceUrl(url: string | null | undefined): string | null {
   if (typeof url !== "string") return null;
   const trimmed = url.trim();
   if (!trimmed || trimmed === "voice-memo-recorded") return null;
-  if (trimmed.startsWith("/uploads/") || trimmed.startsWith("https://")) return trimmed;
+  if (
+    trimmed.startsWith("/uploads/") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("data:audio/")
+  ) {
+    return trimmed;
+  }
   return null;
+}
+
+export async function GET() {
+  try {
+    const raw = await listFirestoreCollection<Complaint>("complaints", 250);
+    const cleaned = deduplicateComplaints(raw).filter((c) =>
+      isEligibleLiveComplaint(c, { allowDemoIds: false })
+    );
+    cleaned.sort((a, b) => {
+      const tb = new Date(b.createdAt as string | Date).getTime() || 0;
+      const ta = new Date(a.createdAt as string | Date).getTime() || 0;
+      return tb - ta;
+    });
+    return NextResponse.json({ complaints: cleaned, source: "firestore" });
+  } catch {
+    return NextResponse.json({ complaints: [], source: "firestore" });
+  }
 }
 
 export async function POST(req: Request) {
@@ -327,30 +355,21 @@ Context:
     caller.idToken && !isDemoMode()
       ? await fetchAuthenticatedUserDoc(caller.uid, caller.idToken)
       : null;
-  const callerOptedPrivate =
-    callerDoc?.displayMode === "private" || callerDoc?.isPublicProfile === false;
   const derivedAuthorName = (() => {
-    if (callerOptedPrivate) return "";
     if (typeof body.authorName === "string") {
       const cleaned = sanitizeDisplayText(body.authorName, 60);
       if (cleaned.length >= 2 && !cleaned.includes("@")) return cleaned;
     }
-    if (
-      callerDoc &&
-      callerDoc.profileSetup === "complete" &&
-      callerDoc.displayMode &&
-      callerDoc.displayMode !== "private"
-    ) {
-      return (
-        callerDoc.publicName ||
-        computePublicNameForMode({
-          displayMode: callerDoc.displayMode,
-          fullName: callerDoc.displayName || caller.displayName,
-        })
-      );
+    if (callerDoc) {
+      const candidate =
+        callerDoc.displayMode === "nickname" && callerDoc.publicName
+          ? callerDoc.publicName
+          : callerDoc.publicName || callerDoc.displayName || caller.displayName || "";
+      const clean = sanitizeDisplayText(candidate, 60);
+      if (clean.length >= 2 && !clean.includes("@")) return clean;
     }
-    if (caller.isDemoCaller && caller.displayName) {
-      return caller.displayName.slice(0, 60);
+    if (caller.displayName && !caller.displayName.includes("@")) {
+      return sanitizeDisplayText(caller.displayName, 60);
     }
     return "";
   })();
@@ -383,14 +402,12 @@ Context:
     voiceURL: cleanVoice,
     createdBy: caller.uid,
     ...(derivedAuthorName.length >= 2 ? { authorName: derivedAuthorName } : {}),
-    ...(!callerOptedPrivate &&
-    typeof body.authorAvatarId === "string" &&
-    body.authorAvatarId.startsWith("game-avatar-")
+    ...(typeof body.authorAvatarId === "string" && body.authorAvatarId.startsWith("game-avatar-")
       ? { authorAvatarId: body.authorAvatarId.slice(0, 32) }
-      : {}),
-    ...(!callerOptedPrivate &&
-    typeof body.authorPublicUsername === "string" &&
-    body.authorPublicUsername.trim().length >= 2
+      : callerDoc?.avatarId
+        ? { authorAvatarId: callerDoc.avatarId.slice(0, 32) }
+        : {}),
+    ...(typeof body.authorPublicUsername === "string" && body.authorPublicUsername.trim().length >= 2
       ? { authorPublicUsername: body.authorPublicUsername.trim().slice(0, 28) }
       : {}),
     createdAt: now,

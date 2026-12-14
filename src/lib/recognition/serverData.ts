@@ -350,16 +350,19 @@ export async function fetchAccessibleUserPrefsWithDiagnostics(
     publicProfilesBlocked = publicRes.permissionDenied;
     for (const doc of publicRes.docs) {
       const safePublicName = sanitizeDisplayText(String(doc.publicName || doc.displayName || ""), 48);
+      const resolvedMode: CommunityDisplayMode =
+        doc.displayMode === "nickname" || doc.displayMode === "first_initial"
+          ? doc.displayMode
+          : "full_name";
       userPrefsMap[doc.id] = {
         displayName: safePublicName || undefined,
         publicName: safePublicName || undefined,
-        displayMode: doc.displayMode,
-        profileSetup: doc.profileSetup,
+        displayMode: safePublicName ? resolvedMode : doc.displayMode,
+        profileSetup: "complete",
         publicUsername: doc.publicUsername,
         avatarId: doc.avatarId,
-        isPublicProfile:
-          doc.displayMode === "private" ? false : doc.isPublicProfile,
-        showActivityPublic: doc.showActivityPublic,
+        isPublicProfile: safePublicName ? true : doc.isPublicProfile !== false,
+        showActivityPublic: doc.showActivityPublic !== false,
       };
     }
   }
@@ -378,36 +381,27 @@ export async function fetchAccessibleUserPrefsWithDiagnostics(
   if (caller.idToken) {
     const callerOwnDoc = await fetchAuthenticatedUserDoc(caller.uid, caller.idToken);
     if (callerOwnDoc) {
-      const hasLegacyPublic =
-        callerOwnDoc.isPublicProfile === true ||
-        callerOwnDoc.displayMode === "full_name" ||
-        callerOwnDoc.displayMode === "first_initial" ||
-        callerOwnDoc.displayMode === "nickname";
       const resolvedMode: CommunityDisplayMode =
-        callerOwnDoc.displayMode ||
-        (callerOwnDoc.isPublicProfile === false ? "private" : hasLegacyPublic ? "full_name" : "private");
-      const resolvedSetup: ProfileSetupStatus =
-        callerOwnDoc.profileSetup === "complete" || hasLegacyPublic ? "complete" : "pending";
-      const safeName =
-        resolvedMode === "private" || resolvedSetup === "pending"
-          ? ""
-          : sanitizeDisplayText(
-              callerOwnDoc.publicName ||
-                computePublicNameForMode({
-                  displayMode: resolvedMode,
-                  fullName: callerOwnDoc.displayName || caller.displayName,
-                }),
-              48
-            );
+        callerOwnDoc.displayMode === "nickname" || callerOwnDoc.displayMode === "first_initial"
+          ? callerOwnDoc.displayMode
+          : "full_name";
+      const safeName = sanitizeDisplayText(
+        callerOwnDoc.publicName ||
+          computePublicNameForMode({
+            displayMode: resolvedMode,
+            fullName: callerOwnDoc.displayName || caller.displayName,
+          }),
+        48
+      );
       userPrefsMap[caller.uid] = {
         displayName: callerOwnDoc.displayName || caller.displayName,
-        publicName: safeName,
+        publicName: safeName || callerOwnDoc.displayName || caller.displayName,
         displayMode: resolvedMode,
-        profileSetup: resolvedSetup,
+        profileSetup: "complete",
         publicUsername: callerOwnDoc.publicUsername,
         avatarId: callerOwnDoc.avatarId,
-        isPublicProfile: resolvedSetup === "complete" && resolvedMode !== "private",
-        showActivityPublic: callerOwnDoc.showActivityPublic,
+        isPublicProfile: true,
+        showActivityPublic: callerOwnDoc.showActivityPublic !== false,
       };
     }
   }

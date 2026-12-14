@@ -44,11 +44,11 @@ export const useUIStore = create<UIState>()(
       theme: 'system',
       accent: 'default',
       selectedAvatarId: 'game-avatar-01',
-      displayMode: 'private',
+      displayMode: 'full_name',
       publicName: '',
-      profileSetup: 'pending',
+      profileSetup: 'complete',
       publicUsername: '',
-      isPublicProfile: false,
+      isPublicProfile: true,
       showActivityPublic: true,
       presentedAchievementIds: [],
 
@@ -229,7 +229,7 @@ export function useDisposableMapTheme(
  * so the page stays interactive over its neutral map backdrop.
  */
 export class MapErrorBoundary extends Component<
-  { children: ReactNode },
+  { children: ReactNode; fallback?: ReactNode; onError?: () => void },
   { hasError: boolean }
 > {
   state = { hasError: false };
@@ -239,10 +239,10 @@ export class MapErrorBoundary extends Component<
   }
 
   componentDidCatch() {
-    // Contained inside the map container; neutral map backdrop remains rendered.
+    this.props.onError?.();
   }
 
   render() {
-    return this.state.hasError ? null : this.props.children;
+    return this.state.hasError ? (this.props.fallback ?? null) : this.props.children;
   }
 }

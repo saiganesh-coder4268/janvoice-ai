@@ -58,7 +58,7 @@ export async function GET(req: Request) {
   }
 
   let formattedAddress: string | null = null;
-  const googleMapsKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
+  const googleMapsKey = (process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "").trim();
 
   if (googleMapsKey && !googleMapsKey.includes("your_")) {
     try {

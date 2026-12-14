@@ -74,6 +74,37 @@ function ensureSharedComplaintsSubscription() {
     return;
   }
 
+  const fallbackViaRest = () => {
+    if (typeof window === "undefined") {
+      broadcastComplaintsState({
+        complaints: [],
+        rawComplaints: [],
+        source: "firestore",
+        loading: false,
+      });
+      return;
+    }
+    fetch("/api/complaints", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : { complaints: [] }))
+      .then((json: { complaints?: Complaint[] }) => {
+        const list = Array.isArray(json.complaints) ? json.complaints : [];
+        broadcastComplaintsState({
+          complaints: list,
+          rawComplaints: list,
+          source: "firestore",
+          loading: false,
+        });
+      })
+      .catch(() => {
+        broadcastComplaintsState({
+          complaints: [],
+          rawComplaints: [],
+          source: "firestore",
+          loading: false,
+        });
+      });
+  };
+
   try {
     const q = query(collection(db, "complaints"), orderBy("createdAt", "desc"));
     firestoreUnsub = onSnapshot(
@@ -91,22 +122,11 @@ function ensureSharedComplaintsSubscription() {
         });
       },
       () => {
-        // Keep empty verified state rather than substituting fake demo records
-        broadcastComplaintsState({
-          complaints: [],
-          rawComplaints: [],
-          source: "firestore",
-          loading: false,
-        });
+        fallbackViaRest();
       }
     );
   } catch {
-    broadcastComplaintsState({
-      complaints: [],
-      rawComplaints: [],
-      source: "firestore",
-      loading: false,
-    });
+    fallbackViaRest();
   }
 
   if (typeof window !== "undefined") {

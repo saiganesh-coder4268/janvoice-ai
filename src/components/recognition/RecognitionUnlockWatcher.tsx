@@ -12,9 +12,6 @@ import {
 import { EarnedAchievement } from "@/lib/recognition/types";
 import { useUIStore } from "@/store/useUIStore";
 import { AchievementUnlockOverlay } from "./AchievementUnlockOverlay";
-import { ProfileConsentDialog } from "./ProfileConsentDialog";
-
-const DEFER_KEY = "janvoice_consent_deferred_uid";
 
 /**
  * Evaluates authenticated/demo citizen contributions cleanly when entering core
@@ -26,19 +23,6 @@ export function RecognitionUnlockWatcher() {
   const markAchievementsPresented = useUIStore((s) => s.markAchievementsPresented);
   const setAvatar = useUIStore((s) => s.setAvatar);
   const setPublicProfileSettings = useUIStore((s) => s.setPublicProfileSettings);
-  const [deferredForUid, setDeferredForUid] = useState<string | null>(null);
-  const [completedInSessionUid, setCompletedInSessionUid] = useState<string | null>(null);
-  const [storageChecked, setStorageChecked] = useState(false);
-
-  useEffect(() => {
-    Promise.resolve().then(() => {
-      try {
-        const stored = window.sessionStorage.getItem(DEFER_KEY);
-        if (stored) setDeferredForUid(stored);
-      } catch {}
-      setStorageChecked(true);
-    });
-  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -131,43 +115,12 @@ export function RecognitionUnlockWatcher() {
     setPendingQueue([]);
   };
 
-  const showConsentPrompt = Boolean(
-    storageChecked &&
-      !loading &&
-      user &&
-      !isDemo &&
-      !user.uid.startsWith("demo_") &&
-      pathname !== "/how-it-works" &&
-      user.profileSetup !== "complete" &&
-      completedInSessionUid !== user.uid &&
-      deferredForUid !== user.uid &&
-      pendingQueue.length === 0
-  );
-
-  const effectiveDemoUid = getEffectiveDemoUid(user, firebaseUser, isDemo);
-
   return (
     <>
       {pendingQueue.length > 0 && (
         <AchievementUnlockOverlay
           achievements={pendingQueue}
           onComplete={handleComplete}
-        />
-      )}
-      {showConsentPrompt && user && (
-        <ProfileConsentDialog
-          user={user}
-          firebaseUser={firebaseUser}
-          demoUid={effectiveDemoUid}
-          onComplete={() => {
-            setCompletedInSessionUid(user.uid);
-          }}
-          onDefer={() => {
-            try {
-              window.sessionStorage.setItem(DEFER_KEY, user.uid);
-            } catch {}
-            setDeferredForUid(user.uid);
-          }}
         />
       )}
     </>

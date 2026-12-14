@@ -217,34 +217,32 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
               if (userDoc.exists()) {
                 const existing = userDoc.data() as User;
-                // Preserve existing consented visibility; never coerce `isPublicProfile: true` into `"private"`.
-                const hasCompletedSetup =
-                  existing.profileSetup === "complete" ||
-                  existing.displayMode === "full_name" ||
-                  existing.displayMode === "first_initial" ||
-                  existing.displayMode === "nickname" ||
-                  existing.isPublicProfile === true;
-                const resolvedProfileSetup = hasCompletedSetup ? "complete" : "pending";
+                // Automatically publish real user display names on leaderboard without blocking consent modals
                 const resolvedName =
                   (existing.name && existing.name.trim()) ||
                   fbUser.displayName?.trim() ||
                   fbUser.email?.split("@")[0] ||
                   "Citizen";
-                const resolvedDisplayMode =
-                  existing.displayMode ||
-                  (existing.isPublicProfile === false ? "private" : hasCompletedSetup ? "full_name" : "private");
+                const resolvedDisplayMode: NonNullable<User["displayMode"]> =
+                  existing.displayMode === "nickname" || existing.displayMode === "first_initial"
+                    ? existing.displayMode
+                    : "full_name";
+                const resolvedProfileSetup = "complete" as const;
                 const resolvedPublicName =
-                  resolvedDisplayMode === "private" || resolvedProfileSetup === "pending"
-                    ? ""
-                    : derivePublicNameForMode(resolvedDisplayMode, resolvedName, existing.publicName);
-                const resolvedIsPublic =
-                  resolvedProfileSetup === "complete" && resolvedDisplayMode !== "private";
+                  derivePublicNameForMode(resolvedDisplayMode, resolvedName, existing.publicName) ||
+                  resolvedName;
+                const resolvedIsPublic = true;
 
-                if (
-                  existing.profileSetup === undefined ||
+                const needsIdentityUpgrade =
+                  existing.profileSetup !== "complete" ||
+                  existing.displayMode === "private" ||
+                  !existing.displayMode ||
+                  !existing.publicName ||
+                  existing.isPublicProfile !== true ||
                   existing.showActivityPublic === undefined ||
-                  !existing.name
-                ) {
+                  !existing.name;
+
+                if (needsIdentityUpgrade) {
                   await setDoc(
                     userDocRef,
                     {
@@ -257,6 +255,30 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                     },
                     { merge: true }
                   ).catch(() => {});
+
+                  // Mirror to server recognition store & publicProfiles cleanly
+                  fbUser
+                    .getIdToken()
+                    .then((token) =>
+                      fetch("/api/recognition/profile", {
+                        method: "PATCH",
+                        headers: {
+                          "Content-Type": "application/json",
+                          Authorization: `Bearer ${token}`,
+                        },
+                        body: JSON.stringify({
+                          displayName: resolvedName,
+                          displayMode: resolvedDisplayMode,
+                          ...(resolvedDisplayMode === "nickname"
+                            ? { nickname: resolvedPublicName, publicName: resolvedPublicName }
+                            : { publicName: resolvedPublicName }),
+                          profileSetup: "complete",
+                          isPublicProfile: true,
+                          showActivityPublic: existing.showActivityPublic ?? true,
+                        }),
+                      })
+                    )
+                    .catch(() => {});
                 }
 
                 const resolvedUser: User = {
@@ -281,20 +303,48 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                   useUIStore.getState().setAvatar(existing.avatarId);
                 }
               } else {
+                const resolvedNewName =
+                  fbUser.displayName?.trim() || fbUser.email?.split("@")[0] || "Citizen";
                 const newUser: User = {
                   uid: fbUser.uid,
-                  name: fbUser.displayName || "Citizen",
+                  name: resolvedNewName,
                   email: fbUser.email || "",
                   role: "citizen",
-                  displayMode: "private",
-                  publicName: "",
-                  profileSetup: "pending",
-                  isPublicProfile: false,
+                  displayMode: "full_name",
+                  publicName: resolvedNewName,
+                  profileSetup: "complete",
+                  isPublicProfile: true,
                   showActivityPublic: true,
                   createdAt: new Date(),
                 };
                 await setDoc(userDocRef, newUser).catch(() => {});
-                // Do not publish name to publicProfiles until user answers consent dialog
+                fbUser
+                  .getIdToken()
+                  .then((token) =>
+                    fetch("/api/recognition/profile", {
+                      method: "PATCH",
+                      headers: {
+                        "Content-Type": "application/json",
+                        Authorization: `Bearer ${token}`,
+                      },
+                      body: JSON.stringify({
+                        displayName: resolvedNewName,
+                        displayMode: "full_name",
+                        publicName: resolvedNewName,
+                        profileSetup: "complete",
+                        isPublicProfile: true,
+                        showActivityPublic: true,
+                      }),
+                    })
+                  )
+                  .catch(() => {});
+                useUIStore.getState().setPublicProfileSettings({
+                  displayMode: "full_name",
+                  publicName: resolvedNewName,
+                  profileSetup: "complete",
+                  isPublicProfile: true,
+                  showActivityPublic: true,
+                });
                 setUser(newUser);
               }
             } else {

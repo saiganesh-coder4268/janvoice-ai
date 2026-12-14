@@ -203,36 +203,17 @@ function resolveDisplayIdentity(
   isDemoContributor: boolean;
 } {
   const isDemoAccount = isDemoAccountUid(uid);
-  const isExplicitPrivate =
-    pref?.displayMode === "private" || pref?.isPublicProfile === false;
-
-  if (isExplicitPrivate) {
-    return {
-      displayName: "Private contributor",
-      displayMode: "private",
-      isPrivateContributor: true,
-      hasPublicProfile:
-        pref?.profileSetup === "complete" ||
-        pref?.displayMode === "private" ||
-        pref?.isPublicProfile === false,
-      isAnonymousFallback: true,
-      isDemoContributor: isDemoAccount,
-    };
-  }
-
   const candidateName = String(pref?.publicName || pref?.displayName || "").trim();
-  const hasConsentedProfile =
-    Boolean(pref) &&
-    pref?.profileSetup !== "pending" &&
+  const hasVisibleName =
     candidateName.length >= 2 &&
     candidateName.toLowerCase() !== "citizen" &&
     candidateName.toLowerCase() !== "anonymous contributor" &&
     !candidateName.includes("@");
 
-  if (hasConsentedProfile) {
+  if (hasVisibleName) {
     return {
       displayName: candidateName,
-      displayMode: pref?.displayMode || "full_name",
+      displayMode: pref?.displayMode && pref.displayMode !== "private" ? pref.displayMode : "full_name",
       isPrivateContributor: false,
       hasPublicProfile: true,
       isAnonymousFallback: false,
@@ -251,7 +232,7 @@ function resolveDisplayIdentity(
     };
   }
 
-  // Neutral ward fallback when no consented public profile exists (never "Anonymous Contributor")
+  // Neutral ward fallback only when Firestore carries no readable contributor name yet
   return {
     displayName: formatNeighbourLabel(primaryWard),
     displayMode: undefined,

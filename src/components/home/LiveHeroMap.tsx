@@ -9,9 +9,14 @@ import { useI18n } from "@/lib/i18n/I18nContext";
 import { MapErrorBoundary, useDisposableMapTheme, useResolvedTheme } from "@/store/useUIStore";
 import { MapComplaintCard } from "@/components/maps/MapComplaintCard";
 import { getJanVoiceMarkerStyle } from "@/components/maps/markerStyle";
+import { InteractiveFallbackMap } from "@/components/maps/InteractiveFallbackMap";
+import {
+  getGoogleMapId,
+  getGoogleMapsApiKey,
+  useGoogleMapsFailureGuard,
+} from "@/lib/maps/config";
 
 const DEFAULT_CENTER = { lat: 17.6868, lng: 83.2185 };
-const DEFAULT_MAP_ID = "DEMO_PUBLIC_MAP_ID";
 
 function HeroMapController({
   complaints,
@@ -161,9 +166,11 @@ export function LiveHeroMap({
   const fittedKeyRef = useRef<string | null>(null);
   const lastPannedPinKeyRef = useRef<string | null>(null);
   const pinRefs = useRef<globalThis.Map<string, HTMLButtonElement>>(new globalThis.Map());
+  const mapHostRef = useRef<HTMLDivElement>(null);
   const lastPinClickMsRef = useRef(0);
   const lastSelectedPinKeyRef = useRef<string | null>(null);
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
+  const apiKey = getGoogleMapsApiKey();
+  const { failedReason, markRuntimeFailure } = useGoogleMapsFailureGuard(mapHostRef, "home-hero-map");
 
   const handleBeforeRemount = useCallback(() => {
     setMountCamera(cameraRef.current);
@@ -220,128 +227,151 @@ export function LiveHeroMap({
 
   const isDarkMap = mountedTheme === "dark";
   const targetIsDark = resolvedTheme === "dark";
-  const activeMapId = isDarkMap
-    ? process.env.NEXT_PUBLIC_GOOGLE_MAP_ID || DEFAULT_MAP_ID
-    : DEFAULT_MAP_ID;
+  const activeMapId = getGoogleMapId(isDarkMap);
   const activePinKey = activeComplaint ? activeComplaint.id || activeComplaint.title : null;
+
+  const fallbackElement = (
+    <InteractiveFallbackMap
+      complaints={sortedComplaints}
+      selectedComplaint={activeComplaint}
+      onSelectComplaint={selectComplaint}
+      onBackgroundClick={() => {
+        if (activeComplaint) handleCloseCard(true);
+      }}
+      isDark={targetIsDark}
+      initialCenter={DEFAULT_CENTER}
+      initialZoom={12}
+      fullBleed={fullBleed}
+      failureReason={failedReason}
+    />
+  );
 
   return (
     <div
+      ref={mapHostRef}
       className={`${
         fullBleed
           ? "relative w-full h-full min-h-[540px] overflow-hidden"
           : "relative w-full h-[420px] overflow-hidden"
       } ${targetIsDark ? "bg-[#1a232e]" : "bg-[#eaeef3]"}`}
     >
-      {/* Preserved Interactive JanVoice Google Map (Exact Geography, Colors & Markers) */}
-      {apiKey ? (
-        <MapErrorBoundary>
-          <APIProvider apiKey={apiKey}>
-            {mountedTheme ? (
-            <Map
-              key={mountedTheme}
-              defaultCenter={mountCamera.center}
-              defaultZoom={mountCamera.zoom}
-              mapId={activeMapId}
-              colorScheme={isDarkMap ? "DARK" : "LIGHT"}
-              reuseMaps={false}
-              disableDefaultUI={false}
-              mapTypeControl={false}
-              streetViewControl={false}
-              fullscreenControl={false}
-              zoomControl={true}
-              gestureHandling="cooperative"
-              className="w-full h-full"
-              onCameraChanged={(ev: MapCameraChangedEvent) => {
-                cameraRef.current = { center: ev.detail.center, zoom: ev.detail.zoom };
-                setGlobalZoom(Math.round(ev.detail.zoom));
-              }}
-              onClick={() => {
-                if (performance.now() - lastPinClickMsRef.current < 150) return;
-                if (activeComplaint) handleCloseCard(true);
-              }}
-            >
-              <HeroMapController
-                complaints={sortedComplaints}
-                source={source}
-                fullBleed={fullBleed}
-                fittedKeyRef={fittedKeyRef}
-                onZoomChange={setGlobalZoom}
-                selectedPosition={selectedPosition}
-                selectedPinKey={activePinKey}
-                lastPannedPinKeyRef={lastPannedPinKeyRef}
+      {/* Preserved Interactive JanVoice Google Map with Seamless Overlay Fallback on Referrer/Key Failure */}
+      {apiKey && (
+        <MapErrorBoundary fallback={null} onError={markRuntimeFailure}>
+          <div
+            className={
+              failedReason
+                ? "absolute inset-0 opacity-0 pointer-events-none overflow-hidden"
+                : "w-full h-full"
+            }
+            aria-hidden={Boolean(failedReason)}
+          >
+            <APIProvider apiKey={apiKey}>
+              {mountedTheme ? (
+              <Map
+                key={mountedTheme}
+                defaultCenter={mountCamera.center}
+                defaultZoom={mountCamera.zoom}
+                mapId={activeMapId}
+                colorScheme={isDarkMap ? "DARK" : "LIGHT"}
+                reuseMaps={false}
+                disableDefaultUI={false}
+                mapTypeControl={false}
+                streetViewControl={false}
+                fullscreenControl={false}
+                zoomControl={true}
+                gestureHandling="cooperative"
+                className="w-full h-full"
+                onCameraChanged={(ev: MapCameraChangedEvent) => {
+                  cameraRef.current = { center: ev.detail.center, zoom: ev.detail.zoom };
+                  setGlobalZoom(Math.round(ev.detail.zoom));
+                }}
+                onClick={() => {
+                  if (performance.now() - lastPinClickMsRef.current < 150) return;
+                  if (activeComplaint) handleCloseCard(true);
+                }}
+              >
+                <HeroMapController
+                  complaints={sortedComplaints}
+                  source={source}
+                  fullBleed={fullBleed}
+                  fittedKeyRef={fittedKeyRef}
+                  onZoomChange={setGlobalZoom}
+                  selectedPosition={selectedPosition}
+                  selectedPinKey={activePinKey}
+                  lastPannedPinKeyRef={lastPannedPinKeyRef}
+                />
+                {sortedComplaints.map((complaint) => {
+                  const style = getJanVoiceMarkerStyle(complaint.priorityScore, complaint.status);
+                  const markerSize =
+                    globalZoom > 13
+                      ? "w-6 h-6 border-2"
+                      : globalZoom > 11
+                      ? "w-4 h-4 border-[1.5px]"
+                      : "w-3 h-3 border-[1px]";
+
+                  const hash = (complaint.id || "").split("").reduce((a, b) => a + b.charCodeAt(0), 0);
+                  const latJitter = ((hash % 100) - 50) * 0.00005;
+                  const lngJitter = (((hash * 7) % 100) - 50) * 0.00005;
+
+                  const lat = Number(complaint.location?.lat);
+                  const lng = Number(complaint.location?.lng);
+                  if (isNaN(lat) || isNaN(lng)) return null;
+
+                  const pinKey = complaint.id || complaint.title;
+                  const isSelected = Boolean(activeComplaint && (activeComplaint.id || activeComplaint.title) === pinKey);
+
+                  return (
+                    <AdvancedMarker
+                      key={pinKey}
+                      position={{ lat: lat + latJitter, lng: lng + lngJitter }}
+                      title={complaint.title}
+                      zIndex={isSelected ? 50 : undefined}
+                      onClick={() => selectComplaint(complaint)}
+                    >
+                      <button
+                        ref={(el) => {
+                          if (el) pinRefs.current.set(pinKey, el);
+                          else pinRefs.current.delete(pinKey);
+                        }}
+                        type="button"
+                        aria-label={`${complaint.title} · ${complaint.priorityScore}`}
+                        aria-expanded={isSelected}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            selectComplaint(complaint);
+                          }
+                        }}
+                        className={`${markerSize} rounded-full border-white shadow-lg cursor-pointer transition-transform duration-150 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 ${
+                          isSelected
+                            ? "scale-125 ring-2 ring-white ring-offset-2 ring-offset-slate-900/55"
+                            : isDarkMap
+                            ? "ring-[1.5px] ring-white/95 hover:scale-110"
+                            : "hover:scale-110"
+                        }`}
+                        style={{
+                          backgroundColor: style.bg,
+                          boxShadow: style.glow,
+                        }}
+                      />
+                    </AdvancedMarker>
+                  );
+                })}
+              </Map>
+            ) : (
+              <div
+                aria-hidden="true"
+                className={`w-full h-full ${targetIsDark ? "bg-[#1a232e]" : "bg-[#eaeef3]"}`}
               />
-              {sortedComplaints.map((complaint) => {
-                const style = getJanVoiceMarkerStyle(complaint.priorityScore, complaint.status);
-                const markerSize =
-                  globalZoom > 13
-                    ? "w-6 h-6 border-2"
-                    : globalZoom > 11
-                    ? "w-4 h-4 border-[1.5px]"
-                    : "w-3 h-3 border-[1px]";
-
-                const hash = (complaint.id || "").split("").reduce((a, b) => a + b.charCodeAt(0), 0);
-                const latJitter = ((hash % 100) - 50) * 0.00005;
-                const lngJitter = (((hash * 7) % 100) - 50) * 0.00005;
-
-                const lat = Number(complaint.location?.lat);
-                const lng = Number(complaint.location?.lng);
-                if (isNaN(lat) || isNaN(lng)) return null;
-
-                const pinKey = complaint.id || complaint.title;
-                const isSelected = Boolean(activeComplaint && (activeComplaint.id || activeComplaint.title) === pinKey);
-
-                return (
-                  <AdvancedMarker
-                    key={pinKey}
-                    position={{ lat: lat + latJitter, lng: lng + lngJitter }}
-                    title={complaint.title}
-                    zIndex={isSelected ? 50 : undefined}
-                    onClick={() => selectComplaint(complaint)}
-                  >
-                    <button
-                      ref={(el) => {
-                        if (el) pinRefs.current.set(pinKey, el);
-                        else pinRefs.current.delete(pinKey);
-                      }}
-                      type="button"
-                      aria-label={`${complaint.title} · ${complaint.priorityScore}`}
-                      aria-expanded={isSelected}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          selectComplaint(complaint);
-                        }
-                      }}
-                      className={`${markerSize} rounded-full border-white shadow-lg cursor-pointer transition-transform duration-150 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 ${
-                        isSelected
-                          ? "scale-125 ring-2 ring-white ring-offset-2 ring-offset-slate-900/55"
-                          : isDarkMap
-                          ? "ring-[1.5px] ring-white/95 hover:scale-110"
-                          : "hover:scale-110"
-                      }`}
-                      style={{
-                        backgroundColor: style.bg,
-                        boxShadow: style.glow,
-                      }}
-                    />
-                  </AdvancedMarker>
-                );
-              })}
-            </Map>
-          ) : (
-            <div
-              aria-hidden="true"
-              className={`w-full h-full ${targetIsDark ? "bg-[#1a232e]" : "bg-[#eaeef3]"}`}
-            />
-          )}
-          </APIProvider>
+            )}
+            </APIProvider>
+          </div>
         </MapErrorBoundary>
-      ) : (
-        <div className="w-full h-full flex items-center justify-center p-8 text-center text-sm text-muted-foreground">
-          {t.home.hero.missingKeyPrefix}{" "}
-          <code className="mx-1 font-mono">NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code>{" "}
-          {t.home.hero.missingKeySuffix}
+      )}
+      {(!apiKey || failedReason) && (
+        <div className="absolute inset-0 z-[5]">
+          {fallbackElement}
         </div>
       )}
 

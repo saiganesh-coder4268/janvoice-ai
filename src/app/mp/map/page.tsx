@@ -8,6 +8,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { ComplaintTranslator } from "@/components/i18n/ComplaintTranslator";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
+import { useResolvedTheme, MapErrorBoundary } from "@/store/useUIStore";
+import { InteractiveFallbackMap } from "@/components/maps/InteractiveFallbackMap";
+import { getGoogleMapsApiKey, useGoogleMapsFailureGuard } from "@/lib/maps/config";
 
 const VIZAG_CENTER = { lat: 17.6868, lng: 83.2185 };
 
@@ -44,6 +47,11 @@ export default function FullMapPage() {
   const { complaints, loading } = useLiveComplaints();
   const [activeComplaint, setActiveComplaint] = useState<Complaint | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
+  const resolvedTheme = useResolvedTheme();
+  const isDark = resolvedTheme === "dark";
+  const mpFullMapRef = useRef<HTMLDivElement>(null);
+  const apiKey = getGoogleMapsApiKey();
+  const { failedReason, markRuntimeFailure } = useGoogleMapsFailureGuard(mpFullMapRef, "mp-full-map");
 
   const getPriorityColor = (priorityScore: number, status: string) => {
     if (status === "resolved") return "#00FF40";
@@ -63,15 +71,42 @@ export default function FullMapPage() {
     }
   };
 
+  const fallbackMap = (
+    <InteractiveFallbackMap
+      complaints={complaints}
+      selectedComplaint={activeComplaint}
+      onSelectComplaint={(c) => {
+        setIsExpanded(false);
+        setActiveComplaint(c);
+      }}
+      onBackgroundClick={() => setActiveComplaint(null)}
+      isDark={isDark}
+      initialCenter={VIZAG_CENTER}
+      initialZoom={13}
+      failureReason={failedReason}
+    />
+  );
+
   return (
-    <div className="flex-1 relative bg-muted h-full w-full overflow-hidden">
-      <APIProvider apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || ""}>
-        <Map
-          defaultCenter={VIZAG_CENTER}
-          defaultZoom={13}
-          mapId="DEMO_FULL_MAP_ID"
-          disableDefaultUI={false}
-        >
+    <div ref={mpFullMapRef} className="flex-1 relative bg-muted h-full w-full overflow-hidden">
+      {apiKey && (
+        <MapErrorBoundary fallback={null} onError={markRuntimeFailure}>
+          <div
+            className={
+              failedReason
+                ? "absolute inset-0 opacity-0 pointer-events-none overflow-hidden"
+                : "w-full h-full"
+            }
+            aria-hidden={Boolean(failedReason)}
+          >
+          <APIProvider apiKey={apiKey}>
+            <Map
+              defaultCenter={VIZAG_CENTER}
+              defaultZoom={13}
+              mapId="DEMO_FULL_MAP_ID"
+              colorScheme={isDark ? "DARK" : "LIGHT"}
+              disableDefaultUI={false}
+            >
           <MapBoundsFitter complaints={complaints} />
           {complaints.map((complaint) => {
             const hash = (complaint.id || "").split("").reduce((a, b) => a + b.charCodeAt(0), 0);
@@ -100,7 +135,15 @@ export default function FullMapPage() {
             );
           })}
         </Map>
-      </APIProvider>
+          </APIProvider>
+          </div>
+        </MapErrorBoundary>
+      )}
+      {(!apiKey || failedReason) && (
+        <div className="absolute inset-0 z-[5]">
+          {fallbackMap}
+        </div>
+      )}
 
       {/* Slide-out Issue Panel */}
       <AnimatePresence>

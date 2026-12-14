@@ -62,7 +62,11 @@ function ProfilePageContent() {
   const [refreshTick, setRefreshTick] = useState(0);
 
   const [displayModeInput, setDisplayModeInput] = useState<CommunityDisplayMode>(
-    user?.displayMode || storeDisplayMode || "private"
+    user?.displayMode === "nickname" || user?.displayMode === "first_initial"
+      ? user.displayMode
+      : storeDisplayMode === "nickname" || storeDisplayMode === "first_initial"
+        ? storeDisplayMode
+        : "full_name"
   );
   const [nicknameInput, setNicknameInput] = useState(
     user?.displayMode === "nickname" ? user?.publicName || storePublicName : ""
@@ -107,7 +111,11 @@ function ProfilePageContent() {
         setError(null);
       if (res.isOwnProfile) {
         const syncedMode: CommunityDisplayMode =
-          res.displayMode || user?.displayMode || "private";
+          res.displayMode === "nickname" || res.displayMode === "first_initial"
+            ? res.displayMode
+            : user?.displayMode === "nickname" || user?.displayMode === "first_initial"
+              ? user.displayMode
+              : "full_name";
         setDisplayModeInput(syncedMode);
         if (syncedMode === "nickname") {
           setNicknameInput(res.publicName || user?.publicName || "");

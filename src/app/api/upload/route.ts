@@ -93,12 +93,25 @@ export async function POST(request: Request) {
     const filename = `${Date.now()}-${uniqueSuffix}-${baseName}.${safeExt}`;
 
     const uploadDir = path.join(process.cwd(), "public", "uploads");
-    await mkdir(uploadDir, { recursive: true });
-    const filepath = path.join(uploadDir, filename);
-
-    await writeFile(filepath, buffer);
-
-    return NextResponse.json({ success: true, url: `/uploads/${filename}` });
+    try {
+      await mkdir(uploadDir, { recursive: true });
+      const filepath = path.join(uploadDir, filename);
+      await writeFile(filepath, buffer);
+      return NextResponse.json({ success: true, url: `/uploads/${filename}` });
+    } catch {
+      // On serverless read-only filesystems (e.g. Vercel EROFS), return validated bounded data URL
+      if (buffer.length <= 1_100_000) {
+        const base64Url = `data:${mime};base64,${buffer.toString("base64")}`;
+        return NextResponse.json({ success: true, url: base64Url });
+      }
+      return NextResponse.json(
+        {
+          success: false,
+          error: "File exceeds serverless inline limit (1MB). Please use a smaller compressed photo.",
+        },
+        { status: 413 }
+      );
+    }
   } catch (error) {
     console.error("Upload Error:", error);
     return NextResponse.json({ success: false, error: "Upload failed" }, { status: 500 });
