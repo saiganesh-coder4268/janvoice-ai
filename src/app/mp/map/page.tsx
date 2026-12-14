@@ -51,7 +51,7 @@ export default function FullMapPage() {
   const isDark = resolvedTheme === "dark";
   const mpFullMapRef = useRef<HTMLDivElement>(null);
   const apiKey = getGoogleMapsApiKey();
-  const { failedReason, markRuntimeFailure } = useGoogleMapsFailureGuard(mpFullMapRef, "mp-full-map");
+  const { failedReason, markRuntimeFailure, readyToken, markTilesLoaded } = useGoogleMapsFailureGuard(mpFullMapRef, "mp-full-map");
 
   const getPriorityColor = (priorityScore: number, status: string) => {
     if (status === "resolved") return "#00FF40";
@@ -94,7 +94,7 @@ export default function FullMapPage() {
           <div
             className={
               failedReason
-                ? "absolute inset-0 opacity-0 pointer-events-none overflow-hidden"
+                ? "absolute inset-0 invisible pointer-events-none select-none overflow-hidden"
                 : "w-full h-full"
             }
             aria-hidden={Boolean(failedReason)}
@@ -106,7 +106,10 @@ export default function FullMapPage() {
               mapId="DEMO_FULL_MAP_ID"
               colorScheme={isDark ? "DARK" : "LIGHT"}
               disableDefaultUI={false}
+              onTilesLoaded={() => markTilesLoaded("mp-full")}
             >
+          {readyToken === "mp-full" && (
+          <>
           <MapBoundsFitter complaints={complaints} />
           {complaints.map((complaint) => {
             const hash = (complaint.id || "").split("").reduce((a, b) => a + b.charCodeAt(0), 0);
@@ -134,6 +137,8 @@ export default function FullMapPage() {
               </AdvancedMarker>
             );
           })}
+          </>
+          )}
         </Map>
           </APIProvider>
           </div>

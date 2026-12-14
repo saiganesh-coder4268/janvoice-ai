@@ -170,7 +170,7 @@ export function LiveHeroMap({
   const lastPinClickMsRef = useRef(0);
   const lastSelectedPinKeyRef = useRef<string | null>(null);
   const apiKey = getGoogleMapsApiKey();
-  const { failedReason, markRuntimeFailure } = useGoogleMapsFailureGuard(mapHostRef, "home-hero-map");
+  const { failedReason, markRuntimeFailure, readyToken, markTilesLoaded } = useGoogleMapsFailureGuard(mapHostRef, "home-hero-map");
 
   const handleBeforeRemount = useCallback(() => {
     setMountCamera(cameraRef.current);
@@ -261,7 +261,7 @@ export function LiveHeroMap({
           <div
             className={
               failedReason
-                ? "absolute inset-0 opacity-0 pointer-events-none overflow-hidden"
+                ? "absolute inset-0 invisible pointer-events-none select-none overflow-hidden"
                 : "w-full h-full"
             }
             aria-hidden={Boolean(failedReason)}
@@ -282,6 +282,7 @@ export function LiveHeroMap({
                 zoomControl={true}
                 gestureHandling="cooperative"
                 className="w-full h-full"
+                onTilesLoaded={() => markTilesLoaded(mountedTheme)}
                 onCameraChanged={(ev: MapCameraChangedEvent) => {
                   cameraRef.current = { center: ev.detail.center, zoom: ev.detail.zoom };
                   setGlobalZoom(Math.round(ev.detail.zoom));
@@ -291,6 +292,8 @@ export function LiveHeroMap({
                   if (activeComplaint) handleCloseCard(true);
                 }}
               >
+                {readyToken === mountedTheme && (
+                <>
                 <HeroMapController
                   complaints={sortedComplaints}
                   source={source}
@@ -358,6 +361,8 @@ export function LiveHeroMap({
                     </AdvancedMarker>
                   );
                 })}
+                </>
+                )}
               </Map>
             ) : (
               <div

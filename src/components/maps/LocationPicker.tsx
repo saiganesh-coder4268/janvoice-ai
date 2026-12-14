@@ -59,7 +59,7 @@ export function LocationPicker({
   const resolvedTheme = useResolvedTheme();
   const isDark = resolvedTheme === "dark";
   const pickerMapRef = useRef<HTMLDivElement>(null);
-  const { failedReason, markRuntimeFailure } = useGoogleMapsFailureGuard(pickerMapRef, "location-picker");
+  const { failedReason, markRuntimeFailure, readyToken, markTilesLoaded } = useGoogleMapsFailureGuard(pickerMapRef, "location-picker");
 
   const reverseGeocode = useCallback(
     async (lat: number, lng: number) => {
@@ -344,7 +344,7 @@ export function LocationPicker({
                     <div
                       className={
                         failedReason
-                          ? "absolute inset-0 opacity-0 pointer-events-none overflow-hidden"
+                          ? "absolute inset-0 invisible pointer-events-none select-none overflow-hidden"
                           : "w-full h-full"
                       }
                       aria-hidden={Boolean(failedReason)}
@@ -357,6 +357,7 @@ export function LocationPicker({
                           colorScheme={isDark ? "DARK" : "LIGHT"}
                           gestureHandling="greedy"
                           disableDefaultUI={false}
+                          onTilesLoaded={() => markTilesLoaded("picker")}
                           onClick={(ev) => {
                             const latLng = ev.detail?.latLng;
                             if (latLng && typeof latLng.lat === "number" && typeof latLng.lng === "number") {
@@ -364,7 +365,7 @@ export function LocationPicker({
                             }
                           }}
                         >
-                          {value.lat !== null && value.lng !== null && (
+                          {readyToken === "picker" && value.lat !== null && value.lng !== null && (
                             <AdvancedMarker
                               position={{ lat: value.lat, lng: value.lng }}
                               draggable

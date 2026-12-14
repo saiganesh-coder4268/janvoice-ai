@@ -139,7 +139,7 @@ export default function PublicMapPage() {
   const lastPinClickMsRef = useRef(0);
   const lastSelectedPinKeyRef = useRef<string | null>(null);
   const apiKey = getGoogleMapsApiKey();
-  const { failedReason, markRuntimeFailure } = useGoogleMapsFailureGuard(mapHostRef, "public-map-page");
+  const { failedReason, markRuntimeFailure, readyToken, markTilesLoaded } = useGoogleMapsFailureGuard(mapHostRef, "public-map-page");
 
   const handleBeforeRemount = useCallback(() => {
     setMountCamera(cameraRef.current);
@@ -253,7 +253,7 @@ export default function PublicMapPage() {
           <div
             className={
               failedReason
-                ? "absolute inset-0 opacity-0 pointer-events-none overflow-hidden"
+                ? "absolute inset-0 invisible pointer-events-none select-none overflow-hidden"
                 : "w-full h-full"
             }
             aria-hidden={Boolean(failedReason)}
@@ -268,6 +268,7 @@ export default function PublicMapPage() {
               colorScheme={isDarkMap ? "DARK" : "LIGHT"}
               reuseMaps={false}
               disableDefaultUI={false}
+              onTilesLoaded={() => markTilesLoaded(mountedTheme)}
               onCameraChanged={(ev: MapCameraChangedEvent) => {
                 cameraRef.current = { center: ev.detail.center, zoom: ev.detail.zoom };
                 setGlobalZoom(Math.round(ev.detail.zoom));
@@ -277,6 +278,8 @@ export default function PublicMapPage() {
                 if (activeComplaint) handleCloseCard(true);
               }}
             >
+              {readyToken === mountedTheme && (
+              <>
               <MapController
                 complaints={complaints}
                 fittedRef={fittedRef}
@@ -355,6 +358,8 @@ export default function PublicMapPage() {
                     </AdvancedMarker>
                   );
                 })}
+              </>
+              )}
             </Map>
           ) : (
             <div

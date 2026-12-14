@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
 const DEFAULT_PUBLIC_MAP_ID = "DEMO_PUBLIC_MAP_ID";
 
@@ -28,17 +28,23 @@ export function useGoogleMapsFailureGuard(
 ): {
   failedReason: MapFailureReason;
   markRuntimeFailure: () => void;
+  readyToken: string | null;
+  markTilesLoaded: (token?: string) => void;
 } {
   const apiKey = getGoogleMapsApiKey();
   const [detectedReason, setDetectedReason] = useState<{
     key: string;
     reason: MapFailureReason;
   } | null>(null);
+  const [readyState, setReadyState] = useState<{ key: string; token: string } | null>(null);
+  const failedRef = useRef(false);
 
   useEffect(() => {
+    failedRef.current = !apiKey;
     if (!apiKey || typeof window === "undefined") return;
 
     const triggerFail = (reason: MapFailureReason) => {
+      failedRef.current = true;
       setDetectedReason((prev) =>
         prev?.key === routeKey && prev.reason ? prev : { key: routeKey, reason }
       );
@@ -72,24 +78,41 @@ export function useGoogleMapsFailureGuard(
       observer.observe(containerRef.current, { childList: true, subtree: true });
     }
 
-    const t1 = window.setTimeout(checkOverlay, 600);
-    const t2 = window.setTimeout(checkOverlay, 1600);
-    const t3 = window.setTimeout(checkOverlay, 3200);
+    const timers = [100, 250, 600, 1600, 3200].map((ms) =>
+      window.setTimeout(checkOverlay, ms)
+    );
 
     return () => {
       observer.disconnect();
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
+      timers.forEach((id) => window.clearTimeout(id));
       if (win.gm_authFailure !== prevAuthFailure) {
         win.gm_authFailure = prevAuthFailure;
       }
     };
   }, [apiKey, containerRef, routeKey]);
 
-  const markRuntimeFailure = () => {
+  const markRuntimeFailure = useCallback(() => {
+    failedRef.current = true;
     setDetectedReason({ key: routeKey, reason: "runtime_error" });
-  };
+  }, [routeKey]);
+
+  const markTilesLoaded = useCallback(
+    (token = "default") => {
+      if (failedRef.current) return;
+      const root = containerRef.current;
+      if (root?.querySelector(".gm-err-container, .gm-err-title, .gm-err-message")) {
+        failedRef.current = true;
+        setDetectedReason((prev) =>
+          prev?.key === routeKey && prev.reason ? prev : { key: routeKey, reason: "error_overlay" }
+        );
+        return;
+      }
+      setReadyState((prev) =>
+        prev?.key === routeKey && prev.token === token ? prev : { key: routeKey, token }
+      );
+    },
+    [containerRef, routeKey]
+  );
 
   const failedReason: MapFailureReason = !apiKey
     ? "missing_key"
@@ -97,5 +120,7 @@ export function useGoogleMapsFailureGuard(
       ? detectedReason.reason
       : null;
 
-  return { failedReason, markRuntimeFailure };
+  const readyToken = readyState?.key === routeKey ? readyState.token : null;
+
+  return { failedReason, markRuntimeFailure, readyToken, markTilesLoaded };
 }

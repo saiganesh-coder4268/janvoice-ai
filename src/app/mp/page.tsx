@@ -165,7 +165,7 @@ export default function MPDashboard() {
   const resolvedTheme = useResolvedTheme();
   const isDark = resolvedTheme === "dark";
   const mpMapRef = useRef<HTMLDivElement>(null);
-  const { failedReason, markRuntimeFailure } = useGoogleMapsFailureGuard(mpMapRef, "mp-dashboard-map");
+  const { failedReason, markRuntimeFailure, readyToken, markTilesLoaded } = useGoogleMapsFailureGuard(mpMapRef, "mp-dashboard-map");
 
   const mpFallbackMap = (
     <InteractiveFallbackMap
@@ -193,7 +193,7 @@ export default function MPDashboard() {
             <div
               className={
                 failedReason
-                  ? "absolute inset-0 opacity-0 pointer-events-none overflow-hidden"
+                  ? "absolute inset-0 invisible pointer-events-none select-none overflow-hidden"
                   : "w-full h-full"
               }
               aria-hidden={Boolean(failedReason)}
@@ -205,7 +205,10 @@ export default function MPDashboard() {
                 mapId="DEMO_MAP_ID"
                 colorScheme={isDark ? "DARK" : "LIGHT"}
                 disableDefaultUI={false}
+                onTilesLoaded={() => markTilesLoaded("mp-dash")}
               >
+              {readyToken === "mp-dash" && (
+              <>
               <MapController center={activeCenter} zoom={16} complaints={complaints} onZoomChange={setGlobalZoom} />
               {complaints.map((complaint) => {
                 const style = getMarkerStyle(complaint.priorityScore, complaint.status);
@@ -231,6 +234,8 @@ export default function MPDashboard() {
                   </AdvancedMarker>
                 );
               })}
+              </>
+              )}
             </Map>
           </APIProvider>
             </div>
