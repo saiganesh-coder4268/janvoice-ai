@@ -22,6 +22,7 @@ import {
 import gvmcWards from "@/lib/data/gvmc-wards.json";
 import { isDemoMode, saveDemoComplaint } from "@/lib/demo/demoData";
 import { emitRecognitionRefresh } from "@/lib/recognition/client";
+import { resolveProfileDisplayName } from "@/lib/identity/displayName";
 import { injectComplaintIntoLiveCache } from "@/lib/hooks/useLiveComplaints";
 import { useUIStore } from "@/store/useUIStore";
 import { useI18n } from "@/lib/i18n/I18nContext";
@@ -520,11 +521,11 @@ function NewComplaintContent() {
         }
       }
 
-      const resolvedAuthorName = (() => {
-        const full = (user.firstLoggedName || user.name || "").trim();
-        if (!full || full.includes("@") || full.toLowerCase() === "citizen") return "";
-        return full;
-      })();
+      const resolvedAuthorName = resolveProfileDisplayName({
+        publicName: user.publicName,
+        storedName: user.name,
+        email: user.email,
+      });
 
       const payload = {
         description: data.description.trim(),

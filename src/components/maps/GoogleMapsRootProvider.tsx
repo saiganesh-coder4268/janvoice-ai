@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { APIProvider } from "@vis.gl/react-google-maps";
-import { getGoogleMapsApiKey } from "@/lib/maps/config";
+import { getGoogleMapsApiKey, markGoogleMapsSessionFailure } from "@/lib/maps/config";
 
 /**
  * Single app-wide Google Maps APIProvider mounted once at root layout.
@@ -15,5 +15,12 @@ export function GoogleMapsRootProvider({ children }: { children: ReactNode }) {
   if (!apiKey) {
     return <>{children}</>;
   }
-  return <APIProvider apiKey={apiKey}>{children}</APIProvider>;
+  return (
+    <APIProvider
+      apiKey={apiKey}
+      onError={() => markGoogleMapsSessionFailure("runtime_error")}
+    >
+      {children}
+    </APIProvider>
+  );
 }

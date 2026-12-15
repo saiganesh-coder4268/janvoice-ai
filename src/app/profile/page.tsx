@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import TopBar from "@/components/layout/TopBar";
 import AvatarPicker from "@/components/profile/AvatarPicker";
+import ProfileNameEditor from "@/components/profile/ProfileNameEditor";
+import { resolveProfileDisplayName } from "@/lib/identity/displayName";
 import { BadgeShowcaseGrid } from "@/components/recognition/BadgeShowcaseGrid";
 import { CivicMedal } from "@/components/recognition/CivicMedal";
 import { CommunityActivityFeed } from "@/components/recognition/CommunityActivityFeed";
@@ -317,7 +319,12 @@ function ProfilePageContent() {
   const isOwn = Boolean(data?.isOwnProfile);
   const effectiveAvatar = isOwn ? selectedAvatarId : contributor?.avatarId;
   const effectiveName =
-    (isOwn && (user?.firstLoggedName?.trim() || user?.name?.trim())) ||
+    (isOwn &&
+      resolveProfileDisplayName({
+        publicName: user?.publicName,
+        storedName: user?.name,
+        email: user?.email,
+      })) ||
     (contributor ? formatContributorDisplayName(contributor, r) : r.contributorFallback);
   const highestDef = contributor?.highestBadgeId
     ? ACHIEVEMENT_BY_ID[contributor.highestBadgeId]
@@ -569,17 +576,12 @@ function ProfilePageContent() {
 
           <AvatarPicker />
 
-          <div className="px-6 py-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="space-y-1">
+          <div className="px-6 py-5 flex flex-col md:flex-row md:items-start justify-between gap-4">
+            <div className="space-y-1.5 flex-1 min-w-0">
               <p className="text-xs font-semibold text-foreground">
-                Verified Leaderboard Name
+                {t.profile.displayNameLabel}
               </p>
-              <p className="text-sm font-medium text-foreground">
-                {effectiveName}
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                Locked to your first signed-in account name so every contributor stays consistently identifiable across the board.
-              </p>
+              <ProfileNameEditor onSaved={() => triggerReload()} />
             </div>
 
             <div className="flex flex-col gap-2 shrink-0">

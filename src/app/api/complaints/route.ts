@@ -23,7 +23,7 @@ import {
   invalidateRecognitionServerCache,
   isSensitiveIdentityText,
   pickSafeAvatarId,
-  resolveCanonicalFirstLoggedName,
+  resolveProfileDisplayName,
   sanitizeDisplayText,
 } from "@/lib/recognition/serverData";
 import { AIAnalysis, Complaint } from "@/types";
@@ -360,12 +360,14 @@ Context:
       : null;
 
   const derivedAuthorName = (() => {
-    const serverCanonical = resolveCanonicalFirstLoggedName({
-      firstLoggedName: callerDoc?.firstLoggedName,
+    const serverResolved = resolveProfileDisplayName({
+      publicName: callerDoc?.publicName,
       storedName: callerDoc?.displayName,
+      email: caller.email,
       authDisplayName: caller.displayName,
+      firstLoggedName: callerDoc?.firstLoggedName,
     });
-    if (serverCanonical) return serverCanonical;
+    if (serverResolved) return serverResolved;
     if (typeof body.authorName === "string") {
       const cleaned = sanitizeDisplayText(body.authorName, 60);
       if (cleaned.length >= 2 && !isSensitiveIdentityText(cleaned)) return cleaned;

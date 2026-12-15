@@ -57,11 +57,17 @@ export async function POST(req: Request) {
             firstLoggedName?: string;
             name?: string;
             publicName?: string;
+            email?: string;
             displayMode?: string;
             avatarId?: string;
           }>("users", uid, caller.idToken);
           if (!doc) return null;
-          const candidate = doc.firstLoggedName || doc.name || doc.publicName || "";
+          const emailLocal =
+            typeof doc.email === "string" && doc.email.includes("@")
+              ? doc.email.split("@")[0]
+              : "";
+          const candidate =
+            doc.publicName || doc.name || emailLocal || doc.firstLoggedName || "";
           const cleanName = sanitizeDisplayText(String(candidate), 48);
           if (cleanName.length < 2 || cleanName.includes("@")) return null;
           const resolvedAvatar = pickSafeAvatarId(doc.avatarId) || defaultAvatarForUid(uid);

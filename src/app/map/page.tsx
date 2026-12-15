@@ -261,6 +261,7 @@ function PublicMapPageContent() {
       isDark={targetIsDark}
       initialCenter={selectedPosition || VIZAG_CENTER}
       initialZoom={selectedPosition ? 15 : 13}
+      wheelZoomMode="greedy"
       failureReason={failedReason}
     />
   );

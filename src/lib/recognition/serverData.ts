@@ -11,32 +11,15 @@ import { GAME_AVATAR_IDS } from "@/components/profile/GameAvatar";
 import { AppreciationRecord, VoteRecord } from "./engine";
 import { defaultAvatarForUid } from "./display";
 import { CommunityDisplayMode, ProfileSetupStatus, PublicProfilePreferences } from "./types";
+import {
+  deriveEmailDefaultName,
+  isSensitiveIdentityText,
+  resolveProfileDisplayName,
+  sanitizeDisplayText,
+} from "@/lib/identity/displayName";
 
-const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F]/g;
-const HTML_TAG_RE = /<[^>]*>/g;
+export { deriveEmailDefaultName, isSensitiveIdentityText, resolveProfileDisplayName, sanitizeDisplayText };
 export const SAFE_NICKNAME_RE = /^[\p{L}\p{N} ._-]{2,24}$/u;
-
-export function sanitizeDisplayText(raw: string, maxLen = 48): string {
-  return raw
-    .replace(HTML_TAG_RE, "")
-    .replace(CONTROL_CHARS_RE, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, maxLen);
-}
-
-export function isSensitiveIdentityText(raw: string): boolean {
-  const s = raw.trim();
-  if (!s) return true;
-  if (s.includes("@")) return true;
-  if (/^\+?\d[\d\s-]{6,}$/.test(s)) return true;
-  const lower = s.toLowerCase();
-  return (
-    lower === "citizen" ||
-    lower === "anonymous contributor" ||
-    lower === "private contributor"
-  );
-}
 
 export function sanitizePublicHandle(raw?: string | null): string {
   if (typeof raw !== "string") return "";
@@ -107,6 +90,7 @@ export interface VerifiedCallerIdentity {
   uid: string;
   idToken: string | null;
   isDemoCaller: boolean;
+  email?: string;
   displayName?: string;
   providerDisplayName?: string;
 }
@@ -124,28 +108,6 @@ export function pickSafeAvatarId(candidate?: string | null): string | undefined 
   if (typeof candidate !== "string") return undefined;
   const trimmed = candidate.trim();
   return GAME_AVATAR_IDS.includes(trimmed as (typeof GAME_AVATAR_IDS)[number]) ? trimmed : undefined;
-}
-
-export function resolveCanonicalFirstLoggedName(params: {
-  firstLoggedName?: string | null;
-  providerDisplayName?: string | null;
-  storedName?: string | null;
-  authDisplayName?: string | null;
-}): string {
-  const candidates = [
-    params.firstLoggedName,
-    params.providerDisplayName,
-    params.storedName,
-    params.authDisplayName,
-  ];
-  for (const raw of candidates) {
-    if (typeof raw !== "string") continue;
-    const cleaned = sanitizeDisplayText(raw, 48);
-    if (cleaned.length >= 2 && !isSensitiveIdentityText(cleaned)) {
-      return cleaned;
-    }
-  }
-  return "";
 }
 
 export function isSandboxDemoUid(uid: string): boolean {
@@ -194,6 +156,7 @@ export async function resolveVerifiedCaller(
             uid: String(fbUser.localId),
             idToken: token,
             isDemoCaller: false,
+            email: typeof fbUser.email === "string" ? fbUser.email : undefined,
             displayName: fbUser.displayName || undefined,
             providerDisplayName: providerNames[0] || undefined,
           };
@@ -411,13 +374,13 @@ export async function fetchAccessibleUserPrefsWithDiagnostics(
     publicProfilesBlocked = publicRes.permissionDenied;
     for (const doc of publicRes.docs) {
       const explicitPrivate = doc.displayMode === "private" || doc.isPublicProfile === false;
-      const docFirst = sanitizeDisplayText(String(doc.firstLoggedName || ""), 48);
       const docPub = sanitizeDisplayText(String(doc.publicName || doc.displayName || ""), 48);
+      const docFirst = sanitizeDisplayText(String(doc.firstLoggedName || ""), 48);
       const rawName =
-        docFirst && !isSensitiveIdentityText(docFirst)
-          ? docFirst
-          : !explicitPrivate && docPub && !isSensitiveIdentityText(docPub)
-            ? docPub
+        !explicitPrivate && docPub && !isSensitiveIdentityText(docPub)
+          ? docPub
+          : docFirst && !isSensitiveIdentityText(docFirst)
+            ? docFirst
             : "";
       const safePublicName = rawName && !isSensitiveIdentityText(rawName) ? rawName : "";
       const savedDocAvatar = pickSafeAvatarId(doc.avatarId);
@@ -442,10 +405,13 @@ export async function fetchAccessibleUserPrefsWithDiagnostics(
     const callerOwnDoc = await fetchAuthenticatedUserDoc(caller.uid, caller.idToken);
     if (callerOwnDoc) {
       const pubExisting = userPrefsMap[caller.uid];
-      const canonicalName = resolveCanonicalFirstLoggedName({
-        providerDisplayName: caller.providerDisplayName,
+      const canonicalName = resolveProfileDisplayName({
+        publicName: callerOwnDoc.publicName,
         storedName: callerOwnDoc.displayName,
+        email: caller.email,
+        providerDisplayName: caller.providerDisplayName,
         authDisplayName: caller.displayName,
+        firstLoggedName: callerOwnDoc.firstLoggedName,
       });
       const resolvedAvatar =
         pickSafeAvatarId(callerOwnDoc.avatarId) ||
@@ -473,14 +439,18 @@ export async function fetchAccessibleUserPrefsWithDiagnostics(
         const usersRes = await listFirestoreCollectionWithStatus<{
           name?: string;
           publicName?: string;
+          email?: string;
           avatarId?: string;
           showActivityPublic?: boolean;
         }>("users", 300, caller.idToken);
         if (!usersRes.permissionDenied) {
           for (const uDoc of usersRes.docs) {
             if (!uDoc.id || userPrefsMap[uDoc.id]) continue;
-            const rawName = sanitizeDisplayText(String(uDoc.name || uDoc.publicName || ""), 48);
-            const safeName = !isSensitiveIdentityText(rawName) ? rawName : "";
+            const safeName = resolveProfileDisplayName({
+              publicName: uDoc.publicName,
+              storedName: uDoc.name,
+              email: uDoc.email,
+            });
             userPrefsMap[uDoc.id] = {
               displayName: safeName || undefined,
               publicName: safeName || undefined,
@@ -496,14 +466,22 @@ export async function fetchAccessibleUserPrefsWithDiagnostics(
     }
   }
 
-  // Keep caller avatar & first logged-in name synced consistently
+  // Keep caller avatar & active display name (or email default) synced consistently
   const baseCallerPref = userPrefsMap[caller.uid] || {};
   const validLocalAvatar = pickSafeAvatarId(callerAppliedOverrides?.avatarId);
-  const safeCallerAuthName = resolveCanonicalFirstLoggedName({
-    firstLoggedName: baseCallerPref.firstLoggedName,
-    providerDisplayName: caller.providerDisplayName,
+  const overrideName =
+    typeof callerAppliedOverrides?.displayName === "string"
+      ? sanitizeDisplayText(callerAppliedOverrides.displayName, 48)
+      : "";
+  const validOverrideName =
+    overrideName.length >= 2 && !isSensitiveIdentityText(overrideName) ? overrideName : "";
+  const safeCallerAuthName = resolveProfileDisplayName({
+    publicName: baseCallerPref.publicName,
     storedName: baseCallerPref.displayName,
+    email: caller.email,
+    providerDisplayName: caller.providerDisplayName,
     authDisplayName: caller.displayName,
+    firstLoggedName: baseCallerPref.firstLoggedName,
   });
   userPrefsMap[caller.uid] = {
     ...baseCallerPref,
@@ -512,11 +490,15 @@ export async function fetchAccessibleUserPrefsWithDiagnostics(
     isPublicProfile: true,
     publicUsername: undefined,
     displayName:
+      (caller.isDemoCaller ? validOverrideName : "") ||
       safeCallerAuthName ||
-      (caller.isDemoCaller ? callerAppliedOverrides?.displayName || undefined : undefined),
+      validOverrideName ||
+      undefined,
     publicName:
+      (caller.isDemoCaller ? validOverrideName : "") ||
       safeCallerAuthName ||
-      (caller.isDemoCaller ? callerAppliedOverrides?.displayName || undefined : undefined),
+      validOverrideName ||
+      undefined,
     avatarId: caller.isDemoCaller
       ? validLocalAvatar || baseCallerPref.avatarId || defaultAvatarForUid(caller.uid)
       : baseCallerPref.avatarId || validLocalAvatar || defaultAvatarForUid(caller.uid),

@@ -6,6 +6,7 @@ import {
   fetchServerRecognitionInputs,
   invalidateRecognitionServerCache,
   patchAuthenticatedUserDoc,
+  resolveProfileDisplayName,
   resolveVerifiedCaller,
 } from "@/lib/recognition/serverData";
 import { PublicProfilePreferences } from "@/lib/recognition/types";
@@ -58,17 +59,18 @@ export async function POST(req: Request) {
       );
 
     const userPrefsMap: Record<string, PublicProfilePreferences> = {};
-    if (existingDoc || caller.displayName || caller.providerDisplayName) {
-      const canonical =
-        existingDoc?.firstLoggedName ||
-        caller.providerDisplayName ||
-        existingDoc?.displayName ||
-        caller.displayName ||
-        "";
-      userPrefsMap[caller.uid] = {
+    if (existingDoc || caller.email || caller.displayName || caller.providerDisplayName) {
+      const resolved = resolveProfileDisplayName({
+        publicName: existingDoc?.publicName,
+        storedName: existingDoc?.displayName,
+        email: caller.email,
+        providerDisplayName: caller.providerDisplayName,
+        authDisplayName: caller.displayName,
         firstLoggedName: existingDoc?.firstLoggedName,
-        displayName: canonical || undefined,
-        publicName: canonical || undefined,
+      });
+      userPrefsMap[caller.uid] = {
+        displayName: resolved || undefined,
+        publicName: resolved || undefined,
         displayMode: "full_name",
         profileSetup: "complete",
         avatarId: existingDoc?.avatarId,

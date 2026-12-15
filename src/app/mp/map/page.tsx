@@ -77,6 +77,7 @@ export default function FullMapPage() {
       isDark={isDark}
       initialCenter={VIZAG_CENTER}
       initialZoom={13}
+      wheelZoomMode="greedy"
       failureReason={failedReason}
     />
   );

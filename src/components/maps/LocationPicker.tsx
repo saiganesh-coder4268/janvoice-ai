@@ -334,6 +334,7 @@ export function LocationPicker({
                     : null
                 }
                 onPickPosition={(lat, lng) => void handlePinPick(lat, lng)}
+                wheelZoomMode="greedy"
                 failureReason={failedReason}
               />
             );

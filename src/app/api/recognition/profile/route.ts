@@ -9,10 +9,12 @@ import {
   fetchAuthenticatedUserDoc,
   fetchServerRecognitionInputs,
   invalidateRecognitionServerCache,
+  isSensitiveIdentityText,
   patchAuthenticatedUserDoc,
   pickSafeAvatarId,
-  resolveCanonicalFirstLoggedName,
+  resolveProfileDisplayName,
   resolveVerifiedCaller,
+  sanitizeDisplayText,
   syncPublicProfileDoc,
 } from "@/lib/recognition/serverData";
 import { getFirestoreDoc } from "@/lib/firebase/restServer";
@@ -26,6 +28,8 @@ const VALID_AVATARS = new Set<string>(GAME_AVATAR_IDS);
 
 const profilePatchSchema = z
   .object({
+    displayName: z.string().max(64).optional(),
+    publicName: z.string().max(64).optional(),
     avatarId: z.string().max(48).optional(),
     showActivityPublic: z.boolean().optional(),
     demoUid: z.string().max(64).nullish(),
@@ -77,11 +81,13 @@ async function handleProfileRead(
         caller.uid,
         caller.idToken
       );
-      const canonicalName = resolveCanonicalFirstLoggedName({
-        firstLoggedName: callerOwnDoc.firstLoggedName,
-        providerDisplayName: caller.providerDisplayName,
+      const resolvedName = resolveProfileDisplayName({
+        publicName: callerOwnDoc.publicName,
         storedName: callerOwnDoc.displayName,
+        email: caller.email,
+        providerDisplayName: caller.providerDisplayName,
         authDisplayName: caller.displayName,
+        firstLoggedName: callerOwnDoc.firstLoggedName,
       });
       const overrideAvatarId =
         appliedOverrides?.avatarId && VALID_AVATARS.has(appliedOverrides.avatarId)
@@ -94,8 +100,8 @@ async function handleProfileRead(
         defaultAvatarForUid(caller.uid);
 
       const userNeedsReset =
-        (Boolean(canonicalName) && callerOwnDoc.displayName !== canonicalName) ||
-        (Boolean(canonicalName) && callerOwnDoc.publicName !== canonicalName) ||
+        (Boolean(resolvedName) && (!callerOwnDoc.displayName || isSensitiveIdentityText(callerOwnDoc.displayName))) ||
+        (Boolean(resolvedName) && !callerOwnDoc.publicName) ||
         callerOwnDoc.displayMode !== "full_name" ||
         callerOwnDoc.profileSetup !== "complete" ||
         Boolean(callerOwnDoc.publicUsername) ||
@@ -104,10 +110,10 @@ async function handleProfileRead(
 
       if (userNeedsReset) {
         await patchAuthenticatedUserDoc(caller.uid, caller.idToken, {
-          ...(canonicalName
+          ...(resolvedName && (!callerOwnDoc.displayName || !callerOwnDoc.publicName || isSensitiveIdentityText(callerOwnDoc.displayName))
             ? {
-                name: canonicalName,
-                publicName: canonicalName,
+                name: resolvedName,
+                publicName: resolvedName,
               }
             : {}),
           displayMode: "full_name",
@@ -126,17 +132,17 @@ async function handleProfileRead(
         existingPublic.profileSetup !== "complete" ||
         existingPublic.isPublicProfile === false ||
         Boolean(existingPublic.publicUsername) ||
-        (Boolean(canonicalName) &&
-          (existingPublicName !== canonicalName ||
-            existingPublic.displayName !== canonicalName)) ||
+        (Boolean(resolvedName) &&
+          (existingPublicName !== resolvedName ||
+            existingPublic.displayName !== resolvedName)) ||
         pickSafeAvatarId(existingPublic.avatarId) !== healAvatarId;
 
       if (needsPublicSync) {
         await syncPublicProfileDoc(caller.uid, caller.idToken, {
           displayMode: "full_name",
           profileSetup: "complete",
-          publicName: canonicalName,
-          displayName: canonicalName,
+          publicName: resolvedName,
+          displayName: resolvedName,
           publicUsername: "",
           avatarId: healAvatarId,
           isPublicProfile: true,
@@ -147,8 +153,8 @@ async function handleProfileRead(
 
       userPrefsMap[caller.uid] = {
         ...userPrefsMap[caller.uid],
-        displayName: canonicalName || undefined,
-        publicName: canonicalName || undefined,
+        displayName: resolvedName || undefined,
+        publicName: resolvedName || undefined,
         displayMode: "full_name",
         profileSetup: "complete",
         publicUsername: undefined,
@@ -196,12 +202,14 @@ async function handleProfileRead(
       reasons: r.reasons || [],
     }));
 
-    const canonicalOwnName = isOwnProfile
-      ? resolveCanonicalFirstLoggedName({
-          firstLoggedName: callerOwnDoc?.firstLoggedName,
+    const resolvedOwnName = isOwnProfile
+      ? resolveProfileDisplayName({
+          publicName: callerOwnDoc?.publicName || callerPref?.publicName,
+          storedName: callerOwnDoc?.displayName || callerPref?.displayName,
+          email: caller?.email,
           providerDisplayName: caller?.providerDisplayName,
-          storedName: callerOwnDoc?.displayName,
           authDisplayName: caller?.displayName,
+          firstLoggedName: callerOwnDoc?.firstLoggedName,
         })
       : "";
 
@@ -214,7 +222,7 @@ async function handleProfileRead(
       profileSetup: "complete",
       displayMode: "full_name",
       publicName: isOwnProfile
-        ? canonicalOwnName || callerPref?.publicName || contributor?.displayName || ""
+        ? resolvedOwnName || callerPref?.publicName || contributor?.displayName || ""
         : contributor?.displayName || "",
       earnedBadges,
       lockedBadges,
@@ -295,7 +303,7 @@ export async function PATCH(req: Request) {
       );
     }
 
-    // Security & identity lock: reject score tampering, PII fields, AND post-login name/nickname/privacy overrides
+    // Security lock: reject score tampering, PII fields, or unauthorized privacy-mode bypasses
     if (
       "contributionScore" in body ||
       "score" in body ||
@@ -306,8 +314,6 @@ export async function PATCH(req: Request) {
       "phone" in body ||
       "phoneNumber" in body ||
       "role" in body ||
-      "displayName" in body ||
-      "publicName" in body ||
       "nickname" in body ||
       "publicUsername" in body ||
       "displayMode" in body ||
@@ -316,8 +322,7 @@ export async function PATCH(req: Request) {
     ) {
       return NextResponse.json(
         {
-          error:
-            "Public contributor names are locked to your first signed-in account name and cannot be changed.",
+          error: "These protected profile fields cannot be modified here.",
         },
         { status: 403 }
       );
@@ -335,12 +340,32 @@ export async function PATCH(req: Request) {
       ? await fetchAuthenticatedUserDoc(caller.uid, caller.idToken)
       : null;
 
-    const canonicalName = resolveCanonicalFirstLoggedName({
-      firstLoggedName: existing?.firstLoggedName,
-      providerDisplayName: caller.providerDisplayName,
-      storedName: existing?.displayName,
-      authDisplayName: caller.displayName,
-    });
+    const rawSubmittedName = input.displayName ?? input.publicName;
+    let editedName = "";
+    if (typeof rawSubmittedName === "string") {
+      const cleaned = sanitizeDisplayText(rawSubmittedName, 48);
+      if (cleaned.length < 2 || isSensitiveIdentityText(cleaned)) {
+        return NextResponse.json(
+          {
+            error:
+              "Enter a display name (2–48 characters) without email addresses, phone numbers, or generic placeholders.",
+          },
+          { status: 400 }
+        );
+      }
+      editedName = cleaned;
+    }
+
+    const nextDisplayName =
+      editedName ||
+      resolveProfileDisplayName({
+        publicName: existing?.publicName,
+        storedName: existing?.displayName,
+        email: caller.email,
+        providerDisplayName: caller.providerDisplayName,
+        authDisplayName: caller.displayName,
+        firstLoggedName: existing?.firstLoggedName,
+      });
     const nextAvatarId =
       typeof input.avatarId === "string"
         ? input.avatarId
@@ -351,10 +376,10 @@ export async function PATCH(req: Request) {
     }
 
     const sanitizedUpdates: Record<string, unknown> = {
-      ...(canonicalName
+      ...(nextDisplayName
         ? {
-            name: canonicalName,
-            publicName: canonicalName,
+            name: nextDisplayName,
+            publicName: nextDisplayName,
           }
         : {}),
       displayMode: "full_name",
@@ -377,8 +402,8 @@ export async function PATCH(req: Request) {
       publicDirectorySynced = await syncPublicProfileDoc(caller.uid, caller.idToken, {
         displayMode: "full_name",
         profileSetup: "complete",
-        publicName: canonicalName,
-        displayName: canonicalName,
+        publicName: nextDisplayName,
+        displayName: nextDisplayName,
         publicUsername: "",
         avatarId: nextAvatarId,
         isPublicProfile: true,
@@ -398,10 +423,10 @@ export async function PATCH(req: Request) {
     return NextResponse.json({
       ok: true,
       uid: caller.uid,
-      displayName: canonicalName || existing?.displayName || "",
+      displayName: nextDisplayName || existing?.displayName || "",
       displayMode: "full_name",
       profileSetup: "complete",
-      publicName: canonicalName,
+      publicName: nextDisplayName,
       publicUsername: "",
       avatarId: nextAvatarId,
       isPublicProfile: true,

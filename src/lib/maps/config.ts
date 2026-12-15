@@ -21,6 +21,15 @@ export type MapFailureReason = "missing_key" | "auth_failure" | "error_overlay" 
 // subsequent client route transitions activate the fallback map immediately instead of
 // hanging on a blank container across Next.js App Router navigations.
 let sessionHardFailure: MapFailureReason = null;
+const GMAPS_FAILURE_EVENT = "janvoice-gmaps-session-failure";
+
+export function markGoogleMapsSessionFailure(reason: MapFailureReason = "runtime_error") {
+  if (!reason) return;
+  sessionHardFailure = reason;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent<MapFailureReason>(GMAPS_FAILURE_EVENT, { detail: reason }));
+  }
+}
 
 /**
  * Watches a Google Map container for API key / RefererNotAllowedMapError / quota failures
@@ -99,6 +108,12 @@ export function useGoogleMapsFailureGuard(
     };
     window.addEventListener("unhandledrejection", handleGlobalRejection);
 
+    const handleProviderFailure = (ev: Event) => {
+      const reason = (ev as CustomEvent<MapFailureReason>).detail || "runtime_error";
+      triggerFail(reason, true);
+    };
+    window.addEventListener(GMAPS_FAILURE_EVENT, handleProviderFailure);
+
     const observer = new MutationObserver(() => {
       checkOverlay();
     });
@@ -110,21 +125,23 @@ export function useGoogleMapsFailureGuard(
       window.setTimeout(checkOverlay, ms)
     );
 
-    // Watchdog: if Google Maps neither fails cleanly nor mounts a rendered .gm-style surface within 4.2s,
-    // activate InteractiveFallbackMap so a client-side route return NEVER shows an empty void box.
+    // Watchdog: if Google Maps neither fails cleanly nor mounts a rendered .gm-style surface within 7.5s,
+    // activate InteractiveFallbackMap so a slow network or client-side route return never leaves an empty void.
     const renderWatchdog = window.setTimeout(() => {
       if (failedRef.current || readyStateRef.current?.key === routeKey) return;
       const root = containerRef.current;
       const hasRenderedSurface = Boolean(root?.querySelector(".gm-style canvas, .gm-style img"));
       if (!hasRenderedSurface && !checkOverlay()) {
-        triggerFail("runtime_error", false);
+        const sdkLoaded = Boolean((window as Window & { google?: { maps?: unknown } }).google?.maps);
+        triggerFail("runtime_error", !sdkLoaded);
       }
-    }, 4200);
+    }, 7500);
 
     return () => {
       observer.disconnect();
       clearReadyTimer();
       window.removeEventListener("unhandledrejection", handleGlobalRejection);
+      window.removeEventListener(GMAPS_FAILURE_EVENT, handleProviderFailure);
       overlayTimers.forEach((id) => window.clearTimeout(id));
       window.clearTimeout(renderWatchdog);
       if (win.gm_authFailure !== prevAuthFailure) {

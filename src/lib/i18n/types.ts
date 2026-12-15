@@ -501,6 +501,12 @@ export interface TranslationDictionary {
     roleCitizen: string;
     roleMP: string;
     editProfile: string;
+    editName: string;
+    displayNameLabel: string;
+    displayNamePlaceholder: string;
+    emailDefaultHint: string;
+    nameUpdated: string;
+    useEmailDefault: string;
     reported: string;
     resolved: string;
     upvotes: string;

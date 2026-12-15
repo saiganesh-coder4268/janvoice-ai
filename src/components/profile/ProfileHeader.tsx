@@ -4,6 +4,7 @@ import { useUIStore } from "@/store/useUIStore";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import GameAvatar from "./GameAvatar";
+import ProfileNameEditor from "./ProfileNameEditor";
 
 export default function ProfileHeader() {
   const { user } = useAuth();
@@ -12,8 +13,6 @@ export default function ProfileHeader() {
 
   const isMP = user?.email?.includes("mp") || user?.role === "mp";
   const roleName = isMP ? t.profile.roleMP : t.profile.roleCitizen;
-  const displayName =
-    user?.firstLoggedName?.trim() || user?.name?.trim() || "Civic Contributor";
 
   return (
     <div className="flex flex-col items-center justify-center p-6 border-b border-border">
@@ -24,9 +23,9 @@ export default function ProfileHeader() {
         <GameAvatar avatarId={selectedAvatarId} size="profile" />
       </div>
 
-      <h2 className="text-xl font-bold text-foreground mb-1 flex items-center gap-2 text-center">
-        {displayName}
-      </h2>
+      <div className="mb-2 w-full flex justify-center">
+        <ProfileNameEditor compact />
+      </div>
 
       <div
         className={`text-xs font-semibold px-3 py-1 rounded-full mb-2 ${
@@ -38,8 +37,8 @@ export default function ProfileHeader() {
         {roleName}
       </div>
 
-      <p className="text-[11px] text-muted-foreground text-center">
-        Locked to your first signed-in account name
+      <p className="text-[11px] text-muted-foreground text-center max-w-[260px]">
+        {t.profile.emailDefaultHint}
       </p>
     </div>
   );
