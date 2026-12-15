@@ -82,8 +82,7 @@ function generateIdKey(): string {
 
 function NewComplaintContent() {
   const { user, firebaseUser, isDemo, error: authError, signInWithGoogle, signInAsDemo } = useAuth();
-  const { selectedAvatarId, publicUsername, isPublicProfile, displayMode, publicName, profileSetup } =
-    useUIStore();
+  const { selectedAvatarId } = useUIStore();
   const { locale, t } = useI18n();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -521,24 +520,9 @@ function NewComplaintContent() {
         }
       }
 
-      const effectiveMode =
-        user.displayMode && user.displayMode !== "private"
-          ? user.displayMode
-          : displayMode !== "private"
-            ? displayMode
-            : "full_name";
-
       const resolvedAuthorName = (() => {
-        const stored = (user.publicName || publicName || "").trim();
-        if (effectiveMode === "nickname" && stored.length >= 2) return stored;
-        const full = (user.name || stored || "").trim();
-        if (!full || full.includes("@")) return "";
-        if (effectiveMode === "first_initial") {
-          const parts = full.split(/\s+/).filter(Boolean);
-          return parts.length >= 2
-            ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`
-            : parts[0] || "";
-        }
+        const full = (user.firstLoggedName || user.name || "").trim();
+        if (!full || full.includes("@") || full.toLowerCase() === "citizen") return "";
         return full;
       })();
 
@@ -563,13 +547,8 @@ function NewComplaintContent() {
         },
         idempotencyKey: idempotencyKeyRef.current,
         createdBy: user.uid,
-        ...(resolvedAuthorName.length >= 2
-          ? {
-              authorName: resolvedAuthorName,
-              authorAvatarId: selectedAvatarId,
-              ...(publicUsername ? { authorPublicUsername: publicUsername } : {}),
-            }
-          : {}),
+        ...(resolvedAuthorName.length >= 2 ? { authorName: resolvedAuthorName } : {}),
+        ...(selectedAvatarId ? { authorAvatarId: selectedAvatarId } : {}),
       };
 
       const response = await fetch("/api/complaints", {

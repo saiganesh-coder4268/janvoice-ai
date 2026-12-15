@@ -58,13 +58,22 @@ export async function POST(req: Request) {
       );
 
     const userPrefsMap: Record<string, PublicProfilePreferences> = {};
-    if (existingDoc) {
+    if (existingDoc || caller.displayName || caller.providerDisplayName) {
+      const canonical =
+        existingDoc?.firstLoggedName ||
+        caller.providerDisplayName ||
+        existingDoc?.displayName ||
+        caller.displayName ||
+        "";
       userPrefsMap[caller.uid] = {
-        displayName: existingDoc.displayName || caller.displayName,
-        publicUsername: existingDoc.publicUsername,
-        avatarId: existingDoc.avatarId,
-        isPublicProfile: existingDoc.isPublicProfile,
-        showActivityPublic: existingDoc.showActivityPublic,
+        firstLoggedName: existingDoc?.firstLoggedName,
+        displayName: canonical || undefined,
+        publicName: canonical || undefined,
+        displayMode: "full_name",
+        profileSetup: "complete",
+        avatarId: existingDoc?.avatarId,
+        isPublicProfile: true,
+        showActivityPublic: existingDoc?.showActivityPublic !== false,
       };
     }
 
@@ -80,18 +89,12 @@ export async function POST(req: Request) {
 
     const summary = evaluation.currentUserSummary;
     const earnedBadges = summary?.earnedBadges || [];
-    const earnedIds = earnedBadges.map((b) => b.awardId);
     const alreadyPresented = new Set(existingDoc?.presentedAchievementIds || []);
     const newlyAwardedForPresentation = earnedBadges.filter(
       (b) => !alreadyPresented.has(b.awardId)
     );
 
     if (caller.idToken && summary) {
-      await patchAuthenticatedUserDoc(caller.uid, caller.idToken, {
-        contributionScore: summary.score,
-        contributorLevel: summary.level,
-        earnedAchievementIds: earnedIds,
-      });
       await Promise.allSettled(
         newlyAwardedForPresentation.map((badge) =>
           recordFirestoreNotification(

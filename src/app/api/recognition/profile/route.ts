@@ -2,35 +2,31 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { checkRateLimit, getClientIp } from "@/lib/auth/serverAuth";
 import { ACHIEVEMENTS_CATALOG } from "@/lib/recognition/badges";
+import { defaultAvatarForUid } from "@/lib/recognition/display";
 import { evaluateCivicContributions } from "@/lib/recognition/engine";
 import {
-  computePublicNameForMode,
   fetchAccessibleUserPrefsMap,
   fetchAuthenticatedUserDoc,
   fetchServerRecognitionInputs,
   invalidateRecognitionServerCache,
   patchAuthenticatedUserDoc,
+  pickSafeAvatarId,
+  resolveCanonicalFirstLoggedName,
   resolveVerifiedCaller,
-  SAFE_NICKNAME_RE,
-  sanitizeDisplayText,
   syncPublicProfileDoc,
 } from "@/lib/recognition/serverData";
-import { CommunityDisplayMode, RecognitionProfileResponse } from "@/lib/recognition/types";
+import { getFirestoreDoc } from "@/lib/firebase/restServer";
+import { PublicProfilePreferences, RecognitionProfileResponse } from "@/lib/recognition/types";
 import { GAME_AVATAR_IDS } from "@/components/profile/GameAvatar";
 import { Complaint } from "@/types";
+
+export const dynamic = "force-dynamic";
 
 const VALID_AVATARS = new Set<string>(GAME_AVATAR_IDS);
 
 const profilePatchSchema = z
   .object({
-    displayMode: z.enum(["full_name", "first_initial", "nickname", "private"]).optional(),
-    publicName: z.string().max(64).optional(),
-    nickname: z.string().max(64).optional(),
-    displayName: z.string().max(64).optional(),
-    profileSetup: z.enum(["complete", "pending"]).optional(),
-    publicUsername: z.string().max(32).optional(),
     avatarId: z.string().max(48).optional(),
-    isPublicProfile: z.boolean().optional(),
     showActivityPublic: z.boolean().optional(),
     demoUid: z.string().max(64).nullish(),
   })
@@ -41,7 +37,7 @@ async function handleProfileRead(
   requestedUid: string | null,
   demoUid: string | null,
   demoComplaints: Complaint[] = [],
-  appliedOverrides?: { avatarId?: string | null; displayName?: string | null }
+  appliedOverrides?: { avatarId?: string | null; displayName?: string | null; healPublic?: boolean }
 ) {
   try {
     const caller = await resolveVerifiedCaller(req, demoUid);
@@ -61,18 +57,105 @@ async function handleProfileRead(
         allowSandboxMerge
       );
 
+    // Non-own profiles must strictly resolve via publicProfiles only (never cross-read private users/{uid})
     const userPrefsMap = await fetchAccessibleUserPrefsMap(complaints, caller, appliedOverrides);
-    if (!isOwnProfile && caller?.idToken && !userPrefsMap[targetUid]) {
-      const targetDoc = await fetchAuthenticatedUserDoc(targetUid, caller.idToken);
-      if (targetDoc) {
-        userPrefsMap[targetUid] = {
-          displayName: targetDoc.displayName,
-          publicUsername: targetDoc.publicUsername,
-          avatarId: targetDoc.avatarId,
-          isPublicProfile: targetDoc.isPublicProfile,
-          showActivityPublic: targetDoc.showActivityPublic,
-        };
+    const callerOwnDoc =
+      isOwnProfile && caller?.idToken
+        ? await fetchAuthenticatedUserDoc(caller.uid, caller.idToken)
+        : null;
+
+    const callerPref = isOwnProfile ? userPrefsMap[targetUid] : undefined;
+
+    if (
+      isOwnProfile &&
+      caller?.idToken &&
+      appliedOverrides?.healPublic &&
+      callerOwnDoc
+    ) {
+      const existingPublic = await getFirestoreDoc<PublicProfilePreferences>(
+        "publicProfiles",
+        caller.uid,
+        caller.idToken
+      );
+      const canonicalName = resolveCanonicalFirstLoggedName({
+        firstLoggedName: callerOwnDoc.firstLoggedName,
+        providerDisplayName: caller.providerDisplayName,
+        storedName: callerOwnDoc.displayName,
+        authDisplayName: caller.displayName,
+      });
+      const overrideAvatarId =
+        appliedOverrides?.avatarId && VALID_AVATARS.has(appliedOverrides.avatarId)
+          ? appliedOverrides.avatarId
+          : undefined;
+      const healAvatarId =
+        pickSafeAvatarId(callerOwnDoc.avatarId) ||
+        pickSafeAvatarId(existingPublic?.avatarId) ||
+        overrideAvatarId ||
+        defaultAvatarForUid(caller.uid);
+
+      const userNeedsReset =
+        (Boolean(canonicalName) && callerOwnDoc.displayName !== canonicalName) ||
+        (Boolean(canonicalName) && callerOwnDoc.publicName !== canonicalName) ||
+        callerOwnDoc.displayMode !== "full_name" ||
+        callerOwnDoc.profileSetup !== "complete" ||
+        Boolean(callerOwnDoc.publicUsername) ||
+        callerOwnDoc.isPublicProfile === false ||
+        pickSafeAvatarId(callerOwnDoc.avatarId) !== healAvatarId;
+
+      if (userNeedsReset) {
+        await patchAuthenticatedUserDoc(caller.uid, caller.idToken, {
+          ...(canonicalName
+            ? {
+                name: canonicalName,
+                publicName: canonicalName,
+              }
+            : {}),
+          displayMode: "full_name",
+          profileSetup: "complete",
+          publicUsername: "",
+          isPublicProfile: true,
+          showActivityPublic: callerOwnDoc.showActivityPublic !== false,
+          avatarId: healAvatarId,
+        }).catch(() => false);
       }
+
+      const existingPublicName = existingPublic?.publicName || "";
+      const needsPublicSync =
+        !existingPublic ||
+        existingPublic.displayMode !== "full_name" ||
+        existingPublic.profileSetup !== "complete" ||
+        existingPublic.isPublicProfile === false ||
+        Boolean(existingPublic.publicUsername) ||
+        (Boolean(canonicalName) &&
+          (existingPublicName !== canonicalName ||
+            existingPublic.displayName !== canonicalName)) ||
+        pickSafeAvatarId(existingPublic.avatarId) !== healAvatarId;
+
+      if (needsPublicSync) {
+        await syncPublicProfileDoc(caller.uid, caller.idToken, {
+          displayMode: "full_name",
+          profileSetup: "complete",
+          publicName: canonicalName,
+          displayName: canonicalName,
+          publicUsername: "",
+          avatarId: healAvatarId,
+          isPublicProfile: true,
+          showActivityPublic: callerOwnDoc.showActivityPublic !== false,
+        }).catch(() => false);
+        invalidateRecognitionServerCache(caller.uid);
+      }
+
+      userPrefsMap[caller.uid] = {
+        ...userPrefsMap[caller.uid],
+        displayName: canonicalName || undefined,
+        publicName: canonicalName || undefined,
+        displayMode: "full_name",
+        profileSetup: "complete",
+        publicUsername: undefined,
+        avatarId: healAvatarId,
+        isPublicProfile: true,
+        showActivityPublic: callerOwnDoc.showActivityPublic !== false,
+      };
     }
 
     const evaluation = evaluateCivicContributions({
@@ -87,8 +170,6 @@ async function handleProfileRead(
 
     const contributor =
       evaluation.contributors.find((c) => c.uid === targetUid) || null;
-
-    const isHiddenByPrivacy = false;
 
     const earnedBadges = contributor?.earnedBadges || [];
     const earnedSet = new Set(earnedBadges.map((b) => b.badgeId));
@@ -115,21 +196,25 @@ async function handleProfileRead(
       reasons: r.reasons || [],
     }));
 
-    const callerPref = isOwnProfile ? userPrefsMap[targetUid] : undefined;
+    const canonicalOwnName = isOwnProfile
+      ? resolveCanonicalFirstLoggedName({
+          firstLoggedName: callerOwnDoc?.firstLoggedName,
+          providerDisplayName: caller?.providerDisplayName,
+          storedName: callerOwnDoc?.displayName,
+          authDisplayName: caller?.displayName,
+        })
+      : "";
+
     const payload: RecognitionProfileResponse = {
       ruleVersion: evaluation.ruleVersion,
       dataSource,
       contributor,
       isOwnProfile,
-      isHiddenByPrivacy,
+      isHiddenByPrivacy: false,
       profileSetup: "complete",
-      displayMode: isOwnProfile
-        ? callerPref?.displayMode && callerPref.displayMode !== "private"
-          ? callerPref.displayMode
-          : "full_name"
-        : contributor?.displayMode || "full_name",
+      displayMode: "full_name",
       publicName: isOwnProfile
-        ? callerPref?.publicName || callerPref?.displayName || contributor?.displayName || ""
+        ? canonicalOwnName || callerPref?.publicName || contributor?.displayName || ""
         : contributor?.displayName || "",
       earnedBadges,
       lockedBadges,
@@ -154,6 +239,7 @@ export async function GET(req: Request) {
     {
       avatarId: searchParams.get("avatarId"),
       displayName: searchParams.get("demoName"),
+      healPublic: searchParams.get("healPublic") === "1",
     }
   );
 }
@@ -209,7 +295,7 @@ export async function PATCH(req: Request) {
       );
     }
 
-    // Security check: explicitly reject attempts to tamper with server-calculated score, badges, or PII fields
+    // Security & identity lock: reject score tampering, PII fields, AND post-login name/nickname/privacy overrides
     if (
       "contributionScore" in body ||
       "score" in body ||
@@ -219,10 +305,20 @@ export async function PATCH(req: Request) {
       "email" in body ||
       "phone" in body ||
       "phoneNumber" in body ||
-      "role" in body
+      "role" in body ||
+      "displayName" in body ||
+      "publicName" in body ||
+      "nickname" in body ||
+      "publicUsername" in body ||
+      "displayMode" in body ||
+      "isPublicProfile" in body ||
+      "firstLoggedName" in body
     ) {
       return NextResponse.json(
-        { error: "Protected identity or score fields cannot be modified through profile preferences." },
+        {
+          error:
+            "Public contributor names are locked to your first signed-in account name and cannot be changed.",
+        },
         { status: 403 }
       );
     }
@@ -239,130 +335,57 @@ export async function PATCH(req: Request) {
       ? await fetchAuthenticatedUserDoc(caller.uid, caller.idToken)
       : null;
 
-    const sanitizedUpdates: Record<string, unknown> = {};
-    if (typeof input.displayName === "string") {
-      const cleanName = sanitizeDisplayText(input.displayName, 48);
-      if (cleanName.length < 2) {
-        return NextResponse.json(
-          { error: "Display name must be at least 2 characters." },
-          { status: 400 }
-        );
-      }
-      sanitizedUpdates.name = cleanName;
+    const canonicalName = resolveCanonicalFirstLoggedName({
+      firstLoggedName: existing?.firstLoggedName,
+      providerDisplayName: caller.providerDisplayName,
+      storedName: existing?.displayName,
+      authDisplayName: caller.displayName,
+    });
+    const nextAvatarId =
+      typeof input.avatarId === "string"
+        ? input.avatarId
+        : pickSafeAvatarId(existing?.avatarId) || defaultAvatarForUid(caller.uid);
+
+    if (typeof input.avatarId === "string" && !VALID_AVATARS.has(input.avatarId)) {
+      return NextResponse.json({ error: "Invalid avatar identifier." }, { status: 400 });
     }
 
-    if (typeof input.publicUsername === "string") {
-      const cleanHandle = input.publicUsername
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9_.-]/g, "")
-        .slice(0, 24);
-      sanitizedUpdates.publicUsername = cleanHandle;
-    }
-
-    if (typeof input.avatarId === "string") {
-      if (!VALID_AVATARS.has(input.avatarId)) {
-        return NextResponse.json({ error: "Invalid avatar identifier." }, { status: 400 });
-      }
-      sanitizedUpdates.avatarId = input.avatarId;
-    }
-
-    let nextMode: CommunityDisplayMode | undefined = input.displayMode;
-    if (!nextMode && typeof input.isPublicProfile === "boolean") {
-      nextMode = input.isPublicProfile
-        ? existing?.displayMode && existing.displayMode !== "private"
-          ? existing.displayMode
-          : "full_name"
-        : "private";
-    }
-
-    if (nextMode) {
-      sanitizedUpdates.displayMode = nextMode;
-      sanitizedUpdates.profileSetup = input.profileSetup || "complete";
-      sanitizedUpdates.isPublicProfile = nextMode !== "private";
-
-      if (nextMode === "nickname") {
-        const rawNick = input.nickname ?? input.publicName ?? "";
-        const sanitizedNick = sanitizeDisplayText(rawNick, 24);
-        if (!SAFE_NICKNAME_RE.test(sanitizedNick)) {
-          return NextResponse.json(
-            {
-              error:
-                "Nickname must be 2-24 characters using only letters, numbers, spaces, dots, hyphens, or underscores.",
-            },
-            { status: 400 }
-          );
-        }
-        sanitizedUpdates.publicName = sanitizedNick;
-      } else if (nextMode === "private") {
-        sanitizedUpdates.publicName = "";
-        sanitizedUpdates.isPublicProfile = false;
-      } else {
-        const baseFullName =
-          (typeof sanitizedUpdates.name === "string" ? sanitizedUpdates.name : existing?.displayName) ||
-          caller.displayName ||
-          "";
-        const computed = computePublicNameForMode({
-          displayMode: nextMode,
-          fullName: baseFullName,
-        });
-        if (!computed || computed.length < 2) {
-          return NextResponse.json(
-            { error: "Please set a valid profile name or choose Nickname / Stay private." },
-            { status: 400 }
-          );
-        }
-        sanitizedUpdates.publicName = computed;
-      }
-    } else if (input.profileSetup) {
-      sanitizedUpdates.profileSetup = input.profileSetup;
-    }
-
-    if (typeof input.showActivityPublic === "boolean") {
-      sanitizedUpdates.showActivityPublic =
-        sanitizedUpdates.displayMode === "private" ? false : input.showActivityPublic;
-    }
+    const sanitizedUpdates: Record<string, unknown> = {
+      ...(canonicalName
+        ? {
+            name: canonicalName,
+            publicName: canonicalName,
+          }
+        : {}),
+      displayMode: "full_name",
+      profileSetup: "complete",
+      publicUsername: "",
+      isPublicProfile: true,
+      avatarId: nextAvatarId,
+      showActivityPublic:
+        typeof input.showActivityPublic === "boolean"
+          ? input.showActivityPublic
+          : existing?.showActivityPublic !== false,
+    };
 
     const persisted = caller.idToken
       ? await patchAuthenticatedUserDoc(caller.uid, caller.idToken, sanitizedUpdates)
       : false;
 
-    const fallbackMode: CommunityDisplayMode =
-      existing?.displayMode === "nickname" || existing?.displayMode === "first_initial"
-        ? existing.displayMode
-        : "full_name";
-    const finalMode: CommunityDisplayMode =
-      (sanitizedUpdates.displayMode as CommunityDisplayMode | undefined) || fallbackMode;
-    const finalSetup = "complete" as const;
-    const finalPublicName =
-      typeof sanitizedUpdates.publicName === "string"
-        ? sanitizedUpdates.publicName
-        : existing?.publicName ||
-          existing?.displayName ||
-          caller.displayName ||
-          "";
-    const finalIsPublic = finalMode !== "private";
-
     let publicDirectorySynced = true;
     if (caller.idToken) {
       publicDirectorySynced = await syncPublicProfileDoc(caller.uid, caller.idToken, {
-        displayMode: finalMode,
-        profileSetup: finalSetup,
-        publicName: finalPublicName,
-        displayName: finalPublicName,
-        publicUsername:
-          typeof sanitizedUpdates.publicUsername === "string"
-            ? sanitizedUpdates.publicUsername
-            : existing?.publicUsername,
-        avatarId:
-          typeof sanitizedUpdates.avatarId === "string"
-            ? sanitizedUpdates.avatarId
-            : existing?.avatarId,
-        isPublicProfile: finalIsPublic,
+        displayMode: "full_name",
+        profileSetup: "complete",
+        publicName: canonicalName,
+        displayName: canonicalName,
+        publicUsername: "",
+        avatarId: nextAvatarId,
+        isPublicProfile: true,
         showActivityPublic:
-          typeof sanitizedUpdates.showActivityPublic === "boolean"
-            ? sanitizedUpdates.showActivityPublic
-            : existing?.showActivityPublic,
+          typeof input.showActivityPublic === "boolean"
+            ? input.showActivityPublic
+            : existing?.showActivityPublic !== false,
       }).catch(() => false);
     }
     invalidateRecognitionServerCache(caller.uid);
@@ -375,9 +398,13 @@ export async function PATCH(req: Request) {
     return NextResponse.json({
       ok: true,
       uid: caller.uid,
-      displayMode: finalMode,
-      profileSetup: finalSetup,
-      publicName: finalPublicName,
+      displayName: canonicalName || existing?.displayName || "",
+      displayMode: "full_name",
+      profileSetup: "complete",
+      publicName: canonicalName,
+      publicUsername: "",
+      avatarId: nextAvatarId,
+      isPublicProfile: true,
       updated: sanitizedUpdates,
       persistedToFirestore: persisted,
       publicDirectorySynced,

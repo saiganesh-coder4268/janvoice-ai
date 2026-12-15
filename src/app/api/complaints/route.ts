@@ -17,10 +17,13 @@ import {
 import { deduplicateComplaints, isEligibleLiveComplaint } from "@/lib/complaints/stats";
 import { callGeminiStructuredJson } from "@/lib/gemini/client";
 import { heuristicStructureFallback } from "@/app/api/complaints/structure/route";
+import { defaultAvatarForUid } from "@/lib/recognition/display";
 import {
-  computePublicNameForMode,
   fetchAuthenticatedUserDoc,
   invalidateRecognitionServerCache,
+  isSensitiveIdentityText,
+  pickSafeAvatarId,
+  resolveCanonicalFirstLoggedName,
   sanitizeDisplayText,
 } from "@/lib/recognition/serverData";
 import { AIAnalysis, Complaint } from "@/types";
@@ -355,24 +358,24 @@ Context:
     caller.idToken && !isDemoMode()
       ? await fetchAuthenticatedUserDoc(caller.uid, caller.idToken)
       : null;
+
   const derivedAuthorName = (() => {
+    const serverCanonical = resolveCanonicalFirstLoggedName({
+      firstLoggedName: callerDoc?.firstLoggedName,
+      storedName: callerDoc?.displayName,
+      authDisplayName: caller.displayName,
+    });
+    if (serverCanonical) return serverCanonical;
     if (typeof body.authorName === "string") {
       const cleaned = sanitizeDisplayText(body.authorName, 60);
-      if (cleaned.length >= 2 && !cleaned.includes("@")) return cleaned;
-    }
-    if (callerDoc) {
-      const candidate =
-        callerDoc.displayMode === "nickname" && callerDoc.publicName
-          ? callerDoc.publicName
-          : callerDoc.publicName || callerDoc.displayName || caller.displayName || "";
-      const clean = sanitizeDisplayText(candidate, 60);
-      if (clean.length >= 2 && !clean.includes("@")) return clean;
-    }
-    if (caller.displayName && !caller.displayName.includes("@")) {
-      return sanitizeDisplayText(caller.displayName, 60);
+      if (cleaned.length >= 2 && !isSensitiveIdentityText(cleaned)) return cleaned;
     }
     return "";
   })();
+  const derivedAvatarId =
+    pickSafeAvatarId(typeof body.authorAvatarId === "string" ? body.authorAvatarId : undefined) ||
+    pickSafeAvatarId(callerDoc?.avatarId) ||
+    defaultAvatarForUid(caller.uid);
 
   const newComplaint: Complaint = {
     id: complaintId,
@@ -402,14 +405,7 @@ Context:
     voiceURL: cleanVoice,
     createdBy: caller.uid,
     ...(derivedAuthorName.length >= 2 ? { authorName: derivedAuthorName } : {}),
-    ...(typeof body.authorAvatarId === "string" && body.authorAvatarId.startsWith("game-avatar-")
-      ? { authorAvatarId: body.authorAvatarId.slice(0, 32) }
-      : callerDoc?.avatarId
-        ? { authorAvatarId: callerDoc.avatarId.slice(0, 32) }
-        : {}),
-    ...(typeof body.authorPublicUsername === "string" && body.authorPublicUsername.trim().length >= 2
-      ? { authorPublicUsername: body.authorPublicUsername.trim().slice(0, 28) }
-      : {}),
+    ...(derivedAvatarId ? { authorAvatarId: derivedAvatarId } : {}),
     createdAt: now,
     updatedAt: now,
   };

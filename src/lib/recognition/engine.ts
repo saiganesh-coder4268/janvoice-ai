@@ -1,5 +1,6 @@
 import { AIAnalysis, Complaint, ComplaintCategory, ComplaintStatus } from "@/types";
 import { GAME_AVATAR_IDS } from "@/components/profile/GameAvatar";
+import { defaultAvatarForUid } from "./display";
 import {
   ACHIEVEMENT_BY_ID,
   ACHIEVEMENTS_CATALOG,
@@ -158,20 +159,6 @@ function hasRealEvidenceAsset(c: Complaint): boolean {
   return true;
 }
 
-function deterministicHash(str: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-function defaultAvatarForUid(uid: string): string {
-  const idx = deterministicHash(uid) % GAME_AVATAR_IDS.length;
-  return GAME_AVATAR_IDS[idx] || "game-avatar-01";
-}
-
 function extractWardBadge(primaryWard?: string | null): string | null {
   if (!primaryWard || /^other$/i.test(primaryWard) || /^unknown$/i.test(primaryWard)) {
     return null;
@@ -190,6 +177,29 @@ function formatNeighbourLabel(primaryWard?: string | null): string {
   return `Neighbour · ${wardText}`;
 }
 
+function isDisallowedPublicName(raw: string): boolean {
+  const s = raw.trim();
+  if (s.length < 2) return true;
+  if (s.includes("@")) return true;
+  if (/^\+?\d[\d\s-]{6,}$/.test(s)) return true;
+  const lower = s.toLowerCase();
+  return (
+    lower === "citizen" ||
+    lower === "anonymous contributor" ||
+    lower === "private contributor"
+  );
+}
+
+function sanitizeCleanHandle(raw?: string | null): string {
+  const s = String(raw || "")
+    .trim()
+    .replace(/^@+/, "")
+    .replace(/[^a-zA-Z0-9_.-]/g, "")
+    .slice(0, 24);
+  if (s.length < 2 || isDisallowedPublicName(s)) return "";
+  return s.toLowerCase();
+}
+
 function resolveDisplayIdentity(
   uid: string,
   pref?: PublicProfilePreferences,
@@ -201,23 +211,56 @@ function resolveDisplayIdentity(
   hasPublicProfile: boolean;
   isAnonymousFallback: boolean;
   isDemoContributor: boolean;
+  resolvedFromHandleOnly?: boolean;
 } {
   const isDemoAccount = isDemoAccountUid(uid);
+  if (pref?.profileSetup === "pending") {
+    return {
+      displayName: formatNeighbourLabel(primaryWard),
+      displayMode: undefined,
+      isPrivateContributor: false,
+      hasPublicProfile: false,
+      isAnonymousFallback: true,
+      isDemoContributor: isDemoAccount,
+    };
+  }
+  const isExplicitPrivate =
+    pref?.displayMode === "private" || pref?.isPublicProfile === false;
+  if (isExplicitPrivate) {
+    return {
+      displayName: "Private contributor",
+      displayMode: "private",
+      isPrivateContributor: true,
+      hasPublicProfile: false,
+      isAnonymousFallback: false,
+      isDemoContributor: isDemoAccount,
+    };
+  }
+
   const candidateName = String(pref?.publicName || pref?.displayName || "").trim();
-  const hasVisibleName =
-    candidateName.length >= 2 &&
-    candidateName.toLowerCase() !== "citizen" &&
-    candidateName.toLowerCase() !== "anonymous contributor" &&
-    !candidateName.includes("@");
+  const hasVisibleName = !isDisallowedPublicName(candidateName);
+  const cleanHandle = sanitizeCleanHandle(pref?.publicUsername);
 
   if (hasVisibleName) {
     return {
       displayName: candidateName,
-      displayMode: pref?.displayMode && pref.displayMode !== "private" ? pref.displayMode : "full_name",
+      displayMode: pref?.displayMode || "full_name",
       isPrivateContributor: false,
       hasPublicProfile: true,
       isAnonymousFallback: false,
       isDemoContributor: isDemoAccount,
+    };
+  }
+
+  if (cleanHandle) {
+    return {
+      displayName: `@${cleanHandle}`,
+      displayMode: pref?.displayMode || "full_name",
+      isPrivateContributor: false,
+      hasPublicProfile: true,
+      isAnonymousFallback: false,
+      isDemoContributor: isDemoAccount,
+      resolvedFromHandleOnly: true,
     };
   }
 
@@ -232,7 +275,7 @@ function resolveDisplayIdentity(
     };
   }
 
-  // Neutral ward fallback only when Firestore carries no readable contributor name yet
+  // Neutral ward fallback only when no public profile or safe author attribution exists
   return {
     displayName: formatNeighbourLabel(primaryWard),
     displayMode: undefined,
@@ -365,6 +408,22 @@ export function evaluateCivicContributions(params: {
     const list = complaintsByAuthor.get(author) || [];
     list.push(c);
     complaintsByAuthor.set(author, list);
+  }
+
+  // Include every registered user in `userPrefsMap` even if they have 0 complaints yet
+  if (!normalizedScopeWard) {
+    for (const uid of Object.keys(userPrefsMap)) {
+      if (
+        !uid ||
+        TEST_ACCOUNT_RE.test(uid) ||
+        (dataSource === "firestore" && isDemoAccountUid(uid) && uid !== viewerUid)
+      ) {
+        continue;
+      }
+      if (!complaintsByAuthor.has(uid)) {
+        complaintsByAuthor.set(uid, []);
+      }
+    }
   }
 
   const contributors: ContributorSummary[] = [];
@@ -563,8 +622,25 @@ export function evaluateCivicContributions(params: {
 
     const storedPref = userPrefsMap[uid];
     const complaintAttr = publicAttrByAuthor.get(uid);
-    const mergedPref: PublicProfilePreferences | undefined =
-      storedPref || complaintAttr
+    const storedIsPending = storedPref?.profileSetup === "pending";
+    const storedIsPrivate =
+      !storedIsPending &&
+      (storedPref?.displayMode === "private" || storedPref?.isPublicProfile === false);
+    const mergedPref: PublicProfilePreferences | undefined = storedIsPending
+      ? {
+          displayMode: storedPref?.displayMode || "private",
+          profileSetup: "pending",
+          isPublicProfile: false,
+          showActivityPublic: false,
+        }
+      : storedIsPrivate
+        ? {
+            displayMode: "private",
+            profileSetup: storedPref?.profileSetup || "complete",
+            isPublicProfile: false,
+            showActivityPublic: false,
+          }
+        : storedPref || complaintAttr
         ? {
             displayName: storedPref?.publicName || storedPref?.displayName || complaintAttr?.displayName,
             publicName: storedPref?.publicName,
@@ -586,17 +662,17 @@ export function evaluateCivicContributions(params: {
       !isPrivateContributor &&
       mergedPref?.avatarId &&
       GAME_AVATAR_IDS.includes(mergedPref.avatarId as (typeof GAME_AVATAR_IDS)[number]);
-    // Only show an avatar that was explicitly applied by the contributor (or deterministic default for demo sandbox fixtures)
-    const avatarId = hasValidAppliedAvatar
-      ? (mergedPref!.avatarId as string)
-      : identity.isDemoContributor && !isPrivateContributor
-        ? defaultAvatarForUid(uid)
-        : "";
-    const cleanHandle = mergedPref?.publicUsername?.trim().replace(/^@+/, "");
+    // Every visible contributor resolves to their stored live avatar or deterministic UID avatar
+    const avatarId = isPrivateContributor
+      ? ""
+      : hasValidAppliedAvatar
+        ? (mergedPref!.avatarId as string)
+        : defaultAvatarForUid(uid);
+    const cleanHandle = sanitizeCleanHandle(mergedPref?.publicUsername);
     const username =
       !isPrivateContributor &&
+      !identity.resolvedFromHandleOnly &&
       identity.hasPublicProfile &&
-      cleanHandle &&
       cleanHandle.length >= 2
         ? `@${cleanHandle}`
         : null;
@@ -877,6 +953,9 @@ export function evaluateCivicContributions(params: {
           type: "achievement_earned",
           actorId: uid,
           actorName: displayName,
+          actorIsPrivate: isPrivateContributor,
+          actorHasPublicProfile: identity.hasPublicProfile,
+          actorWard: primaryWards[0] || null,
           actorAvatarId: avatarId,
           actorHandle: username,
           ward: primaryWards[0] || null,
@@ -892,10 +971,10 @@ export function evaluateCivicContributions(params: {
     }
   }
 
-  // Filter strictly to eligible contributors and rank deterministically:
-  // points desc -> resolved count desc -> earliest first report asc -> shared rank on exact 3-way tie
+  // Include all eligible reporters plus all registered platform members (`userPrefsMap`),
+  // ordered by points desc -> resolved count desc -> earliest report asc -> name asc
   const publicContributors = contributors
-    .filter((c) => c.eligibleReportsCount > 0)
+    .filter((c) => c.eligibleReportsCount > 0 || Boolean(userPrefsMap[c.uid]))
     .sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
       if (b.resolvedReportsCount !== a.resolvedReportsCount) {
@@ -906,6 +985,8 @@ export function evaluateCivicContributions(params: {
       if (aFirst !== bFirst) {
         return aFirst - bFirst;
       }
+      const byName = a.displayName.localeCompare(b.displayName);
+      if (byName !== 0) return byName;
       return a.uid.localeCompare(b.uid);
     });
 

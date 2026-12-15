@@ -20,6 +20,7 @@ import {
   markDemoNotificationsReadClient,
   pushDemoNotificationClient,
 } from "@/lib/notifications/store";
+import { emitRecognitionRefresh } from "@/lib/recognition/client";
 
 const DEMO_VOTES_STORAGE_PREFIX = "janvoice_citizen_votes_v2::";
 const VOTES_EVENT = "janvoice-votes-storage";
@@ -241,6 +242,7 @@ export function useLiveComplaints() {
           const json = (await res.json().catch(() => ({}))) as { error?: string };
           return { ok: false, error: json.error || "Status update rejected." };
         }
+        emitRecognitionRefresh();
         return { ok: true };
       } catch {
         broadcastComplaintsState({ ...moduleState, complaints: prevComplaints });
@@ -398,6 +400,7 @@ export function useCommunityVotes() {
           }
           throw new Error(j.error || "Support update failed.");
         }
+        emitRecognitionRefresh();
         return { ok: true, supported: !wasVoted };
       } catch (err) {
         setVotedIds(prevVoted);

@@ -40,17 +40,32 @@ export function ProfileConsentDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const trimmedAccountName = (user.name || "").trim();
+  const hasSafeAccountName =
+    trimmedAccountName.length >= 2 &&
+    trimmedAccountName.toLowerCase() !== "citizen" &&
+    trimmedAccountName.toLowerCase() !== "anonymous contributor" &&
+    trimmedAccountName.toLowerCase() !== "private contributor" &&
+    !trimmedAccountName.includes("@") &&
+    !/^\+?\d[\d\s-]{6,}$/.test(trimmedAccountName);
+
   const previewFirstInitial = (() => {
-    const parts = (user.name || "").trim().split(/\s+/).filter(Boolean);
+    if (!hasSafeAccountName) return r.contributorFallback;
+    const parts = trimmedAccountName.split(/\s+/).filter(Boolean);
     if (parts.length >= 2) {
       return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
     }
-    return parts[0] || "Citizen";
+    return parts[0] || r.contributorFallback;
   })();
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if ((selectedMode === "full_name" || selectedMode === "first_initial") && !hasSafeAccountName) {
+      setError("Your account has no public display name set. Choose Nickname or Stay private.");
+      return;
+    }
 
     const trimmedNick = nickname.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
     if (selectedMode === "nickname" && !SAFE_NICKNAME_CLIENT_RE.test(trimmedNick)) {
@@ -59,11 +74,23 @@ export function ProfileConsentDialog({
     }
 
     setSaving(true);
+    const currentAvatar = useUIStore.getState().selectedAvatarId;
+    const avatarPatch =
+      selectedMode !== "private" &&
+      typeof currentAvatar === "string" &&
+      currentAvatar.startsWith("game-avatar-") &&
+      currentAvatar !== "game-avatar-01"
+        ? { avatarId: currentAvatar }
+        : {};
     try {
       const res = await patchProfilePreferencesClient({
         patch: {
+          ...(hasSafeAccountName && (selectedMode === "full_name" || selectedMode === "first_initial")
+            ? { displayName: trimmedAccountName }
+            : {}),
           displayMode: selectedMode,
           ...(selectedMode === "nickname" ? { nickname: trimmedNick, publicName: trimmedNick } : {}),
+          ...avatarPatch,
           profileSetup: "complete",
           isPublicProfile: selectedMode !== "private",
         },
@@ -123,7 +150,7 @@ export function ProfileConsentDialog({
       value: "full_name",
       label: r.modeFullName,
       desc: r.modeFullNameDesc,
-      preview: user.name || r.contributorFallback,
+      preview: hasSafeAccountName ? trimmedAccountName : r.contributorFallback,
       icon: UserCheck,
     },
     {

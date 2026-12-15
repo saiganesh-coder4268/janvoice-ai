@@ -18,7 +18,7 @@ interface LeaderboardLedgerProps {
   canAppreciate?: boolean;
 }
 
-const PAGE_SIZE = 6;
+const PAGE_SIZE = 25;
 
 export function LeaderboardLedger({
   contributors,

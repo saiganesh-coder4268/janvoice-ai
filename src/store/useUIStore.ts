@@ -12,6 +12,7 @@ interface UIState {
   accent: Accent;
   avatarId?: string;
   selectedAvatarId: string;
+  avatarOwnerUid: string;
   displayMode: "full_name" | "first_initial" | "nickname" | "private";
   publicName: string;
   profileSetup: "complete" | "pending";
@@ -25,7 +26,7 @@ interface UIState {
   openProfilePanel: () => void;
   setTheme: (theme: Theme) => void;
   setAccent: (accent: Accent) => void;
-  setAvatar: (avatarId: string) => void;
+  setAvatar: (avatarId: string, ownerUid?: string) => void;
   setPublicProfileSettings: (patch: {
     displayMode?: "full_name" | "first_initial" | "nickname" | "private";
     publicName?: string;
@@ -44,6 +45,7 @@ export const useUIStore = create<UIState>()(
       theme: 'system',
       accent: 'default',
       selectedAvatarId: 'game-avatar-01',
+      avatarOwnerUid: '',
       displayMode: 'full_name',
       publicName: '',
       profileSetup: 'complete',
@@ -75,7 +77,11 @@ export const useUIStore = create<UIState>()(
           document.documentElement.setAttribute('data-accent', accent);
         }
       },
-      setAvatar: (avatarId) => set({ selectedAvatarId: avatarId }),
+      setAvatar: (avatarId, ownerUid) =>
+        set((state) => ({
+          selectedAvatarId: avatarId,
+          avatarOwnerUid: ownerUid !== undefined ? ownerUid : state.avatarOwnerUid,
+        })),
       setPublicProfileSettings: (patch) =>
         set((state) => ({
           displayMode: patch.displayMode !== undefined ? patch.displayMode : state.displayMode,
@@ -101,6 +107,7 @@ export const useUIStore = create<UIState>()(
         theme: state.theme,
         accent: state.accent,
         selectedAvatarId: state.selectedAvatarId,
+        avatarOwnerUid: state.avatarOwnerUid,
         displayMode: state.displayMode,
         publicName: state.publicName,
         profileSetup: state.profileSetup,

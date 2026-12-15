@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isSandboxDemoUid, requireAuthenticatedCaller } from "@/lib/auth/serverAuth";
 import { getFirestoreDoc } from "@/lib/firebase/restServer";
-import { sanitizeDisplayText } from "@/lib/recognition/serverData";
+import { defaultAvatarForUid } from "@/lib/recognition/display";
+import { pickSafeAvatarId, sanitizeDisplayText } from "@/lib/recognition/serverData";
 
 const ReportersQuerySchema = z.object({
   uids: z.array(z.string().min(2).max(128)).max(80),
@@ -53,25 +54,22 @@ export async function POST(req: Request) {
       batch.map(async (uid) => {
         try {
           const doc = await getFirestoreDoc<{
+            firstLoggedName?: string;
             name?: string;
             publicName?: string;
             displayMode?: string;
             avatarId?: string;
           }>("users", uid, caller.idToken);
           if (!doc) return null;
-          const candidate =
-            doc.displayMode === "nickname" && doc.publicName
-              ? doc.publicName
-              : doc.name || doc.publicName || "";
+          const candidate = doc.firstLoggedName || doc.name || doc.publicName || "";
           const cleanName = sanitizeDisplayText(String(candidate), 48);
           if (cleanName.length < 2 || cleanName.includes("@")) return null;
+          const resolvedAvatar = pickSafeAvatarId(doc.avatarId) || defaultAvatarForUid(uid);
           return {
             uid,
             summary: {
               name: cleanName,
-              ...(typeof doc.avatarId === "string" && doc.avatarId.startsWith("game-avatar-")
-                ? { avatarId: doc.avatarId }
-                : {}),
+              avatarId: resolvedAvatar,
             },
           };
         } catch {

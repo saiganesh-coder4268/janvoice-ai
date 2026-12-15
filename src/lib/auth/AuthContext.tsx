@@ -18,6 +18,9 @@ import { auth, db } from "../firebase/config";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { User } from "../../types";
 import { DEMO_USER, DEMO_MP_USER, isDemoMode } from "../demo/demoData";
+import { emitRecognitionRefresh } from "../recognition/client";
+import { defaultAvatarForUid } from "../recognition/display";
+import { GAME_AVATAR_IDS } from "@/components/profile/GameAvatar";
 import { useUIStore } from "@/store/useUIStore";
 
 export function formatFirebaseAuthError(err: unknown, flow: "google" | "email" = "google"): string {
@@ -68,23 +71,21 @@ export function formatFirebaseAuthError(err: unknown, flow: "google" | "email" =
   return cleaned || (flow === "email" ? "Sign-in failed. Please try again." : "Google sign-in failed. Please try again.");
 }
 
-function derivePublicNameForMode(
-  mode: User["displayMode"],
-  fullName: string,
-  explicitPublicName?: string
-): string {
-  if (!mode || mode === "private") return "";
-  if (mode === "nickname") return (explicitPublicName || "").trim().slice(0, 48);
-  const cleaned = fullName.trim().slice(0, 48);
-  if (!cleaned) return "";
-  if (mode === "first_initial") {
-    const parts = cleaned.split(/\s+/).filter(Boolean);
-    if (parts.length >= 2) {
-      return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
-    }
-    return parts[0] || "";
+function sanitizePublicNameCandidate(raw?: string | null): string {
+  const s = (raw || "").trim().slice(0, 48);
+  if (!s) return "";
+  if (s.includes("@") || /^\+?\d[\d\s-]{6,}$/.test(s)) return "";
+  const lower = s.toLowerCase();
+  if (lower === "citizen" || lower === "anonymous contributor" || lower === "private contributor") {
+    return "";
   }
-  return cleaned;
+  return s;
+}
+
+function pickValidGameAvatar(raw?: string | null): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const clean = raw.trim();
+  return GAME_AVATAR_IDS.includes(clean as (typeof GAME_AVATAR_IDS)[number]) ? clean : undefined;
 }
 
 interface AuthContextType {
@@ -217,135 +218,177 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
               if (userDoc.exists()) {
                 const existing = userDoc.data() as User;
-                // Automatically publish real user display names on leaderboard without blocking consent modals
-                const resolvedName =
-                  (existing.name && existing.name.trim()) ||
-                  fbUser.displayName?.trim() ||
-                  fbUser.email?.split("@")[0] ||
-                  "Citizen";
-                const resolvedDisplayMode: NonNullable<User["displayMode"]> =
-                  existing.displayMode === "nickname" || existing.displayMode === "first_initial"
-                    ? existing.displayMode
-                    : "full_name";
-                const resolvedProfileSetup = "complete" as const;
-                const resolvedPublicName =
-                  derivePublicNameForMode(resolvedDisplayMode, resolvedName, existing.publicName) ||
-                  resolvedName;
-                const resolvedIsPublic = true;
+                let pubExisting: Partial<User> | null = null;
+                try {
+                  const pubSnap = await getDoc(doc(db, "publicProfiles", fbUser.uid));
+                  if (pubSnap.exists()) {
+                    pubExisting = pubSnap.data() as Partial<User>;
+                  }
+                } catch {
+                  pubExisting = null;
+                }
 
-                const needsIdentityUpgrade =
+                // Lock identity to the user's first logged-in name (auto-resetting later overrides)
+                const providerName =
+                  fbUser.providerData
+                    ?.map((p) => sanitizePublicNameCandidate(p?.displayName))
+                    .find(Boolean) || "";
+                const canonicalFirstName =
+                  sanitizePublicNameCandidate(existing.firstLoggedName) ||
+                  providerName ||
+                  sanitizePublicNameCandidate(existing.name) ||
+                  sanitizePublicNameCandidate(fbUser.displayName);
+                const resolvedName = canonicalFirstName || "Citizen";
+                const resolvedPublicName = canonicalFirstName;
+                const resolvedShowActivity = existing.showActivityPublic !== false;
+
+                const storeState =
+                  typeof window !== "undefined" ? useUIStore.getState() : null;
+                const localAvatarCandidate = pickValidGameAvatar(storeState?.selectedAvatarId);
+                const ownLocalCustomAvatar =
+                  localAvatarCandidate &&
+                  localAvatarCandidate !== "game-avatar-01" &&
+                  storeState &&
+                  (!storeState.avatarOwnerUid || storeState.avatarOwnerUid === fbUser.uid)
+                    ? localAvatarCandidate
+                    : undefined;
+                const resolvedAvatarId =
+                  pickValidGameAvatar(existing.avatarId) ||
+                  pickValidGameAvatar(pubExisting?.avatarId) ||
+                  ownLocalCustomAvatar ||
+                  defaultAvatarForUid(fbUser.uid);
+
+                const needsIdentityReset =
+                  (Boolean(canonicalFirstName) && existing.name !== canonicalFirstName) ||
+                  (Boolean(canonicalFirstName) && existing.publicName !== canonicalFirstName) ||
                   existing.profileSetup !== "complete" ||
-                  existing.displayMode === "private" ||
-                  !existing.displayMode ||
-                  !existing.publicName ||
-                  existing.isPublicProfile !== true ||
+                  existing.displayMode !== "full_name" ||
+                  existing.isPublicProfile === false ||
+                  Boolean(existing.publicUsername) ||
                   existing.showActivityPublic === undefined ||
-                  !existing.name;
+                  pickValidGameAvatar(existing.avatarId) !== resolvedAvatarId;
 
-                if (needsIdentityUpgrade) {
+                if (needsIdentityReset) {
                   await setDoc(
                     userDocRef,
                     {
                       name: resolvedName,
-                      profileSetup: resolvedProfileSetup,
-                      displayMode: resolvedDisplayMode,
+                      profileSetup: "complete",
+                      displayMode: "full_name",
                       publicName: resolvedPublicName,
-                      isPublicProfile: resolvedIsPublic,
-                      showActivityPublic: existing.showActivityPublic ?? true,
+                      publicUsername: "",
+                      isPublicProfile: true,
+                      showActivityPublic: resolvedShowActivity,
+                      avatarId: resolvedAvatarId,
                     },
                     { merge: true }
                   ).catch(() => {});
+                }
 
-                  // Mirror to server recognition store & publicProfiles cleanly
+                if (canonicalFirstName && fbUser.displayName !== canonicalFirstName) {
+                  updateProfile(fbUser, { displayName: canonicalFirstName }).catch(() => {});
+                }
+
+                // Auto-reset & link publicProfiles/{uid} immediately on sign-in
+                const needsPublicResetOrHeal =
+                  !pubExisting ||
+                  pubExisting.displayMode !== "full_name" ||
+                  pubExisting.profileSetup !== "complete" ||
+                  pubExisting.isPublicProfile === false ||
+                  Boolean(pubExisting.publicUsername) ||
+                  (Boolean(canonicalFirstName) && pubExisting.publicName !== canonicalFirstName) ||
+                  pickValidGameAvatar(pubExisting.avatarId) !== resolvedAvatarId;
+
+                if (needsPublicResetOrHeal) {
                   fbUser
                     .getIdToken()
                     .then((token) =>
-                      fetch("/api/recognition/profile", {
-                        method: "PATCH",
-                        headers: {
-                          "Content-Type": "application/json",
-                          Authorization: `Bearer ${token}`,
-                        },
-                        body: JSON.stringify({
-                          displayName: resolvedName,
-                          displayMode: resolvedDisplayMode,
-                          ...(resolvedDisplayMode === "nickname"
-                            ? { nickname: resolvedPublicName, publicName: resolvedPublicName }
-                            : { publicName: resolvedPublicName }),
-                          profileSetup: "complete",
-                          isPublicProfile: true,
-                          showActivityPublic: existing.showActivityPublic ?? true,
-                        }),
-                      })
+                      fetch(
+                        `/api/recognition/profile?uid=${encodeURIComponent(fbUser.uid)}&healPublic=1&avatarId=${encodeURIComponent(resolvedAvatarId)}`,
+                        {
+                          headers: { Authorization: `Bearer ${token}` },
+                          cache: "no-store",
+                        }
+                      )
                     )
+                    .then((res) => {
+                      if (res?.ok && !cancelled) {
+                        emitRecognitionRefresh();
+                      }
+                    })
                     .catch(() => {});
                 }
 
                 const resolvedUser: User = {
                   ...existing,
+                  avatarId: resolvedAvatarId,
                   name: resolvedName,
-                  profileSetup: resolvedProfileSetup,
-                  displayMode: resolvedDisplayMode,
+                  ...(canonicalFirstName ? { firstLoggedName: canonicalFirstName } : {}),
+                  profileSetup: "complete",
+                  displayMode: "full_name",
                   publicName: resolvedPublicName,
-                  isPublicProfile: resolvedIsPublic,
-                  showActivityPublic: existing.showActivityPublic ?? true,
+                  publicUsername: "",
+                  isPublicProfile: true,
+                  showActivityPublic: resolvedShowActivity,
                 };
                 setUser(resolvedUser);
                 useUIStore.getState().setPublicProfileSettings({
-                  displayMode: resolvedDisplayMode,
+                  displayMode: "full_name",
                   publicName: resolvedPublicName,
-                  profileSetup: resolvedProfileSetup,
-                  publicUsername: existing.publicUsername || "",
-                  isPublicProfile: resolvedIsPublic,
-                  showActivityPublic: existing.showActivityPublic ?? true,
+                  profileSetup: "complete",
+                  publicUsername: "",
+                  isPublicProfile: true,
+                  showActivityPublic: resolvedShowActivity,
                 });
-                if (existing.avatarId) {
-                  useUIStore.getState().setAvatar(existing.avatarId);
-                }
+                useUIStore.getState().setAvatar(resolvedAvatarId, fbUser.uid);
               } else {
-                const resolvedNewName =
-                  fbUser.displayName?.trim() || fbUser.email?.split("@")[0] || "Citizen";
+                const providerName =
+                  fbUser.providerData
+                    ?.map((p) => sanitizePublicNameCandidate(p?.displayName))
+                    .find(Boolean) || "";
+                const safeNewName =
+                  providerName || sanitizePublicNameCandidate(fbUser.displayName);
+                const newAvatarId = defaultAvatarForUid(fbUser.uid);
                 const newUser: User = {
                   uid: fbUser.uid,
-                  name: resolvedNewName,
+                  name: safeNewName || "Citizen",
                   email: fbUser.email || "",
                   role: "citizen",
+                  avatarId: newAvatarId,
                   displayMode: "full_name",
-                  publicName: resolvedNewName,
+                  publicName: safeNewName,
                   profileSetup: "complete",
+                  publicUsername: "",
                   isPublicProfile: true,
                   showActivityPublic: true,
                   createdAt: new Date(),
                 };
                 await setDoc(userDocRef, newUser).catch(() => {});
-                fbUser
-                  .getIdToken()
-                  .then((token) =>
-                    fetch("/api/recognition/profile", {
-                      method: "PATCH",
-                      headers: {
-                        "Content-Type": "application/json",
-                        Authorization: `Bearer ${token}`,
-                      },
-                      body: JSON.stringify({
-                        displayName: resolvedNewName,
-                        displayMode: "full_name",
-                        publicName: resolvedNewName,
-                        profileSetup: "complete",
-                        isPublicProfile: true,
-                        showActivityPublic: true,
-                      }),
-                    })
-                  )
-                  .catch(() => {});
                 useUIStore.getState().setPublicProfileSettings({
                   displayMode: "full_name",
-                  publicName: resolvedNewName,
+                  publicName: safeNewName,
                   profileSetup: "complete",
+                  publicUsername: "",
                   isPublicProfile: true,
                   showActivityPublic: true,
                 });
+                useUIStore.getState().setAvatar(newAvatarId, fbUser.uid);
                 setUser(newUser);
+                fbUser
+                  .getIdToken()
+                  .then((token) =>
+                    fetch(
+                      `/api/recognition/profile?uid=${encodeURIComponent(fbUser.uid)}&healPublic=1&avatarId=${encodeURIComponent(newAvatarId)}`,
+                      {
+                        headers: { Authorization: `Bearer ${token}` },
+                        cache: "no-store",
+                      }
+                    )
+                  )
+                  .then((res) => {
+                    if (res?.ok && !cancelled) emitRecognitionRefresh();
+                  })
+                  .catch(() => {});
               }
             } else {
               setUser({
@@ -484,77 +527,23 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         await signOut(auth);
       } catch {}
     }
+    useUIStore.getState().setPublicProfileSettings({
+      displayMode: "full_name",
+      publicName: "",
+      profileSetup: "complete",
+      publicUsername: "",
+      isPublicProfile: true,
+      showActivityPublic: true,
+    });
+    useUIStore.getState().setAvatar("game-avatar-01", "");
     setUser(null);
     setFirebaseUser(null);
+    emitRecognitionRefresh();
   }, []);
 
-  const updateName = useCallback(
-    async (newName: string) => {
-      if (!user) return;
-      const trimmed = newName.trim();
-      if (!trimmed) return;
-      const nextPublicName =
-        user.displayMode === "full_name" || user.displayMode === "first_initial"
-          ? derivePublicNameForMode(user.displayMode, trimmed, user.publicName)
-          : user.publicName;
-      setUser((prev) =>
-        prev
-          ? {
-              ...prev,
-              name: trimmed,
-              ...(nextPublicName !== undefined ? { publicName: nextPublicName } : {}),
-            }
-          : prev
-      );
-      if (nextPublicName !== undefined) {
-        useUIStore.getState().setPublicProfileSettings({ publicName: nextPublicName });
-      }
-      if (typeof window !== "undefined" && isDemoMode()) {
-        const updated = {
-          ...user,
-          name: trimmed,
-          ...(nextPublicName !== undefined ? { publicName: nextPublicName } : {}),
-        };
-        localStorage.setItem("janvoice_demo_logged_in_user", JSON.stringify(updated));
-      }
-      if (auth?.currentUser) {
-        try {
-          await updateProfile(auth.currentUser, { displayName: trimmed }).catch(() => {});
-          if (db && typeof db.type === "string") {
-            const userDocRef = doc(db, "users", auth.currentUser.uid);
-            await setDoc(
-              userDocRef,
-              {
-                name: trimmed,
-                ...(nextPublicName !== undefined ? { publicName: nextPublicName } : {}),
-              },
-              { merge: true }
-            ).catch(() => {});
-          }
-          if (
-            user.profileSetup === "complete" &&
-            (user.displayMode === "full_name" || user.displayMode === "first_initial")
-          ) {
-            const token = await auth.currentUser.getIdToken().catch(() => null);
-            if (token) {
-              await fetch("/api/recognition/profile", {
-                method: "PATCH",
-                headers: {
-                  "Content-Type": "application/json",
-                  Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({
-                  displayMode: user.displayMode,
-                  publicName: nextPublicName || trimmed,
-                }),
-              }).catch(() => {});
-            }
-          }
-        } catch {}
-      }
-    },
-    [user]
-  );
+  const updateName = useCallback(async () => {
+    // Public display names are permanently locked to the user's first signed-in name
+  }, []);
 
   const updateAvatar = useCallback(
     async (avatarId: string) => {

@@ -80,9 +80,9 @@ export async function POST(req: Request) {
   });
 
   const targetContributor = evalResult.contributors.find((c) => c.uid === targetUid);
-  if (!targetContributor || targetContributor.eligibleReportsCount < 1) {
+  if (!targetContributor) {
     return NextResponse.json(
-      { error: "Contributor has no eligible public reports to appreciate." },
+      { error: "Contributor profile could not be found." },
       { status: 404 }
     );
   }

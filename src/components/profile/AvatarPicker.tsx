@@ -36,7 +36,7 @@ export default function AvatarPicker({
   const [syncing, setSyncing] = useState(false);
 
   const handleSelectAvatar = async (avatarId: string) => {
-    setAvatar(avatarId);
+    setAvatar(avatarId, user?.uid || "");
 
     if (user) {
       setSyncing(true);
@@ -49,7 +49,7 @@ export default function AvatarPicker({
           const token = await firebaseUser.getIdToken();
           headers.Authorization = `Bearer ${token}`;
         }
-        await fetch("/api/recognition/profile", {
+        const patchRes = await fetch("/api/recognition/profile", {
           method: "PATCH",
           headers,
           body: JSON.stringify({
@@ -57,6 +57,13 @@ export default function AvatarPicker({
             demoUid: getEffectiveDemoUid(user, firebaseUser, isDemo),
           }),
         });
+        if (patchRes.ok && typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("janvoice-user-profile-sync", {
+              detail: { avatarId },
+            })
+          );
+        }
         emitRecognitionRefresh();
       } catch {
         // Local persistence in useUIStore still preserves selection cleanly

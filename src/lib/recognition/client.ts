@@ -42,16 +42,22 @@ export function getEffectiveDemoUid(
   return undefined;
 }
 
-function getLocalAppliedProfileHints(): { avatarId?: string; demoName?: string } {
-  if (typeof window === "undefined") return {};
+function getLocalAppliedProfileHints(expectedUid?: string): { avatarId?: string; demoName?: string } {
+  if (typeof window === "undefined" || !expectedUid) return {};
   try {
     let avatarId: string | undefined;
     let demoName: string | undefined;
     const uiRaw = window.localStorage.getItem("janvoice_ui_settings");
     if (uiRaw) {
       const uiParsed = JSON.parse(uiRaw);
-      if (typeof uiParsed?.state?.selectedAvatarId === "string") {
-        avatarId = uiParsed.state.selectedAvatarId;
+      const ownerUid = uiParsed?.state?.avatarOwnerUid;
+      const savedAvatar = uiParsed?.state?.selectedAvatarId;
+      if (
+        typeof savedAvatar === "string" &&
+        savedAvatar.startsWith("game-avatar-") &&
+        (ownerUid === expectedUid || (!ownerUid && savedAvatar !== "game-avatar-01"))
+      ) {
+        avatarId = savedAvatar;
       }
     }
     const demoRaw = window.localStorage.getItem("janvoice_demo_logged_in_user");
@@ -117,15 +123,17 @@ export function getCachedLeaderboardSnapshot(params: {
   scope?: "overall" | "ward";
   ward?: string;
   window?: "all" | "month" | "week";
+  viewerUid?: string | null;
 }): RecognitionLeaderboardResponse | null {
-  const key = `${params.scope || "overall"}|${params.ward || ""}|${params.window || "all"}`;
+  const viewerKey = params.viewerUid || "anon";
+  const key = `${viewerKey}|${params.scope || "overall"}|${params.ward || ""}|${params.window || "all"}`;
   const hit = leaderboardClientCache.get(key);
   return hit && Date.now() - hit.ts < 60_000 ? hit.data : null;
 }
 
 export function prewarmLeaderboardData() {
   if (typeof window === "undefined") return;
-  if (leaderboardClientCache.has("overall||all")) return;
+  if (leaderboardClientCache.has("anon|overall||all")) return;
   void fetchLeaderboardData({ scope: "overall", window: "all" }).catch(() => {});
 }
 
@@ -142,8 +150,11 @@ export async function fetchLeaderboardData(params: {
   if (params.window) sp.set("window", params.window);
   if (params.demoUid) sp.set("demoUid", params.demoUid);
 
-  const hints = getLocalAppliedProfileHints();
-  if (hints.avatarId) sp.set("avatarId", hints.avatarId);
+  const viewerHintUid = params.firebaseUser?.uid || params.demoUid;
+  const hints = getLocalAppliedProfileHints(viewerHintUid);
+  if ((params.firebaseUser || params.demoUid) && hints.avatarId) {
+    sp.set("avatarId", hints.avatarId);
+  }
   if (params.demoUid && hints.demoName) sp.set("demoName", hints.demoName);
 
   const headers = await buildAuthHeaders(params.firebaseUser);
@@ -174,7 +185,8 @@ export async function fetchLeaderboardData(params: {
     throw new Error(`Leaderboard request failed (${res.status})`);
   }
   const data = (await res.json()) as RecognitionLeaderboardResponse;
-  const cacheKey = `${params.scope || "overall"}|${params.ward || ""}|${params.window || "all"}`;
+  const viewerKey = params.firebaseUser?.uid || params.demoUid || "anon";
+  const cacheKey = `${viewerKey}|${params.scope || "overall"}|${params.ward || ""}|${params.window || "all"}`;
   leaderboardClientCache.set(cacheKey, { ts: Date.now(), data });
   return data;
 }
@@ -187,7 +199,9 @@ export async function fetchProfileData(params: {
   const headers = await buildAuthHeaders(params.firebaseUser);
   const demoComplaints =
     params.demoUid && isDemoMode() ? getDemoComplaintsFromStorage() : [];
-  const hints = isDemoMode() ? getLocalAppliedProfileHints() : {};
+  const hints = isDemoMode()
+    ? getLocalAppliedProfileHints(params.firebaseUser?.uid || params.demoUid)
+    : {};
 
   if (params.demoUid && isDemoMode() && demoComplaints.length > 0) {
     const res = await fetch("/api/recognition/profile", {

@@ -8,6 +8,8 @@ import {
 import { RecognitionLeaderboardResponse } from "@/lib/recognition/types";
 import { Complaint } from "@/types";
 
+export const dynamic = "force-dynamic";
+
 async function handleLeaderboardRequest(params: {
   req: Request;
   scopeParam: string | null;

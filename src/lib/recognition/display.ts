@@ -1,5 +1,22 @@
+import { GAME_AVATAR_IDS } from "@/components/profile/GameAvatar";
 import { TranslationDictionary } from "@/lib/i18n/types";
 import { CivicActivityEvent, ContributorSummary } from "./types";
+
+function deterministicAvatarHash(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+export function defaultAvatarForUid(uid: string): string {
+  const cleanUid = String(uid || "").trim();
+  if (!cleanUid) return GAME_AVATAR_IDS[0] || "game-avatar-01";
+  const idx = deterministicAvatarHash(cleanUid) % GAME_AVATAR_IDS.length;
+  return GAME_AVATAR_IDS[idx] || "game-avatar-01";
+}
 
 export function extractWardShortBadge(ward?: string | null): string | null {
   if (!ward || /^other$/i.test(ward) || /^unknown$/i.test(ward)) {

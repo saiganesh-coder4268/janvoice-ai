@@ -26,7 +26,7 @@ export function RecognitionUnlockWatcher() {
 
   useEffect(() => {
     if (!user) return;
-    if (user.avatarId) setAvatar(user.avatarId);
+    if (user.avatarId) setAvatar(user.avatarId, user.uid);
     if (
       user.displayMode !== undefined ||
       user.publicName !== undefined ||

@@ -70,6 +70,7 @@ export async function PATCH(req: Request) {
   const updates: Record<string, unknown> = {
     status,
     updatedAt: new Date(),
+    ...(status === "resolved" ? { resolvedAt: new Date() } : {}),
   };
   if (authorityNote !== undefined && authorityNote.trim()) {
     updates.authorityNote = authorityNote.trim();

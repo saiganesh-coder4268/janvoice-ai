@@ -17,116 +17,373 @@ service cloud.firestore {
     function isAuthority() {
       return isSignedIn()
         && exists(callerUserPath())
+        && ('role' in get(callerUserPath()).data)
         && get(callerUserPath()).data.role in ['mp', 'authority', 'admin'];
     }
 
-    // Private user documents (owner or verified authority only — keeps emails private)
-    match /users/{userId} {
-      allow read: if isOwner(userId) || isAuthority();
-      allow create: if isOwner(userId)
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.role == 'citizen'
-        && !request.resource.data.keys().hasAny([
-          'contributionScore',
-          'contributorLevel',
-          'earnedAchievementIds'
-        ]);
-      allow update: if isOwner(userId)
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'role',
-          'uid',
-          'email',
-          'createdAt',
-          'contributionScore',
-          'contributorLevel',
-          'earnedAchievementIds'
-        ]);
-      allow delete: if false;
+    function isSafeNonEmailString(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && !val.matches('(?s).*@.*');
     }
 
-    // Sanitized public contributor display preferences (no email, phone, role, or scores)
-    match /publicProfiles/{userId} {
-      allow read: if true;
-      allow create, update: if isOwner(userId)
-        && request.resource.data.uid == request.auth.uid
-        && !request.resource.data.keys().hasAny([
+    function isRecentTimestamp(ts) {
+      return ts is timestamp
+        && ts <= request.time + duration.value(15, 'm')
+        && ts >= request.time - duration.value(15, 'm');
+    }
+
+    // Private user documents (owner or verified authority; emails remain private from citizens)
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAuthority();
+
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'name',
           'email',
-          'phone',
-          'phoneNumber',
           'role',
-          'contributionScore',
-          'contributorLevel',
-          'earnedAchievementIds'
+          'department',
+          'ward',
+          'preferredLanguage',
+          'avatarId',
+          'displayMode',
+          'publicName',
+          'profileSetup',
+          'publicUsername',
+          'isPublicProfile',
+          'showActivityPublic',
+          'presentedAchievementIds',
+          'createdAt'
         ])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.role == 'citizen'
+        && (!('name' in request.resource.data)
+            || (request.resource.data.name is string && request.resource.data.name.size() <= 80))
+        && (!('email' in request.resource.data)
+            || (request.resource.data.email is string && request.resource.data.email.size() <= 160))
         && (!('displayMode' in request.resource.data)
             || request.resource.data.displayMode in ['full_name', 'first_initial', 'nickname', 'private'])
         && (!('profileSetup' in request.resource.data)
             || request.resource.data.profileSetup in ['complete', 'pending'])
         && (!('publicName' in request.resource.data)
             || request.resource.data.publicName == null
-            || (request.resource.data.publicName is string && request.resource.data.publicName.size() <= 64));
+            || (request.resource.data.publicName is string && request.resource.data.publicName.size() <= 64))
+        && (!('publicUsername' in request.resource.data)
+            || (request.resource.data.publicUsername is string && request.resource.data.publicUsername.size() <= 32))
+        && (!('avatarId' in request.resource.data)
+            || (request.resource.data.avatarId is string && request.resource.data.avatarId.size() <= 48))
+        && (!('isPublicProfile' in request.resource.data) || request.resource.data.isPublicProfile is bool)
+        && (!('showActivityPublic' in request.resource.data) || request.resource.data.showActivityPublic is bool)
+        && (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp);
+
+      allow update: if isOwner(userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'ward',
+          'preferredLanguage',
+          'avatarId',
+          'displayMode',
+          'publicName',
+          'profileSetup',
+          'publicUsername',
+          'isPublicProfile',
+          'showActivityPublic',
+          'presentedAchievementIds'
+        ])
+        && (!('name' in request.resource.data)
+            || (request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 80))
+        && (!('displayMode' in request.resource.data)
+            || request.resource.data.displayMode in ['full_name', 'first_initial', 'nickname', 'private'])
+        && (!('profileSetup' in request.resource.data)
+            || request.resource.data.profileSetup in ['complete', 'pending'])
+        && (!('publicName' in request.resource.data)
+            || request.resource.data.publicName == null
+            || (request.resource.data.publicName is string && request.resource.data.publicName.size() <= 64))
+        && (!('publicUsername' in request.resource.data)
+            || (request.resource.data.publicUsername is string && request.resource.data.publicUsername.size() <= 32))
+        && (!('avatarId' in request.resource.data)
+            || (request.resource.data.avatarId is string && request.resource.data.avatarId.size() <= 48))
+        && (!('isPublicProfile' in request.resource.data) || request.resource.data.isPublicProfile is bool)
+        && (!('showActivityPublic' in request.resource.data) || request.resource.data.showActivityPublic is bool)
+        && (!('presentedAchievementIds' in request.resource.data)
+            || (request.resource.data.presentedAchievementIds is list && request.resource.data.presentedAchievementIds.size() <= 64));
+
       allow delete: if false;
     }
 
-    // Complaints: publicly readable on map/feed, authenticated citizen create, authority-only status updates
+    // Sanitized public contributor directory (readable on /community & /profile; zero email/role/score PII)
+    match /publicProfiles/{userId} {
+      allow read: if true;
+
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'displayMode',
+          'profileSetup',
+          'publicName',
+          'displayName',
+          'publicUsername',
+          'avatarId',
+          'isPublicProfile',
+          'showActivityPublic',
+          'updatedAt'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && (!('displayMode' in request.resource.data)
+            || request.resource.data.displayMode in ['full_name', 'first_initial', 'nickname', 'private'])
+        && (!('profileSetup' in request.resource.data)
+            || request.resource.data.profileSetup in ['complete', 'pending'])
+        && (!('publicName' in request.resource.data)
+            || request.resource.data.publicName == null
+            || isSafeNonEmailString(request.resource.data.publicName, 64))
+        && (!('displayName' in request.resource.data)
+            || request.resource.data.displayName == null
+            || isSafeNonEmailString(request.resource.data.displayName, 64))
+        && (!('publicUsername' in request.resource.data)
+            || isSafeNonEmailString(request.resource.data.publicUsername, 32))
+        && (!('avatarId' in request.resource.data)
+            || (request.resource.data.avatarId is string && request.resource.data.avatarId.size() <= 48))
+        && (!('isPublicProfile' in request.resource.data) || request.resource.data.isPublicProfile is bool)
+        && (!('showActivityPublic' in request.resource.data) || request.resource.data.showActivityPublic is bool)
+        && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt is timestamp)
+        && (!('displayMode' in request.resource.data)
+            || request.resource.data.displayMode != 'private'
+            || ((!('publicName' in request.resource.data) || request.resource.data.publicName == '' || request.resource.data.publicName == null)
+                && (!('displayName' in request.resource.data) || request.resource.data.displayName == '' || request.resource.data.displayName == null)
+                && (!('isPublicProfile' in request.resource.data) || request.resource.data.isPublicProfile == false)
+                && (!('showActivityPublic' in request.resource.data) || request.resource.data.showActivityPublic == false)));
+
+      allow delete: if false;
+    }
+
+    // Complaints: public read, validated citizen create, authority-only status/resolution updates
     match /complaints/{complaintId} {
       allow read: if true;
+
       allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly([
+          'id',
+          'title',
+          'description',
+          'originalTranscript',
+          'originalLanguage',
+          'translatedText',
+          'category',
+          'severity',
+          'priorityScore',
+          'status',
+          'archived',
+          'idempotencyKey',
+          'location',
+          'imageURLs',
+          'voiceURL',
+          'createdBy',
+          'authorName',
+          'authorAvatarId',
+          'authorPublicUsername',
+          'createdAt',
+          'updatedAt'
+        ])
+        && (!('id' in request.resource.data) || request.resource.data.id == complaintId)
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.status == 'reported'
+        && (!('archived' in request.resource.data) || request.resource.data.archived == false)
         && request.resource.data.title is string
-        && request.resource.data.description is string;
-      allow update: if isAuthority();
+        && request.resource.data.title.size() >= 4
+        && request.resource.data.title.size() <= 160
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 10
+        && request.resource.data.description.size() <= 3000
+        && request.resource.data.category in ['roads', 'water', 'health', 'sanitation', 'safety', 'electricity', 'other']
+        && request.resource.data.severity in ['critical', 'high', 'medium', 'low']
+        && request.resource.data.priorityScore is number
+        && request.resource.data.priorityScore >= 0
+        && request.resource.data.priorityScore <= 100
+        && request.resource.data.location is map
+        && request.resource.data.location.lat is number
+        && request.resource.data.location.lng is number
+        && request.resource.data.location.address is string
+        && request.resource.data.location.ward is string
+        && request.resource.data.imageURLs is list
+        && request.resource.data.imageURLs.size() <= 5
+        && (request.resource.data.voiceURL == null
+            || (request.resource.data.voiceURL is string && request.resource.data.voiceURL.size() <= 1500000))
+        && (!('authorName' in request.resource.data) || isSafeNonEmailString(request.resource.data.authorName, 60))
+        && (!('authorAvatarId' in request.resource.data) || (request.resource.data.authorAvatarId is string && request.resource.data.authorAvatarId.size() <= 32))
+        && (!('authorPublicUsername' in request.resource.data) || isSafeNonEmailString(request.resource.data.authorPublicUsername, 32))
+        && isRecentTimestamp(request.resource.data.createdAt)
+        && request.resource.data.updatedAt is timestamp;
+
+      allow update: if isAuthority()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'id',
+          'createdBy',
+          'createdAt',
+          'idempotencyKey'
+        ])
+        && request.resource.data.status in ['reported', 'under_review', 'assigned', 'resolved', 'flagged']
+        && (!('authorityNote' in request.resource.data)
+            || (request.resource.data.authorityNote is string && request.resource.data.authorityNote.size() <= 400))
+        && (!('resolvedImageURLs' in request.resource.data)
+            || (request.resource.data.resolvedImageURLs is list && request.resource.data.resolvedImageURLs.size() <= 5));
+
       allow delete: if false;
     }
 
     // Advisory AI triage metadata
     match /aiAnalysis/{analysisId} {
       allow read: if true;
-      allow create: if isSignedIn();
+
+      allow create: if isAuthority()
+        || (isSignedIn()
+            && request.resource.data.keys().hasOnly([
+              'id',
+              'complaintId',
+              'summary',
+              'keywords',
+              'duplicateOf',
+              'duplicateHint',
+              'confidenceScore',
+              'recommendation',
+              'model',
+              'ruleVersion',
+              'isFallback',
+              'completenessAssessment',
+              'priorityBreakdown'
+            ])
+            && request.resource.data.complaintId == analysisId
+            && request.resource.data.duplicateOf == null
+            && (!exists(/databases/$(database)/documents/complaints/$(analysisId))
+                || get(/databases/$(database)/documents/complaints/$(analysisId)).data.createdBy == request.auth.uid)
+            && request.resource.data.summary is string
+            && request.resource.data.summary.size() <= 600
+            && request.resource.data.confidenceScore is number
+            && request.resource.data.confidenceScore >= 0
+            && request.resource.data.confidenceScore <= 100
+            && request.resource.data.priorityBreakdown is map);
+
       allow update, delete: if isAuthority();
     }
 
-    // Authority weekly intelligence digests
+    // Authority weekly intelligence digests (aggregate text only)
     match /weeklySummaries/{summaryId} {
       allow read: if true;
-      allow write: if isAuthority();
+      allow create, update: if isAuthority()
+        && request.resource.data.keys().hasOnly([
+          'id',
+          'weekOf',
+          'majorIssues',
+          'topAreas',
+          'recommendedActions',
+          'generatedAt'
+        ]);
+      allow delete: if isAuthority();
     }
 
-    // Deterministic complaint corroboration votes (one per user per complaint)
+    // Deterministic complaint corroboration votes (one per user per non-flagged complaint)
     match /communityVotes/{voteId} {
       allow read: if true;
-      allow create, update: if isSignedIn()
+
+      allow create: if isSignedIn()
         && voteId == (request.resource.data.complaintId + '_' + request.auth.uid)
+        && request.resource.data.keys().hasOnly(['complaintId', 'userId', 'vote', 'comment', 'timestamp'])
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.complaintId is string
-        && request.resource.data.vote == 'yes';
+        && request.resource.data.vote == 'yes'
+        && request.resource.data.timestamp is timestamp
+        && exists(/databases/$(database)/documents/complaints/$(request.resource.data.complaintId))
+        && get(/databases/$(database)/documents/complaints/$(request.resource.data.complaintId)).data.status != 'flagged'
+        && (!('archived' in get(/databases/$(database)/documents/complaints/$(request.resource.data.complaintId)).data)
+            || get(/databases/$(database)/documents/complaints/$(request.resource.data.complaintId)).data.archived != true);
+
+      allow update: if false;
       allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
 
     // Peer civic appreciation (one per giver-recipient pair, self-appreciation blocked)
     match /contributorAppreciations/{docId} {
       allow read: if true;
+
       allow create: if isSignedIn()
         && docId == (request.resource.data.targetUid + '__' + request.auth.uid)
+        && request.resource.data.keys().hasOnly(['targetUid', 'fromUid', 'createdAt'])
         && request.resource.data.fromUid == request.auth.uid
         && request.resource.data.targetUid is string
-        && request.resource.data.targetUid != request.auth.uid;
+        && request.resource.data.targetUid.size() >= 2
+        && request.resource.data.targetUid.size() <= 128
+        && request.resource.data.targetUid != request.auth.uid
+        && request.resource.data.createdAt is timestamp;
+
       allow update: if false;
       allow delete: if isSignedIn() && resource.data.fromUid == request.auth.uid;
     }
 
-    // Per-user event notifications (owner read & read-state update only)
+    // Per-user notifications (event-proven creates prevent spoofing)
     match /notifications/{notifId} {
       allow read: if isSignedIn() && resource.data.recipientUid == request.auth.uid;
+
       allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly([
+          'eventKey',
+          'recipientUid',
+          'type',
+          'title',
+          'message',
+          'complaintId',
+          'badgeId',
+          'actorUid',
+          'read',
+          'readAt',
+          'createdAt'
+        ])
         && request.resource.data.recipientUid is string
         && request.resource.data.eventKey is string
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 160
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 500
         && request.resource.data.read == false
-        && (!('actorUid' in request.resource.data) || request.resource.data.actorUid == request.auth.uid);
+        && (!('readAt' in request.resource.data) || request.resource.data.readAt == null)
+        && request.resource.data.createdAt is timestamp
+        && (
+          (request.resource.data.recipientUid == request.auth.uid
+            && request.resource.data.type == 'achievement'
+            && !('actorUid' in request.resource.data)
+            && ('badgeId' in request.resource.data)
+            && request.resource.data.badgeId is string)
+          || (isAuthority()
+              && request.resource.data.type in ['status_change', 'authority_update']
+              && ('actorUid' in request.resource.data)
+              && request.resource.data.actorUid == request.auth.uid
+              && ('complaintId' in request.resource.data)
+              && request.resource.data.complaintId is string
+              && exists(/databases/$(database)/documents/complaints/$(request.resource.data.complaintId))
+              && get(/databases/$(database)/documents/complaints/$(request.resource.data.complaintId)).data.createdBy == request.resource.data.recipientUid)
+          || (request.resource.data.type == 'appreciation'
+              && ('actorUid' in request.resource.data)
+              && request.resource.data.actorUid == request.auth.uid
+              && request.resource.data.recipientUid != request.auth.uid
+              && ('complaintId' in request.resource.data)
+              && request.resource.data.complaintId is string
+              && exists(/databases/$(database)/documents/communityVotes/$(request.resource.data.complaintId + '_' + request.auth.uid))
+              && exists(/databases/$(database)/documents/complaints/$(request.resource.data.complaintId))
+              && get(/databases/$(database)/documents/complaints/$(request.resource.data.complaintId)).data.createdBy == request.resource.data.recipientUid)
+          || (request.resource.data.type == 'appreciation'
+              && ('actorUid' in request.resource.data)
+              && request.resource.data.actorUid == request.auth.uid
+              && request.resource.data.recipientUid != request.auth.uid
+              && exists(/databases/$(database)/documents/contributorAppreciations/$(request.resource.data.recipientUid + '__' + request.auth.uid)))
+        );
+
       allow update: if isSignedIn()
         && resource.data.recipientUid == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt'])
+        && request.resource.data.read is bool
+        && (!('readAt' in request.resource.data)
+            || request.resource.data.readAt == null
+            || request.resource.data.readAt is timestamp);
+
       allow delete: if false;
     }
 

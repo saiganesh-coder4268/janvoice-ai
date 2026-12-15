@@ -267,37 +267,55 @@ export async function listFirestoreCollectionWithStatus<T = Record<string, unkno
   if (!isConfiguredProject()) {
     return { docs: [], httpStatus: 0, permissionDenied: false };
   }
+  const safePageSize = Math.min(300, Math.max(1, pageSize));
+  const allDocs: Array<T & { id: string }> = [];
+  let pageToken: string | undefined;
+  let lastStatus = 200;
+
   try {
-    const res = await fetch(`${baseDocUrl(collectionName)}?pageSize=${pageSize}`, {
-      headers: buildAuthHeaders(idToken),
-      signal: AbortSignal.timeout(5500),
-      cache: "no-store",
-    });
-    if (!res.ok) {
-      if (res.status >= 400 && res.status !== 404) {
-        console.warn(`[FirestoreREST] GET ${collectionName} returned HTTP ${res.status}`);
-      }
-      return {
-        docs: [],
-        httpStatus: res.status,
-        permissionDenied: res.status === 401 || res.status === 403,
-      };
-    }
-    const json = (await res.json()) as {
-      documents?: Array<{ name?: string; fields?: Record<string, Record<string, unknown>> }>;
-    };
-    const docs = (json.documents || [])
-      .map((docItem) => {
-        const id = docItem.name?.split("/").pop() || "";
+    for (let page = 0; page < 5; page += 1) {
+      const qs = new URLSearchParams({ pageSize: String(safePageSize) });
+      if (pageToken) qs.set("pageToken", pageToken);
+
+      const res = await fetch(`${baseDocUrl(collectionName)}?${qs.toString()}`, {
+        headers: buildAuthHeaders(idToken),
+        signal: AbortSignal.timeout(5500),
+        cache: "no-store",
+      });
+      lastStatus = res.status;
+      if (!res.ok) {
+        if (res.status >= 400 && res.status !== 404) {
+          console.warn(`[FirestoreREST] GET ${collectionName} returned HTTP ${res.status}`);
+        }
         return {
-          ...(decodeFirestoreFields(docItem.fields) as T),
-          id,
+          docs: allDocs,
+          httpStatus: res.status,
+          permissionDenied: res.status === 401 || res.status === 403,
         };
-      })
-      .filter((d) => Boolean(d.id));
-    return { docs, httpStatus: res.status, permissionDenied: false };
+      }
+      const json = (await res.json()) as {
+        documents?: Array<{ name?: string; fields?: Record<string, Record<string, unknown>> }>;
+        nextPageToken?: string;
+      };
+      const pageDocs = (json.documents || [])
+        .map((docItem) => {
+          const id = docItem.name?.split("/").pop() || "";
+          return {
+            ...(decodeFirestoreFields(docItem.fields) as T),
+            id,
+          };
+        })
+        .filter((d) => Boolean(d.id));
+      allDocs.push(...pageDocs);
+
+      if (!json.nextPageToken || pageSize <= safePageSize && page === 0 && !json.nextPageToken) {
+        break;
+      }
+      pageToken = json.nextPageToken;
+    }
+    return { docs: allDocs, httpStatus: lastStatus, permissionDenied: false };
   } catch {
-    return { docs: [], httpStatus: 0, permissionDenied: false };
+    return { docs: allDocs, httpStatus: 0, permissionDenied: false };
   }
 }
 

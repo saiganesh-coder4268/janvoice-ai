@@ -48,6 +48,7 @@ export type ProfileSetupStatus = "complete" | "pending";
 
 export interface PublicProfilePreferences {
   displayName?: string;
+  firstLoggedName?: string;
   publicName?: string;
   displayMode?: CommunityDisplayMode;
   profileSetup?: ProfileSetupStatus;

@@ -10,6 +10,7 @@ export type ProfileSetupStatus = "complete" | "pending";
 export interface User {
   uid: string;
   name: string;
+  firstLoggedName?: string;
   email: string;
   role: UserRole;
   department?: string; // If authority

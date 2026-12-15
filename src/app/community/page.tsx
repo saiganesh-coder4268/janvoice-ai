@@ -105,7 +105,7 @@ function DevAuditDiagnosticPanel({
 }
 
 export default function CommunityPage() {
-  const { user, firebaseUser, isDemo } = useAuth();
+  const { user, firebaseUser, isDemo, loading: authLoading } = useAuth();
   const { t } = useI18n();
 
   const [scope, setScope] = useState<"overall" | "ward">("overall");
@@ -114,10 +114,10 @@ export default function CommunityPage() {
   const [showRubric, setShowRubric] = useState(false);
 
   const [data, setData] = useState<RecognitionLeaderboardResponse | null>(() =>
-    getCachedLeaderboardSnapshot({ scope: "overall", window: "all" })
+    getCachedLeaderboardSnapshot({ scope: "overall", window: "all", viewerUid: user?.uid })
   );
   const [loading, setLoading] = useState<boolean>(
-    () => !getCachedLeaderboardSnapshot({ scope: "overall", window: "all" })
+    () => !getCachedLeaderboardSnapshot({ scope: "overall", window: "all", viewerUid: user?.uid })
   );
   const [error, setError] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -188,6 +188,7 @@ export default function CommunityPage() {
   }, []);
 
   useEffect(() => {
+    if (authLoading) return;
     let cancelled = false;
 
     fetchLeaderboardData({
@@ -218,7 +219,7 @@ export default function CommunityPage() {
     return () => {
       cancelled = true;
     };
-  }, [scope, ward, timeWindow, isDemo, user, firebaseUser, refreshTick]);
+  }, [authLoading, scope, ward, timeWindow, isDemo, user, firebaseUser, refreshTick]);
 
   useEffect(() => {
     return subscribeRecognitionRefresh(() => {
@@ -551,8 +552,8 @@ export default function CommunityPage() {
                   {t.recognition.podiumHeading}
                 </h2>
                 <span className="text-xs text-muted-foreground tabular-nums">
-                  {data.allContributorsCount} active{" "}
-                  {data.allContributorsCount === 1 ? "contributor" : "contributors"}
+                  {data.allContributorsCount}{" "}
+                  {data.allContributorsCount === 1 ? "member" : "members"} on board
                 </span>
               </div>
 
