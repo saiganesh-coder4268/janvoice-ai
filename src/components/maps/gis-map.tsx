@@ -1,6 +1,6 @@
 "use client";
 
-import { APIProvider, Map, AdvancedMarker, Pin, MapCameraChangedEvent } from '@vis.gl/react-google-maps';
+import { Map, AdvancedMarker, Pin, MapCameraChangedEvent } from '@vis.gl/react-google-maps';
 import { useState } from 'react';
 
 // Mock data for MVP
@@ -16,9 +16,8 @@ export function GISMap() {
 
   return (
     <div className="w-full h-full relative">
-      <APIProvider apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || ""}>
-        <Map
-          zoom={zoom}
+      <Map
+        zoom={zoom}
           center={center}
           onCameraChanged={(ev: MapCameraChangedEvent) => {
             setZoom(ev.detail.zoom);
@@ -42,7 +41,6 @@ export function GISMap() {
             </AdvancedMarker>
           ))}
         </Map>
-      </APIProvider>
       
       {/* Map Controls UI Overlay */}
       <div className="absolute bottom-6 right-6 flex flex-col gap-2">

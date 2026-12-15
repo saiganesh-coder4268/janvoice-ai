@@ -17,6 +17,7 @@ import "./globals.css";
 import { AuthProvider } from "@/lib/auth/AuthContext";
 import { I18nProvider } from "@/lib/i18n/I18nContext";
 import { RecognitionUnlockWatcher } from "@/components/recognition/RecognitionUnlockWatcher";
+import { GoogleMapsRootProvider } from "@/components/maps/GoogleMapsRootProvider";
 
 export const metadata: Metadata = {
   title: "JanVoice — Civic Intelligence Platform",
@@ -79,8 +80,10 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col font-sans">
         <I18nProvider>
           <AuthProvider>
-            {children}
-            <RecognitionUnlockWatcher />
+            <GoogleMapsRootProvider>
+              {children}
+              <RecognitionUnlockWatcher />
+            </GoogleMapsRootProvider>
           </AuthProvider>
         </I18nProvider>
       </body>

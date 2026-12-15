@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject } from "react";
 import Link from "next/link";
-import { APIProvider, Map, AdvancedMarker, MapCameraChangedEvent, useMap } from "@vis.gl/react-google-maps";
+import { Map, AdvancedMarker, MapCameraChangedEvent, useMap } from "@vis.gl/react-google-maps";
 import { ArrowUpRight, Info } from "lucide-react";
 import { Complaint } from "@/types";
 import { useI18n } from "@/lib/i18n/I18nContext";
@@ -258,23 +258,23 @@ export function LiveHeroMap({
       {/* Preserved Interactive JanVoice Google Map with Seamless Overlay Fallback on Referrer/Key Failure */}
       {apiKey && (
         <MapErrorBoundary fallback={null} onError={markRuntimeFailure}>
-          <div
-            className={
-              failedReason
-                ? "absolute inset-0 invisible pointer-events-none select-none overflow-hidden"
-                : "w-full h-full"
-            }
-            aria-hidden={Boolean(failedReason)}
-          >
-            <APIProvider apiKey={apiKey}>
+            <div
+              className={
+                failedReason
+                  ? "absolute inset-0 invisible pointer-events-none select-none overflow-hidden"
+                  : "w-full h-full"
+              }
+              aria-hidden={Boolean(failedReason)}
+            >
               {mountedTheme ? (
               <Map
+                id="home-hero-map"
                 key={mountedTheme}
                 defaultCenter={mountCamera.center}
                 defaultZoom={mountCamera.zoom}
                 mapId={activeMapId}
                 colorScheme={isDarkMap ? "DARK" : "LIGHT"}
-                reuseMaps={false}
+                reuseMaps={true}
                 disableDefaultUI={false}
                 mapTypeControl={false}
                 streetViewControl={false}
@@ -370,7 +370,6 @@ export function LiveHeroMap({
                 className={`w-full h-full ${targetIsDark ? "bg-[#1a232e]" : "bg-[#eaeef3]"}`}
               />
             )}
-            </APIProvider>
           </div>
         </MapErrorBoundary>
       )}

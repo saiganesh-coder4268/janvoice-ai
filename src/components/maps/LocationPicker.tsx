@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { APIProvider, AdvancedMarker, Map } from "@vis.gl/react-google-maps";
+import { AdvancedMarker, Map } from "@vis.gl/react-google-maps";
 import { AlertTriangle, CheckCircle2, Loader2, MapPin, Navigation, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LocationSource } from "@/types";
@@ -349,7 +349,6 @@ export function LocationPicker({
                       }
                       aria-hidden={Boolean(failedReason)}
                     >
-                      <APIProvider apiKey={mapsApiKey}>
                         <Map
                           center={mapCenter}
                           zoom={value.lat !== null ? 16 : 12}
@@ -386,7 +385,6 @@ export function LocationPicker({
                             </AdvancedMarker>
                           )}
                         </Map>
-                      </APIProvider>
                     </div>
                   </MapErrorBoundary>
                 )}

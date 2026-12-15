@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { APIProvider, Map, AdvancedMarker, Pin, useMap } from "@vis.gl/react-google-maps";
+import { Map, AdvancedMarker, Pin, useMap } from "@vis.gl/react-google-maps";
 import { Complaint } from "@/types";
 import { AlertCircle, X, MapPin, Maximize2, Minimize2, Clock } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -93,7 +93,6 @@ export default function FullMapPage() {
             }
             aria-hidden={Boolean(failedReason)}
           >
-          <APIProvider apiKey={apiKey}>
             <Map
               defaultCenter={VIZAG_CENTER}
               defaultZoom={13}
@@ -134,7 +133,6 @@ export default function FullMapPage() {
           </>
           )}
         </Map>
-          </APIProvider>
           </div>
         </MapErrorBoundary>
       )}

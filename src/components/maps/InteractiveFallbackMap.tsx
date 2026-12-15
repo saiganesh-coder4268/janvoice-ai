@@ -61,7 +61,11 @@ export function InteractiveFallbackMap({
   className = "",
 }: InteractiveFallbackMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ w: 960, h: 600 });
+  const [size, setSize] = useState(() =>
+    typeof window !== "undefined"
+      ? { w: window.innerWidth, h: Math.max(320, window.innerHeight - 150) }
+      : { w: 960, h: 600 }
+  );
   const [center, setCenter] = useState(initialCenter);
   const [zoom, setZoom] = useState(() => Math.max(9, Math.min(17, Math.round(initialZoom))));
   const fittedRef = useRef(false);
@@ -87,9 +91,9 @@ export function InteractiveFallbackMap({
     return () => ro.disconnect();
   }, []);
 
-  // Fit bounds once to valid complaints when present
+  // Fit bounds once to valid complaints when no specific complaint is pre-focused
   useEffect(() => {
-    if (pickMode || fittedRef.current || complaints.length === 0) return;
+    if (pickMode || fittedRef.current || selectedComplaint || complaints.length === 0) return;
     const valid = complaints
       .map((c) => ({ lat: Number(c.location?.lat), lng: Number(c.location?.lng) }))
       .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && (p.lat !== 0 || p.lng !== 0));
@@ -131,7 +135,35 @@ export function InteractiveFallbackMap({
       setCenter(adjusted);
       fittedRef.current = true;
     });
-  }, [complaints, fullBleed, pickMode, size.h, size.w]);
+  }, [complaints, fullBleed, pickMode, selectedComplaint, size.h, size.w]);
+
+  const lastFocusedPinRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!selectedComplaint) {
+      lastFocusedPinRef.current = null;
+      return;
+    }
+    const key = selectedComplaint.id || selectedComplaint.title;
+    const isDesktop = size.w >= 768;
+    const focusKey = `${key}:${isDesktop ? "d" : "m"}:${Math.round(size.h / 40)}`;
+    if (lastFocusedPinRef.current === focusKey) return;
+    const lat = Number(selectedComplaint.location?.lat);
+    const lng = Number(selectedComplaint.location?.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return;
+    lastFocusedPinRef.current = focusKey;
+    fittedRef.current = true;
+
+    const targetZoom = 15;
+    const dxPx = isDesktop ? (fullBleed ? 95 : 185) : 0;
+    const dyPx = isDesktop ? 0 : Math.round(Math.min(size.h * 0.34, 240));
+    const worldPt = latLngToWorldPx(lat, lng, targetZoom);
+    const shifted = worldPxToLatLng(worldPt.x + dxPx, worldPt.y + dyPx, targetZoom);
+
+    Promise.resolve().then(() => {
+      setZoom(targetZoom);
+      setCenter(shifted);
+    });
+  }, [selectedComplaint, fullBleed, size.w, size.h]);
 
   const handleRecenter = useCallback(() => {
     setCenter(pickedPosition || initialCenter);
@@ -163,14 +195,7 @@ export function InteractiveFallbackMap({
           y: ty,
           left: tx * TILE_SIZE - (centerWorld.x - halfW),
           top: ty * TILE_SIZE - (centerWorld.y - halfH),
-          src: isDark
-            ? `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${zoom}/${ty}/${wrappedX}`
-            : `https://tile.openstreetmap.org/${zoom}/${wrappedX}/${ty}.png`,
-          ...(isDark
-            ? {
-                refSrc: `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/${zoom}/${ty}/${wrappedX}`,
-              }
-            : {}),
+          src: `https://tile.openstreetmap.org/${zoom}/${wrappedX}/${ty}.png`,
         });
       }
     }
@@ -266,21 +291,15 @@ export function InteractiveFallbackMap({
               alt=""
               draggable={false}
               className="w-full h-full block"
+              style={
+                isDark
+                  ? { filter: "invert(92%) hue-rotate(180deg) brightness(94%) contrast(94%)" }
+                  : undefined
+              }
               onError={(e) => {
                 (e.currentTarget as HTMLImageElement).style.opacity = "0";
               }}
             />
-            {tile.refSrc && (
-              <img
-                src={tile.refSrc}
-                alt=""
-                draggable={false}
-                className="absolute inset-0 w-full h-full block"
-                onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).style.opacity = "0";
-                }}
-              />
-            )}
           </div>
         ))}
       </div>
@@ -385,7 +404,7 @@ export function InteractiveFallbackMap({
 
       {/* Attribution + Key Status Hint */}
       <div className="absolute bottom-1.5 left-2 z-20 px-2 py-0.5 rounded bg-card/85 border border-border/60 text-[10px] text-muted-foreground pointer-events-none">
-        <span>{isDark ? "© Esri · HERE · Garmin · OSM" : "© OpenStreetMap contributors"}</span>
+        <span>© OpenStreetMap contributors</span>
         {failureReason === "auth_failure" || failureReason === "error_overlay" ? (
           <span className="ml-1.5 opacity-85">· Fallback active</span>
         ) : null}

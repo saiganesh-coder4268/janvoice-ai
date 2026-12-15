@@ -17,10 +17,15 @@ export function getGoogleMapId(isDark: boolean): string {
 
 export type MapFailureReason = "missing_key" | "auth_failure" | "error_overlay" | "runtime_error" | null;
 
+// Once Google Maps reports an API key / demo-quota overlay in the current page session,
+// subsequent client route transitions activate the fallback map immediately instead of
+// hanging on a blank container across Next.js App Router navigations.
+let sessionHardFailure: MapFailureReason = null;
+
 /**
  * Watches a Google Map container for API key / RefererNotAllowedMapError / quota failures
- * (`window.gm_authFailure` or `.gm-err-container` overlay) and cleanly activates the interactive
- * fallback view for that route instead of leaving Google's broken white screen.
+ * (`window.gm_authFailure`, `.gm-err-container`, or stalled/crashed Maps SDK init)
+ * and cleanly activates the interactive fallback view instead of leaving a blank white/dark box.
  */
 export function useGoogleMapsFailureGuard(
   containerRef: RefObject<HTMLElement | null>,
@@ -35,9 +40,9 @@ export function useGoogleMapsFailureGuard(
   const [detectedReason, setDetectedReason] = useState<{
     key: string;
     reason: MapFailureReason;
-  } | null>(null);
+  } | null>(() => (sessionHardFailure ? { key: routeKey, reason: sessionHardFailure } : null));
   const [readyState, setReadyState] = useState<{ key: string; token: string } | null>(null);
-  const failedRef = useRef(false);
+  const failedRef = useRef(Boolean(sessionHardFailure));
   const readyStateRef = useRef<{ key: string; token: string } | null>(null);
   const readyTimerRef = useRef<number | null>(null);
 
@@ -49,13 +54,16 @@ export function useGoogleMapsFailureGuard(
   }, []);
 
   useEffect(() => {
-    failedRef.current = !apiKey;
+    failedRef.current = !apiKey || Boolean(sessionHardFailure);
     readyStateRef.current = null;
     clearReadyTimer();
     if (!apiKey || typeof window === "undefined") return;
 
-    const triggerFail = (reason: MapFailureReason) => {
+    const triggerFail = (reason: MapFailureReason, sticky = false) => {
       failedRef.current = true;
+      if (sticky && reason) {
+        sessionHardFailure = reason;
+      }
       clearReadyTimer();
       setDetectedReason((prev) =>
         prev?.key === routeKey && prev.reason ? prev : { key: routeKey, reason }
@@ -65,7 +73,7 @@ export function useGoogleMapsFailureGuard(
     const win = window as Window & { gm_authFailure?: () => void };
     const prevAuthFailure = win.gm_authFailure;
     win.gm_authFailure = () => {
-      triggerFail("auth_failure");
+      triggerFail("auth_failure", true);
       if (typeof prevAuthFailure === "function" && prevAuthFailure !== win.gm_authFailure) {
         try {
           prevAuthFailure();
@@ -77,11 +85,19 @@ export function useGoogleMapsFailureGuard(
       const root = containerRef.current;
       if (!root) return false;
       if (root.querySelector(".gm-err-container, .gm-err-title, .gm-err-message")) {
-        triggerFail("error_overlay");
+        triggerFail("error_overlay", true);
         return true;
       }
       return false;
     };
+
+    const handleGlobalRejection = (ev: PromiseRejectionEvent) => {
+      const msg = String(ev.reason?.message || ev.reason || "");
+      if (msg.includes("getRootNode") || msg.includes("IntersectionObserver") || msg.includes("maps.googleapis")) {
+        triggerFail("runtime_error", false);
+      }
+    };
+    window.addEventListener("unhandledrejection", handleGlobalRejection);
 
     const observer = new MutationObserver(() => {
       checkOverlay();
@@ -90,14 +106,27 @@ export function useGoogleMapsFailureGuard(
       observer.observe(containerRef.current, { childList: true, subtree: true });
     }
 
-    const timers = [100, 250, 600, 1600, 3200].map((ms) =>
+    const overlayTimers = [100, 250, 600, 1400, 2600].map((ms) =>
       window.setTimeout(checkOverlay, ms)
     );
+
+    // Watchdog: if Google Maps neither fails cleanly nor mounts a rendered .gm-style surface within 4.2s,
+    // activate InteractiveFallbackMap so a client-side route return NEVER shows an empty void box.
+    const renderWatchdog = window.setTimeout(() => {
+      if (failedRef.current || readyStateRef.current?.key === routeKey) return;
+      const root = containerRef.current;
+      const hasRenderedSurface = Boolean(root?.querySelector(".gm-style canvas, .gm-style img"));
+      if (!hasRenderedSurface && !checkOverlay()) {
+        triggerFail("runtime_error", false);
+      }
+    }, 4200);
 
     return () => {
       observer.disconnect();
       clearReadyTimer();
-      timers.forEach((id) => window.clearTimeout(id));
+      window.removeEventListener("unhandledrejection", handleGlobalRejection);
+      overlayTimers.forEach((id) => window.clearTimeout(id));
+      window.clearTimeout(renderWatchdog);
       if (win.gm_authFailure !== prevAuthFailure) {
         win.gm_authFailure = prevAuthFailure;
       }
@@ -123,13 +152,12 @@ export function useGoogleMapsFailureGuard(
         const root = containerRef.current;
         if (root?.querySelector(".gm-err-container, .gm-err-title, .gm-err-message")) {
           failedRef.current = true;
+          sessionHardFailure = "error_overlay";
           setDetectedReason((prev) =>
             prev?.key === routeKey && prev.reason ? prev : { key: routeKey, reason: "error_overlay" }
           );
           return;
         }
-        // Google Maps fires an initial tilesloaded before AuthenticationService finishes on blocked
-        // URLs; only mount AdvancedMarkers once rendered map surface (canvas/img) is present after auth settles.
         const hasRenderedSurface = Boolean(root?.querySelector(".gm-style canvas, .gm-style img"));
         if (hasRenderedSurface) {
           const next = { key: routeKey, token };
@@ -140,22 +168,24 @@ export function useGoogleMapsFailureGuard(
           return;
         }
         if (attemptsLeft > 0) {
-          readyTimerRef.current = window.setTimeout(() => verifyAndArm(attemptsLeft - 1), 300);
+          readyTimerRef.current = window.setTimeout(() => verifyAndArm(attemptsLeft - 1), 280);
+        } else {
+          failedRef.current = true;
+          setDetectedReason((prev) =>
+            prev?.key === routeKey && prev.reason ? prev : { key: routeKey, reason: "runtime_error" }
+          );
         }
       };
 
-      readyTimerRef.current = window.setTimeout(() => verifyAndArm(10), 750);
+      readyTimerRef.current = window.setTimeout(() => verifyAndArm(10), 420);
     },
     [clearReadyTimer, containerRef, routeKey]
   );
 
-  const failedReason: MapFailureReason = !apiKey
-    ? "missing_key"
-    : detectedReason?.key === routeKey
-      ? detectedReason.reason
-      : null;
+  const effectiveFailure = sessionHardFailure || (detectedReason?.key === routeKey ? detectedReason.reason : null);
+  const failedReason: MapFailureReason = !apiKey ? "missing_key" : effectiveFailure;
 
-  const readyToken = readyState?.key === routeKey ? readyState.token : null;
+  const readyToken = !failedReason && readyState?.key === routeKey ? readyState.token : null;
 
   return { failedReason, markRuntimeFailure, readyToken, markTilesLoaded };
 }

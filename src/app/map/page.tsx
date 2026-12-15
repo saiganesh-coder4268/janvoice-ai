@@ -2,7 +2,7 @@
 
 import { Suspense, useState, useEffect, useRef, useCallback, useMemo, type MutableRefObject } from "react";
 import { useSearchParams } from "next/navigation";
-import { APIProvider, Map, AdvancedMarker, MapCameraChangedEvent, useMap } from "@vis.gl/react-google-maps";
+import { Map, AdvancedMarker, MapCameraChangedEvent, useMap } from "@vis.gl/react-google-maps";
 import { Complaint } from "@/types";
 import TopBar from "@/components/layout/TopBar";
 import { Info } from "lucide-react";
@@ -69,7 +69,7 @@ function MapController({
     }
   }, [map, complaints, fittedRef]);
 
-  // Ease the map center gently so the selected pin stays visible alongside the card (skip re-pan during theme remount)
+  // Ease the map center & street zoom gently so the selected pin stays visible alongside the card
   useEffect(() => {
     if (!map || !selectedPosition || !window.google?.maps) return;
     if (selectedPinKey && lastPannedPinKeyRef.current === selectedPinKey) {
@@ -81,15 +81,20 @@ function MapController({
     const h = div?.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 800);
     const isDesktop = (typeof window !== "undefined" ? window.innerWidth : w) >= 768;
 
+    const currentZoom = map.getZoom();
+    const targetZoom = typeof currentZoom === "number" && currentZoom >= 15 ? currentZoom : 15;
+    if (typeof currentZoom !== "number" || currentZoom < 15) {
+      map.setZoom(targetZoom);
+    }
+
     const dxPx = isDesktop ? 185 : 0;
-    const dyPx = isDesktop ? 0 : Math.round(Math.min(h * 0.24, 190));
+    const dyPx = isDesktop ? 0 : Math.round(Math.min(h * 0.32, 235));
 
     const proj = map.getProjection();
-    const zoom = map.getZoom();
     let target: google.maps.LatLngLiteral | google.maps.LatLng = selectedPosition;
 
-    if (proj && typeof zoom === "number") {
-      const scale = Math.pow(2, zoom);
+    if (proj) {
+      const scale = Math.pow(2, targetZoom);
       const worldPoint = proj.fromLatLngToPoint(
         new window.google.maps.LatLng(selectedPosition.lat, selectedPosition.lng)
       );
@@ -254,8 +259,8 @@ function PublicMapPageContent() {
         if (activeComplaint) handleCloseCard(true);
       }}
       isDark={targetIsDark}
-      initialCenter={VIZAG_CENTER}
-      initialZoom={13}
+      initialCenter={selectedPosition || VIZAG_CENTER}
+      initialZoom={selectedPosition ? 15 : 13}
       failureReason={failedReason}
     />
   );
@@ -284,16 +289,20 @@ function PublicMapPageContent() {
             }
             aria-hidden={Boolean(failedReason)}
           >
-          <APIProvider apiKey={apiKey}>
             {mountedTheme ? (
             <Map
+              id="public-full-map"
               key={mountedTheme}
-              defaultCenter={mountCamera.center}
-              defaultZoom={mountCamera.zoom}
+              defaultCenter={selectedPosition || mountCamera.center}
+              defaultZoom={selectedPosition ? 15 : mountCamera.zoom}
               mapId={activeMapId}
               colorScheme={isDarkMap ? "DARK" : "LIGHT"}
-              reuseMaps={false}
+              reuseMaps={true}
               disableDefaultUI={false}
+              mapTypeControl={true}
+              fullscreenControl={true}
+              zoomControl={true}
+              gestureHandling="greedy"
               onTilesLoaded={() => markTilesLoaded(mountedTheme)}
               onCameraChanged={(ev: MapCameraChangedEvent) => {
                 cameraRef.current = { center: ev.detail.center, zoom: ev.detail.zoom };
@@ -393,7 +402,6 @@ function PublicMapPageContent() {
               className={`w-full h-full ${targetIsDark ? "bg-[#1a232e]" : "bg-[#eaeef3]"}`}
             />
           )}
-          </APIProvider>
           </div>
         </MapErrorBoundary>
         )}

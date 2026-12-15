@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useMemo } from "react";
-import { APIProvider, Map, AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
+import { Map, AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
 import { Complaint } from "@/types";
 import { Lightbulb, MapPin, X, Info, User as UserIcon } from "lucide-react";
 import Link from "next/link";
@@ -198,7 +198,6 @@ export default function MPDashboard() {
               }
               aria-hidden={Boolean(failedReason)}
             >
-            <APIProvider apiKey={googleMapsKey}>
               <Map
                 defaultCenter={VIZAG_CENTER}
                 defaultZoom={13}
@@ -237,7 +236,6 @@ export default function MPDashboard() {
               </>
               )}
             </Map>
-          </APIProvider>
             </div>
           </MapErrorBoundary>
         )}
