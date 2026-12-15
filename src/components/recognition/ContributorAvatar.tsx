@@ -105,6 +105,7 @@ export function ContributorAvatar({
         src={`/avatars/game/avatar-${num}.png`}
         alt={`${name} civic avatar`}
         fill
+        loading="eager"
         sizes={IMAGE_SIZES[size]}
         className="object-cover"
       />

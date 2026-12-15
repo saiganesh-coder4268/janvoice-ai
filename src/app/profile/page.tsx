@@ -324,7 +324,7 @@ function ProfilePageContent() {
   };
 
   return (
-    <main className="flex-1 w-full max-w-[1160px] mx-auto px-4 sm:px-7 lg:px-10 py-8 sm:py-10 space-y-8 overflow-x-clip">
+    <main className="flex-1 w-full max-w-[1160px] mx-auto px-4 sm:px-7 lg:px-10 pt-6 pb-28 sm:py-10 lg:pb-10 space-y-8 overflow-x-clip">
       {/* Breadcrumb back link */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link

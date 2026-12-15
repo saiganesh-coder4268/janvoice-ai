@@ -237,28 +237,39 @@ export default function CommunityPage() {
     <div className="min-h-screen bg-background text-foreground flex flex-col">
       <TopBar />
 
-      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-7 lg:px-10 pt-8 pb-10 sm:pt-10 sm:pb-12 space-y-7 overflow-x-clip">
+      <main className="flex-1 w-full max-w-[1280px] mx-auto px-3.5 sm:px-7 lg:px-10 pt-3 pb-28 sm:pt-10 sm:pb-28 lg:pb-12 space-y-3.5 md:space-y-7 overflow-x-clip">
         {/* Section 1: Civic Recognition Editorial Masthead */}
-        <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-border/70 pb-5">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
-              <ShieldCheck className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              <span>
-                {data?.dataSource === "demo"
-                  ? "Demo Sandbox Records · Rule v" + (data?.ruleVersion || "1.0.0")
-                  : "Verified Database Records · Rule v" + (data?.ruleVersion || "1.0.0")}
-              </span>
+        <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-2.5 md:gap-4 border-b border-border/70 pb-3 md:pb-5">
+          <div className="flex items-start justify-between gap-3 md:block md:space-y-2 max-w-2xl">
+            <div className="space-y-1 md:space-y-2 min-w-0">
+              <div className="hidden md:inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                <ShieldCheck className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                <span>
+                  {data?.dataSource === "demo"
+                    ? "Demo Sandbox Records · Rule v" + (data?.ruleVersion || "1.0.0")
+                    : "Verified Database Records · Rule v" + (data?.ruleVersion || "1.0.0")}
+                </span>
+              </div>
+
+              <h1 className="font-serif text-[25px] sm:text-[38px] leading-[1.12] font-semibold tracking-tight text-foreground">
+                {t.recognition.leaderboardTitle}
+              </h1>
+              <p className="hidden sm:block text-sm sm:text-[15px] text-muted-foreground leading-relaxed">
+                {t.recognition.leaderboardSubtitle}
+              </p>
             </div>
 
-            <h1 className="font-serif text-3xl sm:text-[38px] leading-[1.12] font-semibold tracking-tight text-foreground">
-              {t.recognition.leaderboardTitle}
-            </h1>
-            <p className="text-sm sm:text-[15px] text-muted-foreground leading-relaxed">
-              {t.recognition.leaderboardSubtitle}
-            </p>
+            {/* Mobile quick profile chip right next to heading so podium sits above the fold */}
+            <Link
+              href="/profile"
+              className="md:hidden shrink-0 inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-muted/80"
+            >
+              <Award className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+              <span>{t.recognition.myProfile}</span>
+            </Link>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="hidden md:flex flex-wrap items-center gap-2.5 shrink-0">
             <Link
               href="/profile"
               className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-muted/80 transition-colors"
@@ -277,20 +288,20 @@ export default function CommunityPage() {
         </section>
 
         {/* Section 2: Leaderboard Controls */}
-        <section className="space-y-3.5">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <section className="space-y-2.5 md:space-y-3.5">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 md:gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <div
                 role="tablist"
                 aria-label="Leaderboard scope"
-                className="inline-flex rounded-xl border border-border bg-card p-1"
+                className="inline-flex rounded-xl border border-border bg-card p-0.5 md:p-1"
               >
                 <button
                   type="button"
                   role="tab"
                   aria-selected={scope === "overall"}
                   onClick={() => setScope("overall")}
-                  className={`min-h-[36px] rounded-lg px-3.5 text-xs font-medium transition-colors cursor-pointer ${
+                  className={`min-h-[32px] md:min-h-[36px] rounded-lg px-2.5 md:px-3.5 text-[11.5px] md:text-xs font-medium transition-colors cursor-pointer ${
                     scope === "overall"
                       ? "bg-foreground text-background shadow-xs font-semibold"
                       : "text-muted-foreground hover:text-foreground"
@@ -308,7 +319,7 @@ export default function CommunityPage() {
                       setWard(data.availableWards[0]);
                     }
                   }}
-                  className={`min-h-[36px] rounded-lg px-3.5 text-xs font-medium transition-colors cursor-pointer ${
+                  className={`min-h-[32px] md:min-h-[36px] rounded-lg px-2.5 md:px-3.5 text-[11.5px] md:text-xs font-medium transition-colors cursor-pointer ${
                     scope === "ward"
                       ? "bg-foreground text-background shadow-xs font-semibold"
                       : "text-muted-foreground hover:text-foreground"
@@ -323,7 +334,7 @@ export default function CommunityPage() {
                   aria-label="Filter by ward"
                   value={ward}
                   onChange={(e) => setWard(e.target.value)}
-                  className="min-h-[44px] rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  className="min-h-[36px] md:min-h-[44px] rounded-xl border border-border bg-card px-3 md:px-3.5 py-1.5 md:py-2 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                 >
                   {data.availableWards.map((w) => (
                     <option key={w} value={w}>
@@ -334,11 +345,11 @@ export default function CommunityPage() {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center justify-between md:justify-end gap-2">
               <div
                 role="group"
                 aria-label="Time window"
-                className="inline-flex rounded-xl border border-border bg-card p-1"
+                className="inline-flex rounded-xl border border-border bg-card p-0.5 md:p-1"
               >
                 {timeOptions.map((opt) => (
                   <button
@@ -346,7 +357,7 @@ export default function CommunityPage() {
                     type="button"
                     aria-pressed={timeWindow === opt.id}
                     onClick={() => setTimeWindow(opt.id)}
-                    className={`min-h-[36px] rounded-lg px-3 text-xs font-medium transition-colors cursor-pointer ${
+                    className={`min-h-[32px] md:min-h-[36px] rounded-lg px-2.5 md:px-3 text-[11px] md:text-xs font-medium transition-colors cursor-pointer ${
                       timeWindow === opt.id
                         ? "bg-muted text-foreground font-semibold"
                         : "text-muted-foreground hover:text-foreground"
@@ -361,10 +372,11 @@ export default function CommunityPage() {
                 type="button"
                 onClick={() => setShowRubric((p) => !p)}
                 aria-expanded={showRubric}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                className="inline-flex min-h-[36px] md:min-h-[44px] items-center gap-1 md:gap-1.5 rounded-xl border border-border bg-card px-2.5 md:px-3.5 py-1.5 md:py-2 text-[11px] md:text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
               >
                 <Info className="h-3.5 w-3.5" />
-                <span>How points work</span>
+                <span className="hidden sm:inline">How points work</span>
+                <span className="sm:hidden">Points</span>
                 <ChevronDown
                   className={`h-3.5 w-3.5 transition-transform ${
                     showRubric ? "rotate-180" : ""
@@ -432,14 +444,11 @@ export default function CommunityPage() {
 
         {/* Loading / Error / Data States */}
         {loading && !data ? (
-          <div className="space-y-6" aria-busy="true">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {[0, 1, 2].map((i) => (
-                <div
-                  key={i}
-                  className="h-64 rounded-2xl border border-border bg-card/70 animate-pulse"
-                />
-              ))}
+          <div className="space-y-4 md:space-y-6" aria-busy="true">
+            <div className="grid grid-cols-[1fr_1.16fr_1fr] gap-2 md:gap-5 items-end">
+              <div className="h-44 md:h-64 rounded-2xl border border-border bg-card/70 animate-pulse" />
+              <div className="h-52 md:h-72 rounded-2xl border border-border bg-card/70 animate-pulse" />
+              <div className="h-40 md:h-60 rounded-2xl border border-border bg-card/70 animate-pulse" />
             </div>
             <div className="h-56 rounded-2xl border border-border bg-card/70 animate-pulse" />
           </div>
@@ -487,62 +496,96 @@ export default function CommunityPage() {
 
             {/* Verifiable Database Totals Summary Strip */}
             {data.audit && (
-              <section
-                aria-label="Verified database contribution totals"
-                className="grid grid-cols-2 sm:grid-cols-4 gap-3"
-              >
-                <div className="rounded-2xl border border-border bg-card px-4 py-3.5">
-                  <p className="text-[11px] text-muted-foreground">Eligible Reports</p>
-                  <p className="mt-1 font-serif text-2xl font-semibold text-foreground tabular-nums leading-none">
-                    {data.audit.eligibleComplaints}
-                  </p>
-                  <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
-                    of {data.audit.totalRawRecords} DB records
-                  </p>
-                </div>
+              <>
+                {/* Mobile Single-Row Compact Telemetry Bar (< md) */}
+                <section
+                  aria-label="Verified database contribution totals"
+                  className="md:hidden grid grid-cols-4 gap-1.5"
+                >
+                  <div className="rounded-xl border border-border bg-card px-2 py-2 text-center">
+                    <p className="text-[9.5px] text-muted-foreground truncate">Eligible</p>
+                    <p className="mt-0.5 font-serif text-base font-semibold text-foreground tabular-nums leading-none">
+                      {data.audit.eligibleComplaints}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border bg-card px-2 py-2 text-center">
+                    <p className="text-[9.5px] text-muted-foreground truncate">Total pts</p>
+                    <p className="mt-0.5 font-serif text-base font-semibold text-foreground tabular-nums leading-none">
+                      {data.audit.totalAwardedPoints}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border bg-card px-2 py-2 text-center">
+                    <p className="text-[9.5px] text-muted-foreground truncate">Resolved</p>
+                    <p className="mt-0.5 font-serif text-base font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums leading-none">
+                      {data.audit.resolvedEligibleComplaints}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border bg-card px-2 py-2 text-center">
+                    <p className="text-[9.5px] text-muted-foreground truncate">Filtered</p>
+                    <p className="mt-0.5 font-serif text-base font-semibold text-foreground tabular-nums leading-none">
+                      {data.audit.excludedTestOrSynthetic + data.audit.excludedDuplicateOrIncomplete}
+                    </p>
+                  </div>
+                </section>
 
-                <div className="rounded-2xl border border-border bg-card px-4 py-3.5">
-                  <p className="text-[11px] text-muted-foreground">Total Quality Score</p>
-                  <p className="mt-1 font-serif text-2xl font-semibold text-foreground tabular-nums leading-none">
-                    {data.audit.totalAwardedPoints}
-                    <span className="ml-1 font-sans text-xs font-medium text-muted-foreground">
-                      pts
-                    </span>
-                  </p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    Sum across {data.allContributorsCount} contributors
-                  </p>
-                </div>
+                {/* Desktop 4-Card Totals Strip (md+) */}
+                <section
+                  aria-label="Verified database contribution totals"
+                  className="hidden md:grid grid-cols-4 gap-3"
+                >
+                  <div className="rounded-2xl border border-border bg-card px-4 py-3.5">
+                    <p className="text-[11px] text-muted-foreground">Eligible Reports</p>
+                    <p className="mt-1 font-serif text-2xl font-semibold text-foreground tabular-nums leading-none">
+                      {data.audit.eligibleComplaints}
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
+                      of {data.audit.totalRawRecords} DB records
+                    </p>
+                  </div>
 
-                <div className="rounded-2xl border border-border bg-card px-4 py-3.5">
-                  <p className="text-[11px] text-muted-foreground">Verified Resolved</p>
-                  <p className="mt-1 font-serif text-2xl font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums leading-none">
-                    {data.audit.resolvedEligibleComplaints}
-                  </p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    {data.audit.evidenceBackedComplaints} with evidence
-                  </p>
-                </div>
+                  <div className="rounded-2xl border border-border bg-card px-4 py-3.5">
+                    <p className="text-[11px] text-muted-foreground">Total Quality Score</p>
+                    <p className="mt-1 font-serif text-2xl font-semibold text-foreground tabular-nums leading-none">
+                      {data.audit.totalAwardedPoints}
+                      <span className="ml-1 font-sans text-xs font-medium text-muted-foreground">
+                        pts
+                      </span>
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      Sum across {data.allContributorsCount} contributors
+                    </p>
+                  </div>
 
-                <div className="rounded-2xl border border-border bg-card px-4 py-3.5">
-                  <p className="text-[11px] text-muted-foreground">Quality Filtered</p>
-                  <p className="mt-1 font-serif text-2xl font-semibold text-foreground tabular-nums leading-none">
-                    {data.audit.excludedTestOrSynthetic +
-                      data.audit.excludedDuplicateOrIncomplete}
-                  </p>
-                  <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
-                    {data.audit.excludedTestOrSynthetic} test ·{" "}
-                    {data.audit.excludedDuplicateOrIncomplete} repeat
-                  </p>
-                </div>
-              </section>
+                  <div className="rounded-2xl border border-border bg-card px-4 py-3.5">
+                    <p className="text-[11px] text-muted-foreground">Verified Resolved</p>
+                    <p className="mt-1 font-serif text-2xl font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums leading-none">
+                      {data.audit.resolvedEligibleComplaints}
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      {data.audit.evidenceBackedComplaints} with evidence
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-border bg-card px-4 py-3.5">
+                    <p className="text-[11px] text-muted-foreground">Quality Filtered</p>
+                    <p className="mt-1 font-serif text-2xl font-semibold text-foreground tabular-nums leading-none">
+                      {data.audit.excludedTestOrSynthetic +
+                        data.audit.excludedDuplicateOrIncomplete}
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
+                      {data.audit.excludedTestOrSynthetic} test ·{" "}
+                      {data.audit.excludedDuplicateOrIncomplete} repeat
+                    </p>
+                  </div>
+                </section>
+              </>
             )}
 
             {/* Section 3: Featured Top Three Stepped Podium */}
             <section
               id="leading-contributors"
               aria-labelledby="podium-heading"
-              className="scroll-mt-24 pt-1 space-y-4"
+              className="scroll-mt-24 pt-0.5 md:pt-1 space-y-2.5 md:space-y-4"
             >
               <div className="flex items-center justify-between gap-3">
                 <h2

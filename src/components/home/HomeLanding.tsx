@@ -84,8 +84,8 @@ export function HomeLanding() {
             />
 
             {/* Foreground Editorial Statement & Preserved Three Primary Actions */}
-            <div className="relative z-20 pointer-events-none flex-1 w-full max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 pt-24 pb-8 lg:pt-28 lg:pb-12 flex flex-col justify-between">
-              <div className="max-w-lg xl:max-w-[590px] space-y-6 my-auto pointer-events-auto">
+            <div className="relative z-20 pointer-events-none lg:flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-[74px] pb-2 sm:pt-24 sm:pb-5 lg:pt-28 lg:pb-12 flex flex-col justify-between">
+              <div className="max-w-lg xl:max-w-[590px] space-y-3 sm:space-y-4 lg:space-y-6 lg:my-auto pointer-events-auto">
                 <div className="flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                   <span aria-hidden="true" className="h-px w-4 bg-blue-600/80 inline-block" />
                   <span>{t.home.hero.eyebrow}</span>
@@ -94,8 +94,8 @@ export function HomeLanding() {
                 <h1
                   className={`font-semibold text-foreground max-w-lg xl:max-w-xl ${
                     locale === "en"
-                      ? "text-4xl sm:text-5xl xl:text-[62px] tracking-[-0.035em] leading-[1.03]"
-                      : "text-[31px] sm:text-[42px] xl:text-[50px] tracking-normal leading-[1.24]"
+                      ? "text-[33px] sm:text-5xl xl:text-[62px] tracking-[-0.035em] leading-[1.03]"
+                      : "text-[27px] sm:text-[42px] xl:text-[50px] tracking-normal leading-[1.24]"
                   }`}
                 >
                   {t.home.hero.titleStart}{" "}
@@ -105,15 +105,15 @@ export function HomeLanding() {
                   <span className="block">{t.home.hero.titleEnd}</span>
                 </h1>
 
-                <p className="text-base text-foreground/80 leading-relaxed max-w-md">
+                <p className="text-[14px] sm:text-base text-foreground/80 leading-[1.5] lg:leading-relaxed max-w-md">
                   {t.home.hero.subtitle}
                 </p>
 
-                {/* Three Preserved Primary Actions */}
-                <div className="pt-2 flex flex-wrap items-center gap-2.5">
+                {/* Three Preserved Primary Actions (Mobile 2-col crisp grid, Desktop inline wrap untouched) */}
+                <div className="pt-0.5 sm:pt-2 grid grid-cols-2 lg:flex lg:flex-wrap items-center gap-2 sm:gap-2.5">
                   <Link
                     href="/citizen"
-                    className="inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[13.5px] px-4.5 py-2.5 rounded-lg shadow-[0_8px_22px_-6px_rgba(37,99,235,0.48)] transition-all group"
+                    className="col-span-2 lg:col-span-1 inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[13.5px] px-4.5 py-2.5 rounded-xl lg:rounded-lg shadow-[0_8px_22px_-6px_rgba(37,99,235,0.48)] transition-all active:scale-[0.98] group"
                   >
                     <CivicReportGlyph className="w-4 h-4 shrink-0" />
                     <span>{t.home.hero.ctaReport}</span>
@@ -122,24 +122,24 @@ export function HomeLanding() {
 
                   <Link
                     href="/map"
-                    className="inline-flex items-center justify-center gap-2 bg-card/95 hover:bg-muted text-foreground border border-border hover:border-foreground/40 font-medium text-[13.5px] px-4 py-2.5 rounded-lg shadow-xs transition-all"
+                    className="inline-flex items-center justify-center gap-1.5 lg:gap-2 bg-card/95 hover:bg-muted text-foreground border border-border hover:border-foreground/40 font-medium text-[12.5px] sm:text-[13.5px] px-3 sm:px-4 py-2.5 rounded-xl lg:rounded-lg shadow-xs transition-all active:scale-[0.98]"
                   >
                     <CivicMapGlyph className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400" />
-                    <span>{t.home.hero.ctaMap}</span>
+                    <span className="truncate">{t.home.hero.ctaMap}</span>
                   </Link>
 
                   <Link
                     href="/mp"
-                    className="inline-flex items-center justify-center gap-2 bg-card/95 hover:bg-muted text-foreground border border-border hover:border-foreground/40 font-medium text-[13.5px] px-4 py-2.5 rounded-lg shadow-xs transition-all"
+                    className="inline-flex items-center justify-center gap-1.5 lg:gap-2 bg-card/95 hover:bg-muted text-foreground border border-border hover:border-foreground/40 font-medium text-[12.5px] sm:text-[13.5px] px-3 sm:px-4 py-2.5 rounded-xl lg:rounded-lg shadow-xs transition-all active:scale-[0.98]"
                   >
                     <CivicDashboardGlyph className="w-4 h-4 shrink-0 text-muted-foreground" />
-                    <span>{t.home.hero.ctaDashboard}</span>
+                    <span className="truncate">{t.home.hero.ctaDashboard}</span>
                   </Link>
                 </div>
               </div>
 
               {/* Grounded Bottom Telemetry Line */}
-              <div className="pt-6 mt-6 w-full max-w-[560px] flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs font-medium text-muted-foreground pointer-events-auto">
+              <div className="pt-3 mt-2 lg:pt-6 lg:mt-6 w-full max-w-[560px] flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-[11px] sm:text-xs font-medium text-muted-foreground pointer-events-auto">
                 <span className="tabular-nums tracking-wide">
                   {loading ? "—" : stats.totalRegistered} {t.home.hero.liveSignals} ·{" "}
                   {loading ? "—" : openCount} {t.home.hero.activeSignals} ·{" "}
@@ -150,16 +150,11 @@ export function HomeLanding() {
               </div>
             </div>
 
-            {/* Mobile / Tablet Live Map Canvas with Soft Top Edge Blend */}
-            <div className="lg:hidden relative">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute top-0 inset-x-0 h-10 z-10"
-                style={{
-                  background: "linear-gradient(180deg, hsl(var(--background)) 0%, transparent 100%)",
-                }}
-              />
-              <LiveHeroMap complaints={scopedComplaints} source={source} />
+            {/* Mobile / Tablet Framed Live Map Card Inside First Viewport (clears bottom dock cleanly) */}
+            <div className="lg:hidden relative px-4 pb-24 sm:px-8 sm:pb-24">
+              <div className="relative rounded-[20px] overflow-hidden border border-border/85 shadow-[0_20px_50px_-18px_rgba(15,23,42,0.48)]">
+                <LiveHeroMap complaints={scopedComplaints} source={source} />
+              </div>
             </div>
           </section>
 
@@ -171,7 +166,7 @@ export function HomeLanding() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.08 }}
             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="relative scroll-mt-24 pt-28 pb-20 lg:pt-32 lg:pb-24 overflow-hidden bg-background"
+            className="relative scroll-mt-24 pt-16 pb-16 sm:pt-24 sm:pb-20 lg:pt-32 lg:pb-24 overflow-hidden bg-background"
           >
             {/* Shared Architectural Thread Connecting Hero -> Feed -> Workflow */}
             <div
@@ -199,7 +194,7 @@ export function HomeLanding() {
 
         {/* Crisp Architectural Footer */}
         <footer className="bg-[#121214] dark:bg-[#141414] border-t border-white/10 dark:border-border text-neutral-300 dark:text-muted-foreground">
-          <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 py-9 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+          <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 pt-9 pb-28 lg:py-9 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
             <p className="font-medium tracking-wider uppercase text-neutral-400 dark:text-muted-foreground">{t.common.madeForIndia}</p>
             <div className="flex flex-wrap items-center justify-center gap-6">
               <Link href="/citizen" className="hover:text-white dark:hover:text-foreground transition-colors">

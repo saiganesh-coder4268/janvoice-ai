@@ -275,16 +275,58 @@ export function LivingCityView() {
       />
 
       {ready && !isFinaleOpen && (
-        <div className="fixed right-4 bottom-[4.35rem] z-40 md:top-16 md:right-10 md:bottom-auto">
-          <button
-            type="button"
-            onClick={togglePlay}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/20 bg-[#0b1222]/92 px-3.5 py-1.5 text-xs font-medium text-slate-100 shadow-sm hover:bg-[#13203b]"
+        <>
+          {/* Desktop / Tablet Play Story Pill (unchanged) */}
+          <div className="hidden md:block fixed top-16 right-10 z-40">
+            <button
+              type="button"
+              onClick={togglePlay}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/20 bg-[#0b1222]/92 px-3.5 py-1.5 text-xs font-medium text-slate-100 shadow-sm hover:bg-[#13203b] cursor-pointer"
+            >
+              {isPlaying ? <Pause className="h-3.5 w-3.5 text-blue-500" /> : <Play className="h-3.5 w-3.5 text-blue-500" />}
+              <span>{isPlaying ? "Pause Film" : "Play Story"}</span>
+            </button>
+          </div>
+
+          {/* Mobile Interactive Cinema Control Bar: 6 Chapter Scrubber + Play/Pause */}
+          <div
+            className="md:hidden fixed bottom-4 inset-x-4 z-40 flex items-center justify-between gap-2 rounded-full border border-white/15 bg-[#0b1222]/90 backdrop-blur-md px-3 py-1.5 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.65)]"
+            style={{ marginBottom: "env(safe-area-inset-bottom, 0px)" }}
           >
-            {isPlaying ? <Pause className="h-3.5 w-3.5 text-blue-500" /> : <Play className="h-3.5 w-3.5 text-blue-500" />}
-            <span>{isPlaying ? "Pause Film" : "Play Story"}</span>
-          </button>
-        </div>
+            <nav aria-label="Story chapters" className="flex items-center gap-1.5">
+              {headerChapters.map((ch, idx) => {
+                const isActive = idx === activeChapterIdx;
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => jumpToChapter(idx)}
+                    aria-label={`${ch.num} ${ch.shortTitle}`}
+                    aria-current={isActive ? "step" : undefined}
+                    className={`h-7 rounded-full transition-all duration-200 flex items-center justify-center px-1.5 ${
+                      isActive
+                        ? "bg-blue-600 text-white min-w-[34px]"
+                        : "bg-white/10 text-slate-300 w-7 hover:bg-white/20"
+                    }`}
+                  >
+                    <span className="text-[10px] font-semibold tabular-nums leading-none">
+                      {idx + 1}
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <button
+              type="button"
+              onClick={togglePlay}
+              className="shrink-0 inline-flex h-8 items-center gap-1.5 rounded-full bg-white text-slate-950 px-3 text-[11px] font-semibold shadow-xs active:scale-95 transition-transform"
+            >
+              {isPlaying ? <Pause className="h-3 w-3 text-blue-600" /> : <Play className="h-3 w-3 text-blue-600" />}
+              <span>{isPlaying ? "Pause" : "Play"}</span>
+            </button>
+          </div>
+        </>
       )}
 
       {!ready ? null : !isFinaleOpen ? (

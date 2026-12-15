@@ -686,12 +686,24 @@ export class CivicRenewalScene {
 
     const p = this.smoothProgress;
 
-    // 1. Sophisticated Unbroken Camera Dolly
+    // 1. Sophisticated Unbroken Camera Dolly (portrait phones widen FOV & ease back cleanly so street + Earth never clip)
+    const aspect = this.camera.aspect || 1;
+    const portraitFactor = aspect < 1.0 ? clamp01((1.0 - aspect) / 0.58) : 0;
+    const targetFov = 40 + portraitFactor * 14;
+    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+      this.camera.fov = targetFov;
+      this.camera.updateProjectionMatrix();
+    }
+
     const camY =
-      lerp(2.55, 2.0, smoothstep(0.08, 0.45, p)) - smoothstep(0.74, 0.98, p) * 0.15;
+      lerp(2.55, 2.0, smoothstep(0.08, 0.45, p)) -
+      smoothstep(0.74, 0.98, p) * 0.15 +
+      portraitFactor * 0.28;
     const camZ =
-      lerp(7.9, 6.25, smoothstep(0.1, 0.48, p)) + smoothstep(0.72, 1.0, p) * 0.85;
-    const lookY = lerp(0.68, 1.78, smoothstep(0.1, 0.45, p));
+      lerp(7.9, 6.25, smoothstep(0.1, 0.48, p)) +
+      smoothstep(0.72, 1.0, p) * 0.85 +
+      portraitFactor * 3.1;
+    const lookY = lerp(0.68, 1.78, smoothstep(0.1, 0.45, p)) - portraitFactor * 0.12;
     const lookZ = lerp(-0.45, 0.0, smoothstep(0.1, 0.45, p));
 
     this.camera.position.set(

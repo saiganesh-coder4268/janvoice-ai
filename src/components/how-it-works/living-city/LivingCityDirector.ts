@@ -240,6 +240,7 @@ export class LivingCityDirector {
 
   private tmpPos = new THREE.Vector3();
   private tmpLook = new THREE.Vector3();
+  private tmpViewDir = new THREE.Vector3();
 
   private shots: ShotKeyframe[] = STORY_SHOT_KEYFRAMES.map((k) => ({
     t: k.t,
@@ -1226,11 +1227,19 @@ export class LivingCityDirector {
     }
 
     const { fov, label } = sampleCamera(this.shots, clampedP, this.tmpPos, this.tmpLook);
-    const aspectBoost = this.camera.aspect < 1.1 ? (1.15 - Math.max(0.45, this.camera.aspect)) * 24 : 0;
-    if (this.camera.aspect < 0.85 && clampedP >= 0.5 && clampedP <= 0.67) {
-      this.tmpPos.x += 0.35;
-      this.tmpPos.z += 0.55;
-      this.tmpLook.x -= 0.55;
+    const aspectBoost = this.camera.aspect < 1.1 ? (1.15 - Math.max(0.45, this.camera.aspect)) * 27 : 0;
+    if (this.camera.aspect < 0.85) {
+      // Pull back along sightline on portrait screens so sidewalk, citizen gesture & office props frame without edge clipping
+      this.tmpViewDir.subVectors(this.tmpLook, this.tmpPos).normalize();
+      const pullback = (0.85 - Math.max(0.42, this.camera.aspect)) * 3.4;
+      this.tmpPos.addScaledVector(this.tmpViewDir, -pullback);
+      this.tmpPos.y = Math.max(0.65, this.tmpPos.y + pullback * 0.14);
+      this.tmpLook.y = Math.max(0.2, this.tmpLook.y - 0.12);
+      if (clampedP >= 0.5 && clampedP <= 0.67) {
+        this.tmpPos.x += 0.35;
+        this.tmpPos.z += 0.55;
+        this.tmpLook.x -= 0.55;
+      }
     }
     this.camera.fov = fov + aspectBoost;
     this.camera.updateProjectionMatrix();

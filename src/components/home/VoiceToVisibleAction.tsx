@@ -128,8 +128,11 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
 
   const useDesktopPinned =
     mounted && viewportWidth >= DESKTOP_PIN_BREAKPOINT && !prefersReducedMotion;
+  const useMobileInteractive =
+    mounted && viewportWidth < DESKTOP_PIN_BREAKPOINT && !prefersReducedMotion;
 
   const trackRef = useRef<HTMLDivElement>(null);
+  const mobileTrackRef = useRef<HTMLDivElement>(null);
   const pinStageRef = useRef<HTMLDivElement>(null);
   const innerStageRef = useRef<HTMLDivElement>(null);
   const ribbonPathRef = useRef<SVGPathElement>(null);
@@ -324,9 +327,54 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
     };
   }, [useDesktopPinned, applyProgressFrame]);
 
+  useEffect(() => {
+    if (!useMobileInteractive) return;
+    const track = mobileTrackRef.current;
+    if (!track) return;
+
+    let rafId: number | null = null;
+    const syncMobileFrame = () => {
+      rafId = null;
+      const el = mobileTrackRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const maxTravel = Math.max(1, el.offsetHeight - window.innerHeight);
+      const p = clamp01(-rect.top / maxTravel);
+      applyProgressFrame(p);
+      const bucket = stageBucketFromProgress(p);
+      setActiveStageIdx((prev) => (prev === bucket ? prev : bucket));
+    };
+
+    const scheduleSync = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(syncMobileFrame);
+    };
+
+    syncMobileFrame();
+    window.addEventListener("scroll", scheduleSync, { passive: true });
+    window.addEventListener("resize", scheduleSync, { passive: true });
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", scheduleSync);
+      window.removeEventListener("resize", scheduleSync);
+    };
+  }, [useMobileInteractive, applyProgressFrame]);
+
   const jumpToStage = useCallback(
     (idx: number) => {
       const clamped = Math.max(0, Math.min(3, idx));
+      if (useMobileInteractive) {
+        const track = mobileTrackRef.current;
+        if (track) {
+          const trackTop = track.getBoundingClientRect().top + window.scrollY;
+          const span = Math.max(1, track.offsetHeight - window.innerHeight);
+          window.scrollTo({
+            top: Math.round(trackTop + span * STAGE_HOLD_FRACTIONS[clamped]),
+            behavior: prefersReducedMotion ? "auto" : "smooth",
+          });
+          return;
+        }
+      }
       if (!useDesktopPinned) {
         const el = document.getElementById(`section3-stage-${clamped + 1}`);
         el?.scrollIntoView({
@@ -349,7 +397,7 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
         behavior: prefersReducedMotion ? "auto" : "smooth",
       });
     },
-    [useDesktopPinned, prefersReducedMotion]
+    [useDesktopPinned, useMobileInteractive, prefersReducedMotion]
   );
 
   return (
@@ -475,8 +523,92 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
             </nav>
           </div>
         </div>
+      ) : useMobileInteractive ? (
+        /* Mobile & Tablet (<1024px) Sticky Interactive Scroll + Tap Cinema Stage */
+        <div ref={mobileTrackRef} className="relative z-20 h-[270vh] w-full">
+          <div className="sticky top-0 h-[100dvh] w-full pt-[74px] pb-24 px-4 sm:px-8 flex flex-col justify-center overflow-hidden">
+            <div ref={innerStageRef} className="max-w-[540px] w-full mx-auto flex flex-col gap-2.5 sm:gap-3.5">
+              {/* Interactive Stage Switcher Bar (active pill expands smoothly so full label always reads cleanly) */}
+              <nav
+                aria-label="Mobile workflow stage"
+                className="flex items-center gap-1 rounded-full bg-white/8 border border-white/12 p-1 backdrop-blur-xs"
+              >
+                {stagesMeta.map((stage, idx) => {
+                  const isActive = activeStageIdx === idx;
+                  return (
+                    <button
+                      key={stage.id}
+                      type="button"
+                      onClick={() => jumpToStage(idx)}
+                      aria-current={isActive ? "step" : undefined}
+                      className={`py-1.5 rounded-full text-[11px] font-semibold transition-all duration-200 cursor-pointer ${
+                        isActive
+                          ? "shrink-0 px-3 bg-blue-600 text-white shadow-[0_4px_14px_-2px_rgba(37,99,235,0.65)]"
+                          : "flex-1 min-w-0 px-1.5 truncate text-center text-[#C8D2E3] hover:text-white hover:bg-white/8"
+                      }`}
+                    >
+                      <span className="tabular-nums opacity-75 mr-1">0{idx + 1}</span>
+                      <span>{stage.dotLabel}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+
+              {/* Stacked Opaque Crossfading Headline & Insight */}
+              <div className="grid grid-cols-1 grid-rows-1">
+                {stagesMeta.map((stage, idx) => (
+                  <div
+                    key={stage.id}
+                    ref={(el) => {
+                      headlineRefs.current[idx] = el;
+                    }}
+                    className="[grid-area:1/1] bg-[#0B1220] py-1 space-y-2 will-change-[opacity,transform]"
+                    style={{
+                      opacity: idx === 0 ? 1 : 0,
+                      pointerEvents: idx === 0 ? "auto" : "none",
+                    }}
+                  >
+                    <h2
+                      className="font-editorial font-normal text-white tracking-[-0.03em] leading-[0.95]"
+                      style={{ fontSize: "clamp(34px, 10vw, 52px)" }}
+                    >
+                      {stage.headline}
+                    </h2>
+                    <p className="text-[13.5px] sm:text-[15.5px] leading-[1.45] text-[#E6EAF2] border-l-2 border-blue-500 pl-3 max-w-[40ch]">
+                      {stage.body}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Animated Vertical Brand-Blue Continuity Pulse Line */}
+              <div className="flex justify-center -my-1" aria-hidden="true">
+                <svg viewBox="0 0 24 28" className="w-5 h-6 overflow-visible">
+                  <path
+                    d="M 12 0 C 12 9, 12 19, 12 28"
+                    fill="none"
+                    stroke="rgba(37, 99, 235, 0.28)"
+                    strokeWidth="2"
+                  />
+                  <path
+                    ref={ribbonPathRef}
+                    d="M 12 0 C 12 9, 12 19, 12 28"
+                    fill="none"
+                    stroke="#3B82F6"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                  />
+                  <circle ref={ribbonGlowDotRef} cx="12" cy="12" r="4" fill="#60A5FA" />
+                </svg>
+              </div>
+
+              {/* Single Morphing Focal Card */}
+              <Section3NarrativeCard story={story} cardRefs={cardRefs} compactMobile />
+            </div>
+          </div>
+        </div>
       ) : (
-        /* Mobile, Tablet & Reduced-Motion Layout: 100svh stacked stages (headline above / card below) */
+        /* Reduced-Motion / Initial SSR Fallback: Accessible Stacked Stages */
         <div className="relative z-20 max-w-[1440px] mx-auto px-5 sm:px-8">
           {stagesMeta.map((stage, idx) => {
             const stepNum = (idx + 1) as 1 | 2 | 3 | 4;

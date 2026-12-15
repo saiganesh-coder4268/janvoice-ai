@@ -236,7 +236,7 @@ export default function PublicMapPage() {
 
   return (
     <div
-      className={`flex flex-col h-screen overflow-hidden ${
+      className={`flex flex-col h-[100dvh] lg:h-screen overflow-hidden ${
         targetIsDark ? "bg-[#1a232e]" : "bg-[#eaeef3]"
       }`}
     >
@@ -244,7 +244,7 @@ export default function PublicMapPage() {
 
       <main
         ref={mapHostRef}
-        className={`flex-1 relative ${targetIsDark ? "bg-[#1a232e]" : "bg-[#eaeef3]"}`}
+        className={`flex-1 mb-[78px] lg:mb-0 relative ${targetIsDark ? "bg-[#1a232e]" : "bg-[#eaeef3]"}`}
         onMouseMove={resetLegendTimeout}
         onMouseLeave={() => setShowLegend(false)}
       >

@@ -19,9 +19,11 @@ export interface Section3CardRefs {
 
 interface Section3NarrativeCardProps {
   story: Section3StoryData;
-  /** Pass staticStage (1..4) for non-pinned mobile/tablet/reduced-motion layout */
+  /** Pass staticStage (1..4) for reduced-motion / SSR fallback layout */
   staticStage?: 1 | 2 | 3 | 4;
   cardRefs?: Section3CardRefs;
+  /** Compact vertical rhythm strictly for mobile sticky interactive view (<1024px) */
+  compactMobile?: boolean;
 }
 
 const STATIC_WAVEFORM_BARS = [
@@ -63,6 +65,7 @@ export function Section3NarrativeCard({
   story,
   staticStage,
   cardRefs,
+  compactMobile = false,
 }: Section3NarrativeCardProps) {
   const { t } = useI18n();
   const s3 = t.home.section3;
@@ -114,7 +117,11 @@ export function Section3NarrativeCard({
         className="relative z-20 rounded-2xl bg-white text-[#0F172A] border border-white/25 shadow-[0_32px_90px_-24px_rgba(0,0,0,0.72)] overflow-hidden will-change-transform"
       >
         {/* Minimal Persistent Record Header (wraps location cleanly on narrow 390px viewports) */}
-        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-1.5 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200/80 bg-slate-50/90">
+        <div
+          className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-1 border-b border-slate-200/80 bg-slate-50/90 ${
+            compactMobile ? "px-4 py-2.5 sm:px-5 sm:py-3.5" : "px-4 sm:px-6 py-3.5 sm:py-4"
+          }`}
+        >
           <span className="font-mono text-[13px] font-semibold tracking-wider text-slate-600 shrink-0">
             {primary.refCode}
           </span>
@@ -144,7 +151,15 @@ export function Section3NarrativeCard({
         </div>
 
         {/* Stacked Internal Crossfade Body ([grid-area:1/1] bg-white prevents double-text mud while never blank) */}
-        <div className={isStatic ? "p-4 sm:p-7" : "grid grid-cols-1 grid-rows-1 p-6 sm:p-7 min-h-[340px]"}>
+        <div
+          className={
+            isStatic
+              ? "p-4 sm:p-7"
+              : compactMobile
+              ? "grid grid-cols-1 grid-rows-1 p-4 sm:p-6 min-h-[256px] sm:min-h-[300px]"
+              : "grid grid-cols-1 grid-rows-1 p-6 sm:p-7 min-h-[340px]"
+          }
+        >
           {/* ── STAGE 01: SPOKEN ── */}
           {(!isStatic || staticStage === 1) && (
             <div
@@ -173,18 +188,28 @@ export function Section3NarrativeCard({
                   </div>
                 </div>
 
-                {/* Primary Telugu Transcript at 22px */}
-                <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-5 py-5">
+                {/* Primary Telugu Transcript */}
+                <div
+                  className={`rounded-xl bg-slate-50 border border-slate-200/80 ${
+                    compactMobile ? "px-4 py-3.5 sm:px-5 sm:py-4" : "px-5 py-5"
+                  }`}
+                >
                   <p
                     lang={primary.hasNativeTelugu ? "te" : undefined}
-                    className="text-[22px] leading-[1.52] font-medium text-[#0F172A] tracking-[-0.01em]"
+                    className={`leading-[1.48] font-medium text-[#0F172A] tracking-[-0.01em] ${
+                      compactMobile ? "text-[17.5px] sm:text-[21px]" : "text-[22px] leading-[1.52]"
+                    }`}
                   >
                     “{primary.teTranscript}”
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3 pt-2 text-[16px] text-slate-600">
+              <div
+                className={`flex items-center justify-between gap-3 pt-1 text-slate-600 ${
+                  compactMobile ? "text-[13.5px] sm:text-[15px]" : "pt-2 text-[16px]"
+                }`}
+              >
                 <span className="truncate">{primary.translatedSummary}</span>
                 <span className="shrink-0 font-semibold text-blue-700">తెలుగు → Text</span>
               </div>
@@ -223,7 +248,9 @@ export function Section3NarrativeCard({
                     <span
                       ref={!isStatic ? cardRefs?.scoreValueRef : undefined}
                       style={{
-                        fontSize: "clamp(96px, 7.2vw, 132px)",
+                        fontSize: compactMobile
+                          ? "clamp(58px, 14vw, 88px)"
+                          : "clamp(96px, 7.2vw, 132px)",
                         color: severityAccent.scoreHex,
                       }}
                       className="font-editorial font-normal tabular-nums leading-[0.86] tracking-[-0.035em] block select-none"
@@ -235,10 +262,18 @@ export function Section3NarrativeCard({
               </div>
 
               <div className="space-y-1.5">
-                <h3 className="text-[18px] font-semibold text-[#0F172A] leading-snug">
+                <h3
+                  className={`font-semibold text-[#0F172A] leading-snug ${
+                    compactMobile ? "text-[15.5px] sm:text-[17px]" : "text-[18px]"
+                  }`}
+                >
                   {primary.translatedSummary}
                 </h3>
-                <p className="text-[16px] text-slate-600 leading-relaxed line-clamp-2">
+                <p
+                  className={`text-slate-600 leading-relaxed line-clamp-2 ${
+                    compactMobile ? "text-[13.5px] sm:text-[15px]" : "text-[16px]"
+                  }`}
+                >
                   {primary.originalWording}
                 </p>
               </div>
@@ -257,7 +292,7 @@ export function Section3NarrativeCard({
                 <span className="text-blue-700">{s3.primaryRankBadge}</span>
               </div>
 
-              <div className="space-y-2.5">
+              <div className={compactMobile ? "space-y-2" : "space-y-2.5"}>
                 {rankedRows.map((row, idx) => {
                   const rowCat =
                     t.categoryLabels[row.category as ComplaintCategory] || row.category;
@@ -267,14 +302,16 @@ export function Section3NarrativeCard({
                   return (
                     <div
                       key={row.id}
-                      className={`rounded-xl px-4 py-3 flex items-center justify-between gap-3 border ${
+                      className={`rounded-xl flex items-center justify-between gap-3 border ${
+                        compactMobile ? "px-3.5 py-2 sm:px-4 sm:py-2.5" : "px-4 py-3"
+                      } ${
                         isHero
                           ? "bg-blue-50/90 border-blue-600/35"
                           : "bg-slate-50 border-slate-200/80"
                       }`}
                     >
                       <div className="min-w-0 space-y-0.5">
-                        <div className="flex items-center gap-2 text-[14px] text-slate-600">
+                        <div className="flex items-center gap-2 text-[13px] sm:text-[14px] text-slate-600">
                           <span
                             className={`font-semibold tabular-nums ${
                               isHero ? "text-blue-700" : "text-slate-500"
@@ -290,11 +327,15 @@ export function Section3NarrativeCard({
                             </>
                           )}
                         </div>
-                        <p className="text-[16px] font-semibold text-[#0F172A] truncate">
+                        <p
+                          className={`font-semibold text-[#0F172A] truncate ${
+                            compactMobile ? "text-[14px] sm:text-[15.5px]" : "text-[16px]"
+                          }`}
+                        >
                           {row.title}
                         </p>
                         {row.relationNote === "potentialMatch" && (
-                          <span className="inline-block text-[14px] font-medium text-blue-700">
+                          <span className="inline-block text-[12px] sm:text-[14px] font-medium text-blue-700">
                             {s3.potentialMatchBadge}
                           </span>
                         )}
@@ -302,7 +343,9 @@ export function Section3NarrativeCard({
 
                       {row.priorityScore !== null && (
                         <span
-                          className="text-[22px] font-editorial font-medium tabular-nums shrink-0"
+                          className={`font-editorial font-medium tabular-nums shrink-0 ${
+                            compactMobile ? "text-[19px] sm:text-[22px]" : "text-[22px]"
+                          }`}
                           style={{ color: isHero ? severityAccent.scoreHex : rowAccent.scoreHex }}
                         >
                           {row.priorityScore}
@@ -322,13 +365,19 @@ export function Section3NarrativeCard({
               style={layerStyle(4)}
               className={`${!isStatic ? "[grid-area:1/1] bg-white" : ""} flex flex-col justify-between gap-3.5 sm:gap-5`}
             >
-              <div className="space-y-4">
+              <div className={compactMobile ? "space-y-3" : "space-y-4"}>
                 <div className="flex items-start justify-between gap-3">
-                  <h3 className="text-[18px] font-semibold text-[#0F172A] leading-snug">
+                  <h3
+                    className={`font-semibold text-[#0F172A] leading-snug ${
+                      compactMobile ? "text-[15.5px] sm:text-[17px]" : "text-[18px]"
+                    }`}
+                  >
                     {primary.translatedSummary}
                   </h3>
                   <span
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[15px] font-semibold shrink-0 bg-[#062E18] text-[#00FF40]"
+                    className={`inline-flex items-center gap-1.5 rounded-full font-semibold shrink-0 bg-[#062E18] text-[#00FF40] ${
+                      compactMobile ? "px-2.5 py-0.5 text-[12.5px] sm:text-[14px]" : "px-3 py-1 text-[15px]"
+                    }`}
                   >
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
                     <span>{t.statusLabels[primary.status] || primary.status}</span>
@@ -387,7 +436,9 @@ export function Section3NarrativeCard({
                             {active && <Check className="w-3 h-3" strokeWidth={2.5} />}
                           </span>
                           <span
-                            className="text-[15px] leading-tight font-semibold"
+                            className={`leading-tight font-semibold ${
+                              compactMobile ? "text-[11.5px] sm:text-[14px]" : "text-[12.5px] sm:text-[15px]"
+                            }`}
                             style={{
                               color: finalGreen
                                 ? EXISTING_GREEN_TEXT
@@ -407,7 +458,9 @@ export function Section3NarrativeCard({
 
               {/* Citizen Update Callout filling card cleanly with zero dead space */}
               <div
-                className={`rounded-xl border p-5 space-y-2 ${
+                className={`rounded-xl border space-y-1.5 sm:space-y-2 ${
+                  compactMobile ? "p-3.5 sm:p-4" : "p-5"
+                } ${
                   primary.status === "resolved"
                     ? "bg-emerald-50/90 border-emerald-600/25"
                     : "bg-slate-50 border-slate-200"
@@ -415,7 +468,9 @@ export function Section3NarrativeCard({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className="inline-flex items-center gap-2 text-[16px] font-semibold"
+                    className={`inline-flex items-center gap-2 font-semibold ${
+                      compactMobile ? "text-[14px] sm:text-[15px]" : "text-[16px]"
+                    }`}
                     style={{
                       color:
                         primary.status === "resolved"
@@ -435,11 +490,15 @@ export function Section3NarrativeCard({
                     />
                     {s3.resolvedUpdateTitle}
                   </span>
-                  <span className="text-[14px] font-medium text-slate-600">
+                  <span className="text-[12.5px] sm:text-[14px] font-medium text-slate-600 truncate">
                     {primary.locationLabel}
                   </span>
                 </div>
-                <p className="text-[16px] text-[#0F172A] leading-relaxed">
+                <p
+                  className={`text-[#0F172A] leading-relaxed ${
+                    compactMobile ? "text-[13.5px] sm:text-[15px]" : "text-[16px]"
+                  }`}
+                >
                   {resolutionMessage}
                 </p>
               </div>
@@ -448,7 +507,11 @@ export function Section3NarrativeCard({
         </div>
 
         {/* Clean compact card footer (single small example note + canonical DB resolved ratio) */}
-        <div className="flex items-center justify-between gap-4 px-6 py-3 border-t border-slate-200/80 bg-slate-50 text-xs text-slate-600">
+        <div
+          className={`flex items-center justify-between gap-4 border-t border-slate-200/80 bg-slate-50 text-xs text-slate-600 ${
+            compactMobile ? "px-4 py-2.5 sm:px-6" : "px-6 py-3"
+          }`}
+        >
           <span>
             {story.footnoteIsExample
               ? s3.exampleFootnote

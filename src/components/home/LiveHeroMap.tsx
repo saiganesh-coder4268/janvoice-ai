@@ -252,7 +252,7 @@ export function LiveHeroMap({
       className={`${
         fullBleed
           ? "relative w-full h-full min-h-[540px] overflow-hidden"
-          : "relative w-full h-[420px] overflow-hidden"
+          : "relative w-full h-[238px] sm:h-[360px] overflow-hidden"
       } ${targetIsDark ? "bg-[#1a232e]" : "bg-[#eaeef3]"}`}
     >
       {/* Preserved Interactive JanVoice Google Map with Seamless Overlay Fallback on Referrer/Key Failure */}
@@ -382,22 +382,22 @@ export function LiveHeroMap({
 
       {/* Top Architectural Map Telemetry Bar */}
       <div
-        className={`absolute right-4 z-20 pointer-events-auto ${
-          fullBleed ? "top-20 lg:top-24" : "top-4"
+        className={`absolute z-20 pointer-events-auto ${
+          fullBleed ? "right-4 top-20 lg:top-24" : "right-2.5 top-2.5 sm:right-4 sm:top-4"
         }`}
       >
-        <div className="flex items-center gap-2.5 bg-card/95 border border-border px-3 py-1.5 rounded-lg shadow-xs">
+        <div className="flex items-center gap-2 sm:gap-2.5 bg-card/95 border border-border px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg shadow-xs">
           <span
             aria-hidden="true"
             className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"
           />
-          <span className="text-[12px] font-medium text-foreground tabular-nums">
+          <span className="text-[11px] sm:text-[12px] font-medium text-foreground tabular-nums">
             {complaints.length} {source === "firestore" ? t.home.hero.liveSignals : t.home.hero.activeSignals}
           </span>
           <Link
             href="/map"
             prefetch={true}
-            className="inline-flex items-center gap-1 text-[12px] font-semibold text-blue-600 dark:text-blue-400 hover:underline border-l border-border pl-2.5"
+            className="inline-flex items-center gap-1 text-[11px] sm:text-[12px] font-semibold text-blue-600 dark:text-blue-400 hover:underline border-l border-border pl-2 sm:pl-2.5"
           >
             <span>{t.home.hero.fullMap}</span>
             <ArrowUpRight className="w-3 h-3" />
@@ -408,22 +408,26 @@ export function LiveHeroMap({
       {/* Preserved Priority Score Legend (Positioned cleanly right-side when full-bleed on desktop) */}
       <div
         className={`absolute z-20 pointer-events-auto ${
-          fullBleed ? "bottom-5 right-14" : "bottom-4 left-4"
+          fullBleed ? "bottom-5 right-14" : "bottom-5 left-2.5 sm:bottom-4 sm:left-4"
         }`}
       >
-        <div className="bg-card px-3 py-2.5 rounded-md shadow-sm border border-border">
-          <div className="flex items-center justify-between gap-3 mb-2">
-            <h4 className="font-mono text-[10px] font-semibold text-foreground uppercase tracking-wider">
+        <div
+          className={`bg-card/95 rounded-md shadow-sm border border-border ${
+            fullBleed ? "px-3 py-2.5" : "px-2 py-1.5 sm:px-3 sm:py-2.5"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-3 mb-1 sm:mb-2">
+            <h4 className="font-mono text-[9px] sm:text-[10px] font-semibold text-foreground uppercase tracking-wider">
               {t.legend.title}
             </h4>
-            <div className="relative group">
+            <div className="relative group hidden sm:block">
               <Info className="w-3.5 h-3.5 text-muted-foreground cursor-help hover:text-foreground transition-colors" />
               <div className="absolute bottom-full left-0 mb-2 w-52 p-2.5 bg-card border border-border text-foreground text-[11px] rounded-md shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all pointer-events-none z-30">
                 {t.legend.tooltip}
               </div>
             </div>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-1 gap-x-4 gap-y-1 text-[11px] text-foreground/80">
+          <div className="grid grid-cols-2 sm:grid-cols-1 gap-x-2.5 gap-y-0.5 sm:gap-y-1 text-[9.5px] sm:text-[11px] text-foreground/80">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: "#FF003C" }} />
               <span>{t.legend.high}</span>

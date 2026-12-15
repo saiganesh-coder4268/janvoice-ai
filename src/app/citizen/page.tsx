@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { ComplaintCategory } from "@/types";
-import { Clock, CheckCircle, FileText, Plus, Radio, ThumbsUp, User as UserIcon } from "lucide-react";
+import { Clock, CheckCircle, FileText, Radio, ThumbsUp, User as UserIcon } from "lucide-react";
 import { isDemoMode } from "@/lib/demo/demoData";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { ComplaintTranslator } from "@/components/i18n/ComplaintTranslator";
@@ -74,16 +74,7 @@ function CitizenDashboardContent() {
   const presentCategories = Array.from(new Set(complaints.map((c) => c.category)));
 
   return (
-    <div className="space-y-8 pb-16 sm:pb-0">
-      {/* Floating Action Button for Mobile */}
-      <div className="fixed bottom-6 right-6 sm:hidden z-40">
-        <Link
-          href="/citizen/new"
-          className="flex items-center justify-center h-14 w-14 bg-blue-600 text-white rounded-full shadow-[0_4px_20px_rgba(37,99,235,0.4)] hover:bg-blue-700 active:scale-95 transition-all"
-        >
-          <Plus className="h-6 w-6" />
-        </Link>
-      </div>
+    <div className="space-y-6 sm:space-y-8 pb-4 sm:pb-0">
 
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-border/80 pb-6">

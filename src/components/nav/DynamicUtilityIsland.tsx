@@ -11,8 +11,8 @@ import {
   CheckCheck,
   CheckCircle2,
   Languages,
+  LayoutGrid,
   MapPin,
-  Menu,
   Search,
   X,
 } from "lucide-react";
@@ -31,6 +31,7 @@ interface DynamicUtilityIslandProps {
   showMobileMenuTrigger?: boolean;
   mobileMenuOpen?: boolean;
   onToggleMobileMenu?: () => void;
+  onCloseMobileMenu?: () => void;
 }
 
 const ISLAND_SPRING = {
@@ -51,6 +52,7 @@ export function DynamicUtilityIsland({
   showMobileMenuTrigger = false,
   mobileMenuOpen = false,
   onToggleMobileMenu,
+  onCloseMobileMenu,
 }: DynamicUtilityIslandProps) {
   const router = useRouter();
   const { locale, setLocale, t } = useI18n();
@@ -126,6 +128,7 @@ export function DynamicUtilityIsland({
   }, [mode]);
 
   const toggleMode = (target: ExpandMode) => {
+    onCloseMobileMenu?.();
     setMode((prev) => (prev === target ? "idle" : target));
   };
 
@@ -231,40 +234,51 @@ export function DynamicUtilityIsland({
             </div>
           )}
 
-          {/* 2. Expandable Quick Search Segment (desktop/tablet) */}
-          <div className="hidden sm:flex items-center">
+          {/* 2. Expandable Quick Search Segment (mobile tray + desktop inline) */}
+          <div className="flex items-center">
             {mode === "search" ? (
-              <motion.form
-                key="search-inline"
-                onSubmit={handleSearchSubmit}
-                initial={{ opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.96 }}
-                transition={ISLAND_SPRING}
-                className="flex items-center gap-1.5 rounded-[9px] bg-background border border-border/90 pl-2.5 pr-1 py-1"
-              >
-                <Search className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={quickQuery}
-                  onChange={(e) => setQuickQuery(e.target.value)}
-                  placeholder={t.common.search}
-                  aria-label={t.common.search}
-                  className="w-36 md:w-48 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
-                />
+              <>
                 <button
                   type="button"
-                  onClick={() => {
-                    setQuickQuery("");
-                    setMode("idle");
-                  }}
+                  onClick={() => setMode("idle")}
+                  aria-expanded={true}
                   aria-label={t.common.close}
-                  className="p-1 rounded-[6px] text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                  className="sm:hidden inline-flex items-center justify-center rounded-[9px] p-1.5 bg-background border border-border/80 text-blue-600 shadow-[0_1px_2px_rgba(15,23,42,0.05)] cursor-pointer"
                 >
-                  <X className="h-3 w-3" />
+                  <Search className="h-4 w-4" />
                 </button>
-              </motion.form>
+                <motion.form
+                  key="search-inline"
+                  onSubmit={handleSearchSubmit}
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.96 }}
+                  transition={ISLAND_SPRING}
+                  className="hidden sm:flex items-center gap-1.5 rounded-[9px] bg-background border border-border/90 pl-2.5 pr-1 py-1"
+                >
+                  <Search className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={quickQuery}
+                    onChange={(e) => setQuickQuery(e.target.value)}
+                    placeholder={t.common.search}
+                    aria-label={t.common.search}
+                    className="w-36 md:w-48 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickQuery("");
+                      setMode("idle");
+                    }}
+                    aria-label={t.common.close}
+                    className="p-1 rounded-[6px] text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </motion.form>
+              </>
             ) : (
               <button
                 type="button"
@@ -313,6 +327,7 @@ export function DynamicUtilityIsland({
               <button
                 type="button"
                 onClick={() => {
+                  onCloseMobileMenu?.();
                   setMode("idle");
                   toggleProfilePanel();
                 }}
@@ -351,14 +366,14 @@ export function DynamicUtilityIsland({
                   onToggleMobileMenu?.();
                 }}
                 aria-expanded={mobileMenuOpen}
-                aria-label={mobileMenuOpen ? t.common.close : "Menu"}
+                aria-label={mobileMenuOpen ? t.common.close : "Explore more"}
                 className={`lg:hidden inline-flex items-center justify-center rounded-[9px] p-1.5 ml-0.5 transition-colors cursor-pointer ${
                   mobileMenuOpen
                     ? "bg-foreground text-background"
                     : "text-foreground hover:bg-muted/85"
                 }`}
               >
-                {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+                {mobileMenuOpen ? <X className="h-4 w-4" /> : <LayoutGrid className="h-4 w-4" />}
               </button>
             )}
           </div>
@@ -433,8 +448,35 @@ export function DynamicUtilityIsland({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -4, scale: 0.97 }}
               transition={ISLAND_SPRING}
-              className="hidden sm:block absolute right-0 top-[calc(100%+8px)] w-80 rounded-[14px] border border-border bg-card shadow-[0_14px_36px_-8px_rgba(15,23,42,0.18)] overflow-hidden z-[95]"
+              className="fixed inset-x-3 top-[66px] sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:w-80 rounded-[16px] sm:rounded-[14px] border border-border bg-card shadow-[0_18px_42px_-10px_rgba(15,23,42,0.26)] overflow-hidden z-[95]"
             >
+              {/* Mobile Dedicated Search Bar inside Tray (< sm) */}
+              <form
+                onSubmit={handleSearchSubmit}
+                className="sm:hidden flex items-center gap-2 border-b border-border/75 bg-muted/35 px-3 py-2.5"
+              >
+                <Search className="h-4 w-4 text-blue-600 shrink-0" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={quickQuery}
+                  onChange={(e) => setQuickQuery(e.target.value)}
+                  placeholder={t.searchPage.placeholder}
+                  aria-label={t.common.search}
+                  className="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
+                />
+                {quickQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setQuickQuery("")}
+                    aria-label={t.common.close}
+                    className="p-1 rounded text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </form>
+
               <div className="px-3.5 py-2.5 border-b border-border/70 flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                   {t.searchPage.title}

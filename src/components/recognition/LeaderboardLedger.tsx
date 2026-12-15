@@ -119,13 +119,13 @@ export function LeaderboardLedger({
                 key={person.uid}
                 className={person.isCurrentUser ? "bg-blue-600/[0.04]" : ""}
               >
-                <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 hover:bg-muted/45 transition-colors min-w-0">
+                <div className="flex items-center justify-between gap-1.5 sm:gap-2 px-3 sm:px-5 py-3 sm:py-3.5 hover:bg-muted/45 transition-colors min-w-0">
                   <Link
                     href={`/profile?contributor=${encodeURIComponent(person.uid)}`}
-                    className="group flex items-center justify-between gap-2.5 sm:gap-4 min-w-0 flex-1"
+                    className="group flex items-center justify-between gap-2 sm:gap-4 min-w-0 flex-1"
                   >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <span className="w-8 shrink-0 font-serif text-sm font-semibold text-muted-foreground tabular-nums">
+                    <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+                      <span className="w-5.5 sm:w-8 shrink-0 font-serif text-xs sm:text-sm font-semibold text-muted-foreground tabular-nums">
                         #{String(person.rank).padStart(2, "0")}
                       </span>
 
@@ -140,24 +140,24 @@ export function LeaderboardLedger({
                       />
 
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-start gap-1.5 min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
                           {person.isPrivateContributor && (
                             <span
                               title={r.privateTooltip}
                               aria-label={r.privateTooltip}
-                              className="mt-0.5 inline-flex shrink-0 text-muted-foreground"
+                              className="inline-flex shrink-0 text-muted-foreground"
                             >
                               <Lock className="h-3.5 w-3.5" />
                             </span>
                           )}
                           <span
                             title={displayName}
-                            className="line-clamp-2 break-words font-serif text-[15px] font-semibold leading-snug text-foreground group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors"
+                            className="line-clamp-2 break-words font-serif text-[14px] sm:text-[15px] font-semibold leading-tight sm:leading-snug text-foreground group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors"
                           >
                             {displayName}
                           </span>
                           {person.isTiedRank && (
-                            <span className="shrink-0 rounded-full border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-foreground">
+                            <span className="hidden sm:inline-flex shrink-0 rounded-full border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-foreground">
                               {r.tiedRankBadge}
                             </span>
                           )}
@@ -167,12 +167,15 @@ export function LeaderboardLedger({
                             </span>
                           )}
                           {person.isDemoContributor && (
-                            <span className="shrink-0 rounded-full border border-border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                            <span className="hidden sm:inline-flex shrink-0 rounded-full border border-border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
                               Demo
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
+                        <p className="text-[11px] sm:text-xs text-muted-foreground mt-0.5 truncate">
+                          {person.isTiedRank && (
+                            <span className="sm:hidden">{r.tiedRankBadge} · </span>
+                          )}
                           {person.level}
                           {person.primaryWards.length > 0
                             ? ` · ${person.primaryWards[0]}`
@@ -180,8 +183,7 @@ export function LeaderboardLedger({
                           <span className="sm:hidden">
                             {" "}
                             · {person.eligibleReportsCount}{" "}
-                            {person.eligibleReportsCount === 1 ? "report" : "reports"} ·{" "}
-                            {person.resolvedReportsCount} resolved
+                            {person.eligibleReportsCount === 1 ? "report" : "reports"}
                           </span>
                         </p>
                       </div>
@@ -199,9 +201,12 @@ export function LeaderboardLedger({
                     </div>
 
                     {/* Highest Achievement Badge + Exact Score */}
-                    <div className="flex items-center gap-2.5 shrink-0">
+                    <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
                       {highest && (
-                        <div title={`${highest.title} (${highest.silhouetteName})`}>
+                        <div
+                          className="hidden sm:block"
+                          title={`${highest.title} (${highest.silhouetteName})`}
+                        >
                           <CivicMedal
                             badgeId={highest.id}
                             tier={highest.tier}
@@ -210,15 +215,15 @@ export function LeaderboardLedger({
                           />
                         </div>
                       )}
-                      <div className="text-right min-w-[50px]">
-                        <span className="block font-serif text-base font-semibold text-foreground tabular-nums leading-none">
+                      <div className="text-right min-w-[40px] sm:min-w-[50px]">
+                        <span className="block font-serif text-[15px] sm:text-base font-semibold text-foreground tabular-nums leading-none">
                           {person.score}
                         </span>
                         <span className="block mt-0.5 text-[10px] text-muted-foreground">
                           pts
                         </span>
                       </div>
-                      <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-0.5 transition-transform shrink-0" />
+                      <ChevronRight className="hidden sm:block h-4 w-4 text-muted-foreground group-hover:translate-x-0.5 transition-transform shrink-0" />
                     </div>
                   </Link>
 
@@ -247,7 +252,7 @@ export function LeaderboardLedger({
                             ? "Sign in to appreciate contributors"
                             : "Community appreciation (does not affect rank or verified score)"
                       }
-                      className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2 text-[11px] font-mono tabular-nums transition-colors ${
+                      className={`inline-flex h-7 sm:h-8 shrink-0 items-center gap-1 rounded-lg border px-1.5 sm:px-2 text-[11px] font-mono tabular-nums transition-colors ${
                         person.isCurrentUser
                           ? "border-border/50 bg-muted/20 text-muted-foreground cursor-not-allowed opacity-70"
                           : person.hasAppreciated
@@ -272,7 +277,7 @@ export function LeaderboardLedger({
                     aria-expanded={isExpanded}
                     aria-label={`Inspect score breakdown for ${displayName}`}
                     title="Inspect score math"
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-background text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+                    className="inline-flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-background text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
                   >
                     <ChevronDown
                       className={`h-3.5 w-3.5 transition-transform duration-200 ${

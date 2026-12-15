@@ -239,7 +239,7 @@ export default function GalleryPage() {
     <div className="flex flex-col min-h-screen bg-background text-foreground">
       <TopBar />
 
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-8 lg:px-12 py-12 lg:py-16 space-y-12">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-5 sm:px-8 lg:px-12 pt-8 pb-28 sm:py-12 lg:py-16 space-y-10 sm:space-y-12">
         {/* Editorial Header Unified with Homepage */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-end border-b border-border/80 pb-8">
           <div className="lg:col-span-7 space-y-3">

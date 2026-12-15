@@ -10,6 +10,7 @@ interface NavItem {
   label: string;
   href: string;
   subtitle?: string;
+  desktopOnly?: boolean;
 }
 
 export default function ProfileNavList() {
@@ -28,6 +29,7 @@ export default function ProfileNavList() {
       label: t.recognition.communityLeaderboard,
       href: "/community",
       subtitle: "Podium & contributor activity",
+      desktopOnly: true,
     },
     {
       icon: FileText,
@@ -45,7 +47,9 @@ export default function ProfileNavList() {
             key={item.href}
             href={item.href}
             onClick={() => closeProfilePanel()}
-            className="flex items-center justify-between px-3 py-2.5 rounded-xl text-foreground/85 hover:text-foreground hover:bg-muted/70 transition-colors group"
+            className={`${
+              item.desktopOnly ? "hidden lg:flex" : "flex"
+            } items-center justify-between px-3 py-2.5 rounded-xl text-foreground/85 hover:text-foreground hover:bg-muted/70 transition-colors group`}
           >
             <span className="flex items-center gap-3 min-w-0">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-background text-muted-foreground group-hover:text-blue-600 dark:group-hover:text-blue-400 group-hover:border-blue-600/30 transition-colors">

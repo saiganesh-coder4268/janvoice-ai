@@ -50,7 +50,7 @@ export default function NotificationsPage() {
     <main className="min-h-screen bg-background flex flex-col">
       <TopBar />
 
-      <div className="flex-1 max-w-4xl w-full mx-auto px-5 sm:px-8 py-10 md:py-14">
+      <div className="flex-1 max-w-4xl w-full mx-auto px-5 sm:px-8 pt-8 pb-28 md:py-14 lg:pb-14">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
           <div className="flex items-center gap-3.5">
             <div className="h-10 w-10 rounded-xl bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center text-emerald-600 dark:text-emerald-400">

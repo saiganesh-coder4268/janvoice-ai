@@ -211,8 +211,15 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
   };
 
   const showOuterWings = viewportWidth >= 768 && totalSlides >= 5;
-  const showInnerWings = viewportWidth >= 480 && totalSlides >= 2;
-  const xStepInner = viewportWidth >= 1280 ? 236 : viewportWidth >= 768 ? 182 : 114;
+  const showInnerWings = totalSlides >= 2;
+  const xStepInner =
+    viewportWidth >= 1280
+      ? 236
+      : viewportWidth >= 768
+      ? 182
+      : viewportWidth >= 640
+      ? 148
+      : Math.round(Math.min(264, Math.max(232, viewportWidth * 0.62)));
   const xStepOuter = viewportWidth >= 1280 ? 410 : 324;
 
   return (
@@ -238,7 +245,7 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
 
         {/* Category Filter Tabs + Citizen Feed Link */}
         <div
-          className="flex flex-wrap items-center justify-center gap-2 pt-1"
+          className="flex flex-nowrap sm:flex-wrap items-center justify-start sm:justify-center gap-2 pt-1 overflow-x-auto sm:overflow-visible -mx-5 px-5 sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
           role="tablist"
           aria-label={t.common.category}
         >
@@ -260,7 +267,7 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
                 role="tab"
                 aria-selected={active}
                 onClick={() => handleSelectCategory(cat)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
                   active
                     ? "bg-foreground text-background border-foreground"
                     : "bg-card text-foreground/80 border-border hover:border-foreground/45 hover:text-foreground"
@@ -273,7 +280,7 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
 
           <Link
             href="/citizen"
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border border-blue-600/30 bg-blue-600/8 text-blue-700 dark:text-blue-400 hover:bg-blue-600/15 transition-colors"
+            className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border border-blue-600/30 bg-blue-600/8 text-blue-700 dark:text-blue-400 hover:bg-blue-600/15 transition-colors whitespace-nowrap"
           >
             <span>{t.home.spotlight.viewFeed}</span>
             <CivicArrowRightGlyph className="w-3.5 h-3.5" />
@@ -283,7 +290,7 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
 
       {/* Photography-Led Coverflow Showcase */}
       <div
-        className="relative max-w-[1440px] mx-auto px-4"
+        className="relative max-w-[1440px] mx-auto px-0 sm:px-4"
         onMouseEnter={() => setIsHoveringOrFocused(true)}
         onMouseLeave={() => setIsHoveringOrFocused(false)}
         onFocusCapture={() => setIsHoveringOrFocused(true)}
@@ -297,7 +304,7 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
         aria-roledescription="carousel"
         aria-label={t.home.spotlight.titleStart}
       >
-        <div className="relative w-full h-[430px] sm:h-[472px] lg:h-[498px] flex items-center justify-center overflow-hidden">
+        <div className="relative w-full h-[402px] sm:h-[472px] lg:h-[498px] flex items-center justify-center overflow-hidden">
           {filteredSlides.map((slide, idx) => {
             const { complaint, id, cleanTitle, cleanLocality, media } = slide;
             const diff = getSignedCircularOffset(idx, activeIdx, totalSlides);
@@ -341,9 +348,9 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
               opacity = 1;
             } else if (absDiff === 1) {
               xPx = diff * xStepInner;
-              scale = 0.85;
+              scale = viewportWidth < 640 ? 0.88 : 0.85;
               zIndex = 20;
-              opacity = showInnerWings ? 0.94 : 0;
+              opacity = showInnerWings ? (viewportWidth < 640 ? 0.72 : 0.94) : 0;
               pointerEvents = showInnerWings ? "auto" : "none";
             } else if (absDiff === 2 && showOuterWings && totalSlides >= 5) {
               xPx = diff * (xStepOuter / 2);
@@ -386,7 +393,7 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
                     setRawIndex(idx);
                   }
                 }}
-                className={`absolute w-[290px] sm:w-[336px] lg:w-[372px] h-[396px] sm:h-[440px] lg:h-[464px] rounded-2xl overflow-hidden border transition-shadow duration-300 bg-neutral-900 ${
+                className={`absolute w-[274px] sm:w-[336px] lg:w-[372px] h-[372px] sm:h-[440px] lg:h-[464px] rounded-2xl overflow-hidden border transition-shadow duration-300 bg-neutral-900 ${
                   isCentered
                     ? "border-black/15 dark:border-white/20 shadow-[0_26px_60px_-18px_rgba(0,0,0,0.48)] cursor-grab active:cursor-grabbing"
                     : "border-black/10 dark:border-white/10 shadow-[0_14px_34px_-14px_rgba(0,0,0,0.3)] cursor-pointer"

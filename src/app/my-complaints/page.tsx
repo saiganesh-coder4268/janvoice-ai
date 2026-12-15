@@ -74,7 +74,7 @@ export default function MyComplaintsPage() {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <TopBar />
-      <main className="flex-1 container mx-auto px-4 py-8 max-w-4xl">
+      <main className="flex-1 container mx-auto px-4 pt-6 pb-28 lg:py-8 max-w-4xl">
         <div className="mb-8">
           <h1 className="text-3xl sm:text-4xl font-semibold tracking-[-0.028em] text-foreground mb-2">{t.myComplaints.title}</h1>
           <p className="text-muted-foreground">{t.myComplaints.subtitle}</p>

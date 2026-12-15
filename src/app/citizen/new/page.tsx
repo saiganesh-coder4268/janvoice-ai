@@ -623,7 +623,7 @@ function NewComplaintContent() {
 
       <form
         onSubmit={handleSubmit(onSubmit)}
-        className="space-y-6 bg-card p-6 md:p-8 rounded-2xl shadow-sm border border-border"
+        className="space-y-6 bg-card p-4 sm:p-6 md:p-8 rounded-2xl shadow-sm border border-border"
       >
         {/* Step 1-3: Record -> Transcribe -> Review */}
         <div className="space-y-3">
