@@ -5,6 +5,8 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { CheckCircle2, Lock } from "lucide-react";
 import { ACHIEVEMENTS_CATALOG } from "@/lib/recognition/badges";
 import { AchievementId, EarnedAchievement, MedalTier } from "@/lib/recognition/types";
+import { useI18n } from "@/lib/i18n/I18nContext";
+import { formatCivicDate } from "@/lib/formatDate";
 import { CivicMedal } from "./CivicMedal";
 
 interface BadgeShowcaseGridProps {
@@ -33,6 +35,7 @@ const TIER_ACCENT_BAR: Record<MedalTier, string> = {
 };
 
 export function BadgeShowcaseGrid({ earnedBadges }: BadgeShowcaseGridProps) {
+  const { locale } = useI18n();
   const prefersReducedMotion = useReducedMotion();
   const earnedMap = useMemo(() => {
     const map = new Map<AchievementId, EarnedAchievement>();
@@ -119,11 +122,7 @@ export function BadgeShowcaseGrid({ earnedBadges }: BadgeShowcaseGridProps) {
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-600/30 bg-emerald-600/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                   <CheckCircle2 className="h-3 w-3" />
                   Unlocked{" "}
-                  {new Date(selectedEarned.earnedAt).toLocaleDateString(undefined, {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  })}
+                  {formatCivicDate(selectedEarned.earnedAt, locale)}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">

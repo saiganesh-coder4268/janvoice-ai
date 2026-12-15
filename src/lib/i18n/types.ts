@@ -31,6 +31,8 @@ export interface TranslationDictionary {
     translationLabel: string;
     loading: string;
     close: string;
+    back: string;
+    account: string;
     cancel: string;
     save: string;
     search: string;
@@ -317,6 +319,7 @@ export interface TranslationDictionary {
       reportFirst: string;
       supportIssue: string;
       supported: string;
+      viewOnMap: string;
       allCategories: string;
     };
     newForm: {

@@ -6,6 +6,7 @@ import { Search, Clock, FileText, User as UserIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isDemoMode } from "@/lib/demo/demoData";
 import { useI18n } from "@/lib/i18n/I18nContext";
+import { formatCivicDate } from "@/lib/formatDate";
 import { ComplaintTranslator } from "@/components/i18n/ComplaintTranslator";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
 import { resolveComplaintReporterName, useMPReporterNames } from "@/lib/hooks/useMPReporterNames";
@@ -16,7 +17,7 @@ import {
 } from "@/components/icons/CivicIcons";
 
 export default function IssuesPage() {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const { complaints, loading, updateStatus } = useLiveComplaints();
   const reportersByUid = useMPReporterNames(complaints);
   const [searchTerm, setSearchTerm] = useState("");
@@ -153,10 +154,7 @@ export default function IssuesPage() {
                 </thead>
                 <tbody className="divide-y divide-border">
                   {filteredComplaints.map((complaint) => {
-                    const maybeDoc = complaint.createdAt as unknown as { toDate?: () => Date };
-                    const dateStr = maybeDoc?.toDate
-                      ? maybeDoc.toDate().toLocaleDateString()
-                      : new Date(complaint.createdAt).toLocaleDateString();
+                    const dateStr = formatCivicDate(complaint.createdAt, locale);
 
                     return (
                       <tr key={complaint.id} className="hover:bg-muted/50 transition-colors">

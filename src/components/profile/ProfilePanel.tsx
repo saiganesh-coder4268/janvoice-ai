@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { useUIStore } from "@/store/useUIStore";
 import { useAuth } from "@/lib/auth/AuthContext";
@@ -11,7 +12,7 @@ import ThemeSwitcher from "./ThemeSwitcher";
 import AvatarPicker from "./AvatarPicker";
 import ProfileNavList from "./ProfileNavList";
 import LogoutConfirmDialog from "./LogoutConfirmDialog";
-import { LogOut } from "lucide-react";
+import { ArrowLeft, Home, LogOut, X } from "lucide-react";
 
 export default function ProfilePanel() {
   const { isProfilePanelOpen, closeProfilePanel } = useUIStore();
@@ -69,6 +70,41 @@ export default function ProfilePanel() {
               aria-modal="true"
               aria-label="User Profile"
             >
+              <div className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-border/80 bg-background/95 backdrop-blur-md px-4 py-3">
+                <button
+                  type="button"
+                  onClick={closeProfilePanel}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-border/80 bg-muted/65 px-3 text-xs font-semibold text-foreground hover:bg-muted transition-colors cursor-pointer"
+                  aria-label={t.common.back}
+                >
+                  <ArrowLeft className="w-4 h-4 shrink-0" />
+                  <span>{t.common.back}</span>
+                </button>
+
+                <span className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  {t.common.account}
+                </span>
+
+                <div className="flex items-center gap-1.5">
+                  <Link
+                    href="/"
+                    onClick={closeProfilePanel}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-blue-600/25 bg-blue-600/10 px-3 text-xs font-semibold text-blue-700 dark:text-blue-400 hover:bg-blue-600 hover:text-white transition-colors"
+                  >
+                    <Home className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t.nav.home}</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={closeProfilePanel}
+                    aria-label={t.common.close}
+                    className="hidden sm:inline-flex h-[38px] w-[38px] items-center justify-center rounded-xl border border-border/80 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
               <div className="flex-1 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
                 <ProfileHeader />
                 <ProfileStats />

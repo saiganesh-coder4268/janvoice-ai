@@ -6,6 +6,7 @@ import { Complaint } from "@/types";
 import { AlertCircle, X, MapPin, Maximize2, Minimize2, Clock } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useI18n } from "@/lib/i18n/I18nContext";
+import { formatCivicDate } from "@/lib/formatDate";
 import { ComplaintTranslator } from "@/components/i18n/ComplaintTranslator";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
 import { useResolvedTheme, MapErrorBoundary } from "@/store/useUIStore";
@@ -43,7 +44,7 @@ function MapBoundsFitter({ complaints }: { complaints: Complaint[] }) {
 }
 
 export default function FullMapPage() {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const { complaints, loading } = useLiveComplaints();
   const [activeComplaint, setActiveComplaint] = useState<Complaint | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -61,14 +62,7 @@ export default function FullMapPage() {
   };
 
   const formatTime = (timestamp: unknown) => {
-    if (!timestamp) return t.severityLabels.unknown;
-    try {
-      const maybeDoc = timestamp as { toDate?: () => Date };
-      const date = maybeDoc.toDate ? maybeDoc.toDate() : new Date(timestamp as string | number | Date);
-      return date.toLocaleString();
-    } catch {
-      return t.severityLabels.unknown;
-    }
+    return formatCivicDate(timestamp, locale, { includeTime: true }) || t.severityLabels.unknown;
   };
 
   const fallbackMap = (

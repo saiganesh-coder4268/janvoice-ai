@@ -14,6 +14,7 @@ import Link from "next/link";
 import { motion, useScroll, useTransform, type PanInfo } from "framer-motion";
 import { Complaint, ComplaintCategory, ComplaintStatus } from "@/types";
 import { useI18n } from "@/lib/i18n/I18nContext";
+import { formatCivicDate } from "@/lib/formatDate";
 import { getJanVoiceMarkerStyle } from "./LiveHeroMap";
 import { curateHomepageComplaints } from "./complaintPresentation";
 import {
@@ -67,33 +68,6 @@ function getViewportServerSnapshot() {
   return 1440;
 }
 
-function extractCreatedAtMs(raw: unknown): number | null {
-  if (!raw) return null;
-  if (raw instanceof Date) return raw.getTime();
-  if (typeof raw === "number") return raw;
-  if (typeof raw === "string") {
-    const parsed = Date.parse(raw);
-    return Number.isNaN(parsed) ? null : parsed;
-  }
-  const maybeDoc = raw as { toDate?: () => Date; seconds?: number };
-  if (typeof maybeDoc.toDate === "function") return maybeDoc.toDate().getTime();
-  if (typeof maybeDoc.seconds === "number") return maybeDoc.seconds * 1000;
-  return null;
-}
-
-function formatEditorialDate(raw: unknown): string | null {
-  const ms = extractCreatedAtMs(raw);
-  if (!ms) return null;
-  try {
-    return new Intl.DateTimeFormat(undefined, {
-      month: "short",
-      day: "numeric",
-    }).format(new Date(ms));
-  } catch {
-    return null;
-  }
-}
-
 function getStatusDotTone(status: ComplaintStatus): string {
   switch (status) {
     case "resolved":
@@ -118,7 +92,7 @@ function getSignedCircularOffset(idx: number, active: number, total: number): nu
 }
 
 export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint[] }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const prefersReducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
     getReducedMotionSnapshot,
@@ -348,7 +322,7 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
               t.statusLabels[complaint.status] ||
               String(complaint.status || "").replace("_", " ");
             const formattedDate = isMounted
-              ? formatEditorialDate(complaint.createdAt)
+              ? formatCivicDate(complaint.createdAt, locale, { includeYear: false }) || null
               : null;
             const isResolved = complaint.status === "resolved";
             const evidenceBadge = media.isCitizenSubmitted

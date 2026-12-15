@@ -7,6 +7,7 @@ import TopBar from "@/components/layout/TopBar";
 import { Search, Clock, AlertTriangle, AlertCircle } from "lucide-react";
 import { motion } from "framer-motion";
 import { useI18n } from "@/lib/i18n/I18nContext";
+import { formatCivicDate } from "@/lib/formatDate";
 import { ComplaintTranslator } from "@/components/i18n/ComplaintTranslator";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
 import {
@@ -18,7 +19,7 @@ import {
 } from "@/components/icons/CivicIcons";
 
 function SearchContent() {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const searchParams = useSearchParams();
   const urlQuery = searchParams?.get("q") ?? "";
   const [userQuery, setSearchQuery] = useState<string | null>(null);
@@ -66,10 +67,7 @@ function SearchContent() {
   };
 
   const formatDate = (timestamp: unknown) => {
-    if (!timestamp) return t.notifications.recently;
-    const maybeDoc = timestamp as { toDate?: () => Date };
-    const date = maybeDoc.toDate ? maybeDoc.toDate() : new Date(timestamp as string | number | Date);
-    return date.toLocaleDateString();
+    return formatCivicDate(timestamp, locale) || t.notifications.recently;
   };
 
   const sampleLocationQuery = allComplaints[0]?.location?.address?.split(",")[0] || "Road";
@@ -204,13 +202,22 @@ function SearchContent() {
                             <span>{formatDate(issue.createdAt)}</span>
                           </div>
                         </div>
-                        <Link
-                          href={`/citizen?issue=${encodeURIComponent(issue.id || issue.title)}`}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
-                        >
-                          <span>{t.home.spotlight.inspectReport}</span>
-                          <CivicArrowRightGlyph className="w-3.5 h-3.5" />
-                        </Link>
+                        <div className="flex items-center gap-3">
+                          <Link
+                            href={`/map?issue=${encodeURIComponent(issue.id || issue.title)}`}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                          >
+                            <CivicPinGlyph className="w-3.5 h-3.5" />
+                            <span>{t.citizen.feed.viewOnMap}</span>
+                          </Link>
+                          <Link
+                            href={`/citizen?issue=${encodeURIComponent(issue.id || issue.title)}`}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-foreground/80 hover:text-foreground hover:underline"
+                          >
+                            <span>{t.home.spotlight.inspectReport}</span>
+                            <CivicArrowRightGlyph className="w-3.5 h-3.5" />
+                          </Link>
+                        </div>
                       </div>
                     </div>
                   </div>

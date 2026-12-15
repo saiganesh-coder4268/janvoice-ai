@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback, useMemo, type MutableRefObject } from "react";
+import { Suspense, useState, useEffect, useRef, useCallback, useMemo, type MutableRefObject } from "react";
+import { useSearchParams } from "next/navigation";
 import { APIProvider, Map, AdvancedMarker, MapCameraChangedEvent, useMap } from "@vis.gl/react-google-maps";
 import { Complaint } from "@/types";
 import TopBar from "@/components/layout/TopBar";
@@ -49,7 +50,7 @@ function MapController({
   }, [map, onZoomChange]);
 
   useEffect(() => {
-    if (!map || fittedRef.current || complaints.length === 0 || !window.google?.maps) return;
+    if (!map || fittedRef.current || selectedPosition || complaints.length === 0 || !window.google?.maps) return;
     const bounds = new window.google.maps.LatLngBounds();
     let hasValidPoints = false;
 
@@ -115,11 +116,16 @@ function MapController({
   return null;
 }
 
-export default function PublicMapPage() {
+function PublicMapPageContent() {
   const { t } = useI18n();
+  const searchParams = useSearchParams();
+  const focusedIssueParam = searchParams.get("issue");
   const { complaints } = useLiveComplaints();
   const resolvedTheme = useResolvedTheme();
-  const [activeComplaint, setActiveComplaint] = useState<Complaint | null>(null);
+  const [pickedComplaint, setPickedComplaint] = useState<{
+    paramKey: string | null;
+    complaint: Complaint | null;
+  } | null>(null);
   const [globalZoom, setGlobalZoom] = useState(13);
   const [mountCamera, setMountCamera] = useState<{
     center: { lat: number; lng: number };
@@ -146,31 +152,51 @@ export default function PublicMapPage() {
   }, []);
   const mountedTheme = useDisposableMapTheme(resolvedTheme, handleBeforeRemount);
 
-  const selectComplaint = useCallback((complaint: Complaint) => {
-    lastPinClickMsRef.current = performance.now();
-    lastSelectedPinKeyRef.current = complaint.id || complaint.title;
-    setActiveComplaint(complaint);
-  }, []);
+  const urlMatchedComplaint = useMemo(() => {
+    if (!focusedIssueParam || complaints.length === 0) return null;
+    return (
+      complaints.find(
+        (c) => c.id === focusedIssueParam || c.title === focusedIssueParam
+      ) ?? null
+    );
+  }, [focusedIssueParam, complaints]);
 
-  const handleCloseCard = useCallback((restoreFocus = false) => {
-    const targetKey = restoreFocus ? lastSelectedPinKeyRef.current : null;
-    lastPannedPinKeyRef.current = null;
-    setActiveComplaint(null);
-    if (targetKey) {
-      const restore = () => {
-        const el = pinRefs.current.get(targetKey);
-        if (!el) return;
-        const host = el.closest("gmp-advanced-marker") as HTMLElement | null;
-        if (host && typeof host.focus === "function" && host.tabIndex >= 0) {
-          host.focus({ preventScroll: true });
-        } else {
-          el.focus({ preventScroll: true });
-        }
-      };
-      window.requestAnimationFrame(restore);
-      window.setTimeout(restore, 60);
-    }
-  }, []);
+  const activeComplaint =
+    pickedComplaint && pickedComplaint.paramKey === focusedIssueParam
+      ? pickedComplaint.complaint
+      : urlMatchedComplaint;
+
+  const selectComplaint = useCallback(
+    (complaint: Complaint) => {
+      lastPinClickMsRef.current = performance.now();
+      lastSelectedPinKeyRef.current = complaint.id || complaint.title;
+      setPickedComplaint({ paramKey: focusedIssueParam, complaint });
+    },
+    [focusedIssueParam]
+  );
+
+  const handleCloseCard = useCallback(
+    (restoreFocus = false) => {
+      const targetKey = restoreFocus ? lastSelectedPinKeyRef.current : null;
+      lastPannedPinKeyRef.current = null;
+      setPickedComplaint({ paramKey: focusedIssueParam, complaint: null });
+      if (targetKey) {
+        const restore = () => {
+          const el = pinRefs.current.get(targetKey);
+          if (!el) return;
+          const host = el.closest("gmp-advanced-marker") as HTMLElement | null;
+          if (host && typeof host.focus === "function" && host.tabIndex >= 0) {
+            host.focus({ preventScroll: true });
+          } else {
+            el.focus({ preventScroll: true });
+          }
+        };
+        window.requestAnimationFrame(restore);
+        window.setTimeout(restore, 60);
+      }
+    },
+    [focusedIssueParam]
+  );
 
   const selectedPosition = useMemo(() => {
     if (!activeComplaint) return null;
@@ -419,5 +445,13 @@ export default function PublicMapPage() {
         </div>
       </main>
     </div>
+  );
+}
+
+export default function PublicMapPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-background" />}>
+      <PublicMapPageContent />
+    </Suspense>
   );
 }

@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { Award, Camera, CheckCircle2, ChevronDown, FileCheck2, Lock, Users } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nContext";
+import type { Locale } from "@/lib/i18n/types";
+import { formatCivicDate } from "@/lib/formatDate";
 import { formatActivityActorName } from "@/lib/recognition/display";
 import { CivicActivityEvent, CivicActivityType } from "@/lib/recognition/types";
 import { ContributorAvatar } from "./ContributorAvatar";
@@ -50,18 +52,11 @@ const TYPE_META: Record<
   },
 };
 
-function formatActivityDate(iso: string, uiLocale: string): string {
+function formatActivityDate(iso: string, uiLocale: Locale): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  const intlLocale =
-    uiLocale === "te" ? "te-IN" : uiLocale === "hi" ? "hi-IN" : "en-IN";
   const sameYear = date.getFullYear() === new Date().getFullYear();
-  return new Intl.DateTimeFormat(
-    intlLocale,
-    sameYear
-      ? { day: "numeric", month: "short" }
-      : { day: "numeric", month: "short", year: "numeric" }
-  ).format(date);
+  return formatCivicDate(date, uiLocale, { includeYear: !sameYear });
 }
 
 export function CommunityActivityFeed({

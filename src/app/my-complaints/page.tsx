@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { getDemoComplaints } from "@/lib/demo/demoData";
 import { summarizeUserComplaints } from "@/lib/recognition/userCounts";
@@ -9,9 +10,10 @@ import { Clock, AlertCircle } from "lucide-react";
 import TopBar from "@/components/layout/TopBar";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/lib/i18n/I18nContext";
+import { formatCivicDate } from "@/lib/formatDate";
 import { ComplaintTranslator } from "@/components/i18n/ComplaintTranslator";
 import { useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
-import { CivicPinGlyph, CivicVerifiedSeal } from "@/components/icons/CivicIcons";
+import { CivicArrowRightGlyph, CivicPinGlyph, CivicVerifiedSeal } from "@/components/icons/CivicIcons";
 
 function subscribeDemoStore(onChange: () => void) {
   window.addEventListener("janvoice-demo-storage", onChange);
@@ -36,7 +38,7 @@ function getServerDemoSnapshot() {
 
 export default function MyComplaintsPage() {
   const { user, isDemo, loading: authLoading } = useAuth();
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const { complaints: allComplaints, loading: complaintsLoading } = useLiveComplaints();
   const router = useRouter();
   const demoSnapshot = useSyncExternalStore(subscribeDemoStore, getClientDemoSnapshot, getServerDemoSnapshot);
@@ -132,12 +134,8 @@ export default function MyComplaintsPage() {
             <div className="grid gap-6">
               {visibleComplaints.map((complaint, index) => {
                 const isResolved = complaint.status === "resolved";
-                const maybeDoc = complaint.createdAt as unknown as { toDate?: () => Date };
-                const formattedDate = maybeDoc?.toDate
-                  ? maybeDoc.toDate().toLocaleDateString()
-                  : complaint.createdAt
-                  ? new Date(complaint.createdAt).toLocaleDateString()
-                  : t.myComplaints.unknownDate;
+                const formattedDate =
+                  formatCivicDate(complaint.createdAt, locale) || t.myComplaints.unknownDate;
 
                 return (
                   <motion.div
@@ -208,6 +206,14 @@ export default function MyComplaintsPage() {
                           <div className="flex items-center gap-1.5 bg-secondary px-2.5 py-1 rounded-md">
                             <span>{formattedDate}</span>
                           </div>
+                          <Link
+                            href={`/map?issue=${encodeURIComponent(complaint.id || complaint.title)}`}
+                            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-blue-600/25 bg-blue-600/10 px-3 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-400 hover:bg-blue-600 hover:text-white transition-colors"
+                          >
+                            <CivicPinGlyph className="w-3.5 h-3.5" />
+                            <span>{t.citizen.feed.viewOnMap}</span>
+                            <CivicArrowRightGlyph className="w-3 h-3" />
+                          </Link>
                         </div>
                       </div>
                     </div>

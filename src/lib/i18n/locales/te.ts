@@ -18,6 +18,8 @@ export const te: TranslationDictionary = {
     translationLabel: "అనువాదం",
     loading: "లోడ్ అవుతోంది...",
     close: "మూసివేయండి",
+    back: "వెనక్కి",
+    account: "ఖాతా",
     cancel: "రద్దు చేయండి",
     save: "సేవ్ చేయండి",
     search: "వెతకండి",
@@ -371,6 +373,7 @@ export const te: TranslationDictionary = {
       reportFirst: "మొదటి సమస్యను నివేదించండి",
       supportIssue: "మద్దతు",
       supported: "మద్దతు ఇచ్చారు",
+      viewOnMap: "మ్యాప్‌లో చూడండి",
       allCategories: "అన్ని వర్గాలు",
     },
     newForm: {

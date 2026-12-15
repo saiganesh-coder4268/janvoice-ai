@@ -10,6 +10,7 @@ import {
   EyeOff,
   FileText,
   Heart,
+  Home,
   Lock,
   PlusCircle,
   ShieldCheck,
@@ -251,6 +252,13 @@ function ProfilePageContent() {
             >
               Explore Leaderboard
             </Link>
+            <Link
+              href="/"
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-border bg-background px-5 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <Home className="h-4 w-4" />
+              <span>{t.nav.home}</span>
+            </Link>
           </div>
           {authError && (
             <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
@@ -327,13 +335,22 @@ function ProfilePageContent() {
     <main className="flex-1 w-full max-w-[1160px] mx-auto px-4 sm:px-7 lg:px-10 pt-6 pb-28 sm:py-10 lg:pb-10 space-y-8 overflow-x-clip">
       {/* Breadcrumb back link */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href="/community"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Community Leaderboard</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+          >
+            <Home className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+            <span>{t.nav.home}</span>
+          </Link>
+          <Link
+            href="/community"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-border/70 bg-background px-3 py-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Community Leaderboard</span>
+          </Link>
+        </div>
 
         <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-[11px] font-mono text-muted-foreground">
           <ShieldCheck className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />

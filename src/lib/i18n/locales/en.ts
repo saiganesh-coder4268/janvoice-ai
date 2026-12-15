@@ -18,6 +18,8 @@ export const en: TranslationDictionary = {
     translationLabel: "Translation",
     loading: "Loading...",
     close: "Close",
+    back: "Back",
+    account: "Account",
     cancel: "Cancel",
     save: "Save",
     search: "Search",
@@ -373,6 +375,7 @@ export const en: TranslationDictionary = {
       reportFirst: "Report First Issue",
       supportIssue: "Support",
       supported: "Supported",
+      viewOnMap: "View on Map",
       allCategories: "All Categories",
     },
     newForm: {

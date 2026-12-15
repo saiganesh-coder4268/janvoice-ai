@@ -8,10 +8,12 @@ import { ComplaintCategory } from "@/types";
 import { Clock, CheckCircle, FileText, Radio, ThumbsUp, User as UserIcon } from "lucide-react";
 import { isDemoMode } from "@/lib/demo/demoData";
 import { useI18n } from "@/lib/i18n/I18nContext";
+import { formatCivicDate } from "@/lib/formatDate";
 import { ComplaintTranslator } from "@/components/i18n/ComplaintTranslator";
 import { useCommunityVotes, useLiveComplaints } from "@/lib/hooks/useLiveComplaints";
 import { computeLivePlatformStats } from "@/lib/complaints/stats";
 import {
+  CivicArrowRightGlyph,
   CivicCategoryArtwork,
   CivicPinGlyph,
   CivicVoiceGlyph,
@@ -35,7 +37,7 @@ function CitizenFeedFallback() {
 
 function CitizenDashboardContent() {
   const { isDemo } = useAuth();
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const searchParams = useSearchParams();
   const focusedIssueId = searchParams.get("issue");
   const { complaints: rawComplaints, source, loading } = useLiveComplaints();
@@ -203,10 +205,7 @@ function CitizenDashboardContent() {
             const id = complaint.id || complaint.title;
             const isVoted = votedIds.includes(id);
             const isFocused = focusedIssueId === id;
-            const maybeDoc = complaint.createdAt as unknown as { toDate?: () => Date };
-            const formattedDate = maybeDoc?.toDate
-              ? maybeDoc.toDate().toLocaleDateString()
-              : new Date(complaint.createdAt).toLocaleDateString();
+            const formattedDate = formatCivicDate(complaint.createdAt, locale);
 
             return (
               <div
@@ -288,18 +287,31 @@ function CitizenDashboardContent() {
                       </button>
                     </div>
                     <div className="flex flex-wrap items-center justify-between text-xs text-muted-foreground gap-2">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Clock className="h-3.5 w-3.5 shrink-0" />
-                        <span>{formattedDate}</span>
-                      </span>
-                      {complaint.authorName &&
-                        complaint.authorName.trim().length >= 2 &&
-                        !complaint.authorName.includes("@") && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-foreground/85 truncate max-w-[160px]">
-                            <UserIcon className="h-3 w-3 shrink-0 text-blue-600 dark:text-blue-400" />
-                            <span className="truncate">{complaint.authorName.trim()}</span>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+                        {formattedDate && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock className="h-3.5 w-3.5 shrink-0" />
+                            <span>{formattedDate}</span>
                           </span>
                         )}
+                        {complaint.authorName &&
+                          complaint.authorName.trim().length >= 2 &&
+                          !complaint.authorName.includes("@") && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-foreground/85 truncate max-w-[140px]">
+                              <UserIcon className="h-3 w-3 shrink-0 text-blue-600 dark:text-blue-400" />
+                              <span className="truncate">{complaint.authorName.trim()}</span>
+                            </span>
+                          )}
+                      </div>
+
+                      <Link
+                        href={`/map?issue=${encodeURIComponent(id)}`}
+                        className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-blue-600/25 bg-blue-600/10 px-3 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-400 hover:bg-blue-600 hover:text-white transition-colors"
+                      >
+                        <CivicPinGlyph className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t.citizen.feed.viewOnMap}</span>
+                        <CivicArrowRightGlyph className="w-3 h-3 shrink-0" />
+                      </Link>
                     </div>
                   </div>
                 </div>

@@ -18,6 +18,8 @@ export const hi: TranslationDictionary = {
     translationLabel: "अनुवाद",
     loading: "लोड हो रहा है...",
     close: "बंद करें",
+    back: "वापस",
+    account: "खाता",
     cancel: "रद्द करें",
     save: "सहेजें",
     search: "खोजें",
@@ -371,6 +373,7 @@ export const hi: TranslationDictionary = {
       reportFirst: "पहली समस्या दर्ज करें",
       supportIssue: "समर्थन",
       supported: "समर्थित",
+      viewOnMap: "मानचित्र पर देखें",
       allCategories: "सभी श्रेणियां",
     },
     newForm: {

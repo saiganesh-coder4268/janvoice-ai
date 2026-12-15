@@ -15,6 +15,7 @@ import {
 import { Complaint } from "@/types";
 import { Locale, TranslationDictionary } from "@/lib/i18n/types";
 import { useI18n } from "@/lib/i18n/I18nContext";
+import { formatCivicDate } from "@/lib/formatDate";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useCommunityVotes } from "@/lib/hooks/useLiveComplaints";
 import { ComplaintTranslator } from "@/components/i18n/ComplaintTranslator";
@@ -127,23 +128,17 @@ function formatDateLine(
   const createdDate = toValidDate(complaint.createdAt);
   const updatedDate = toValidDate(complaint.updatedAt);
 
-  const dateFmt = new Intl.DateTimeFormat(intlLocale, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-
   if (complaint.status === "resolved") {
     const resolvedDate = updatedDate ?? createdDate;
     if (!resolvedDate) return null;
-    const dateStr = dateFmt.format(resolvedDate);
+    const dateStr = formatCivicDate(resolvedDate, locale);
     const durationStr = formatResolutionDuration(createdDate, resolvedDate, intlLocale);
     return `${t.mapCard.resolvedPrefix} ${dateStr} · ${durationStr}`;
   }
 
   const reportedDate = createdDate ?? updatedDate;
   if (!reportedDate) return null;
-  const dateStr = dateFmt.format(reportedDate);
+  const dateStr = formatCivicDate(reportedDate, locale);
   const relativeStr = formatPastRelative(reportedDate, Date.now(), intlLocale);
   return `${t.mapCard.reportedPrefix} ${dateStr} · ${relativeStr}`;
 }
