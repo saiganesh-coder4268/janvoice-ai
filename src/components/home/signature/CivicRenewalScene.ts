@@ -242,7 +242,9 @@ export class CivicRenewalScene {
       this.wasteActors[i].group.visible = true;
     }
 
-    await this.renderer.compileAsync(this.scene, this.camera);
+    try {
+      await this.renderer.compileAsync(this.scene, this.camera);
+    } catch {}
     if (this.disposed) return;
 
     // Brief yield lets ANGLE D3D11 worker finalize before populating WebGLUniforms (`onFirstUse`)
@@ -686,10 +688,10 @@ export class CivicRenewalScene {
 
     const p = this.smoothProgress;
 
-    // 1. Sophisticated Unbroken Camera Dolly (portrait phones widen FOV & ease back cleanly so street + Earth never clip)
+    // 1. Sophisticated Unbroken Camera Dolly (portrait phones frame street + upward spiral + Earth centered without black top void)
     const aspect = this.camera.aspect || 1;
     const portraitFactor = aspect < 1.0 ? clamp01((1.0 - aspect) / 0.58) : 0;
-    const targetFov = 40 + portraitFactor * 14;
+    const targetFov = 40 + portraitFactor * 12;
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
       this.camera.fov = targetFov;
       this.camera.updateProjectionMatrix();
@@ -698,12 +700,14 @@ export class CivicRenewalScene {
     const camY =
       lerp(2.55, 2.0, smoothstep(0.08, 0.45, p)) -
       smoothstep(0.74, 0.98, p) * 0.15 +
-      portraitFactor * 0.28;
+      portraitFactor * 0.16;
     const camZ =
       lerp(7.9, 6.25, smoothstep(0.1, 0.48, p)) +
       smoothstep(0.72, 1.0, p) * 0.85 +
-      portraitFactor * 3.1;
-    const lookY = lerp(0.68, 1.78, smoothstep(0.1, 0.45, p)) - portraitFactor * 0.12;
+      portraitFactor * 2.55;
+    const lookY =
+      lerp(0.68, 1.78, smoothstep(0.1, 0.45, p)) +
+      portraitFactor * lerp(0.12, 0.0, smoothstep(0.1, 0.45, p));
     const lookZ = lerp(-0.45, 0.0, smoothstep(0.1, 0.45, p));
 
     this.camera.position.set(

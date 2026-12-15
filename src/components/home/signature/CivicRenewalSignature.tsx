@@ -119,60 +119,65 @@ export function CivicRenewalSignature() {
     const bootBand4 = async () => {
       if (loaded || disposed) return;
       loaded = true;
-      const [{ CivicRenewalScene }, gsapMod, stMod] = await Promise.all([
-        import("./CivicRenewalScene"),
-        import("gsap"),
-        import("gsap/ScrollTrigger"),
-      ]);
-      if (disposed || !sectionRef.current || !canvasHostRef.current) return;
+      try {
+        const [{ CivicRenewalScene }, gsapMod, stMod] = await Promise.all([
+          import("./CivicRenewalScene"),
+          import("gsap"),
+          import("gsap/ScrollTrigger"),
+        ]);
+        if (disposed || !sectionRef.current || !canvasHostRef.current) return;
 
-      const gsap = gsapMod.default;
-      const ScrollTrigger = stMod.ScrollTrigger;
-      gsap.registerPlugin(ScrollTrigger);
+        const gsap = gsapMod.default;
+        const ScrollTrigger = stMod.ScrollTrigger;
+        gsap.registerPlugin(ScrollTrigger);
+        ScrollTrigger.config({ ignoreMobileResize: true });
 
-      const newEngine = new CivicRenewalScene(canvasHostRef.current, getIsDark(), (p) => {
-        syncUiFromProgress(p);
-      });
-      engine = newEngine;
-      sceneRef.current = newEngine;
-
-      st = ScrollTrigger.create({
-        trigger: section,
-        start: "top top",
-        end: "bottom bottom",
-        scrub: true,
-        onUpdate: (self) => {
-          newEngine.setTargetProgress(self.progress);
-        },
-      });
-      if (typeof ResizeObserver !== "undefined") {
-        domResizeObserver = new ResizeObserver(() => {
-          ScrollTrigger.refresh();
-          newEngine.setTargetProgress(computeScrollProgress());
+        const newEngine = new CivicRenewalScene(canvasHostRef.current, getIsDark(), (p) => {
+          syncUiFromProgress(p);
         });
-        domResizeObserver.observe(document.body);
-      }
-      newEngine.setTargetProgress(computeScrollProgress());
+        engine = newEngine;
+        sceneRef.current = newEngine;
 
-      themeObserver = new MutationObserver(() => {
-        newEngine.setDarkTheme(getIsDark());
-      });
-      themeObserver.observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: ["data-theme"],
-      });
-
-      visIo = new IntersectionObserver(
-        (entries) => {
-          newEngine.setVisible(entries[0]?.isIntersecting ?? true);
-        },
-        { rootMargin: "240px 0px" }
-      );
-      visIo.observe(section);
-
-      await newEngine.initAsync();
-      if (!disposed) {
+        st = ScrollTrigger.create({
+          trigger: section,
+          start: "top top",
+          end: "bottom bottom",
+          scrub: true,
+          onUpdate: (self) => {
+            newEngine.setTargetProgress(self.progress);
+          },
+        });
+        if (typeof ResizeObserver !== "undefined") {
+          domResizeObserver = new ResizeObserver(() => {
+            ScrollTrigger.refresh();
+            newEngine.setTargetProgress(computeScrollProgress());
+          });
+          domResizeObserver.observe(document.body);
+        }
         newEngine.setTargetProgress(computeScrollProgress());
+
+        themeObserver = new MutationObserver(() => {
+          newEngine.setDarkTheme(getIsDark());
+        });
+        themeObserver.observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ["data-theme"],
+        });
+
+        visIo = new IntersectionObserver(
+          (entries) => {
+            newEngine.setVisible(entries[0]?.isIntersecting ?? true);
+          },
+          { rootMargin: "240px 0px" }
+        );
+        visIo.observe(section);
+
+        await newEngine.initAsync();
+        if (!disposed) {
+          newEngine.setTargetProgress(computeScrollProgress());
+        }
+      } catch {
+        // Resilient fallback if WebGL context is unavailable on constrained devices
       }
     };
 
@@ -248,7 +253,7 @@ export function CivicRenewalSignature() {
       className="relative w-full h-[320vh] md:h-[360vh] bg-background border-t border-border"
     >
       {/* Continuous Unified Stage Immediately Before Footer */}
-      <div className="sticky top-0 h-[100dvh] w-full overflow-hidden flex items-center justify-center bg-background">
+      <div className="sticky top-0 h-[100svh] lg:h-[100dvh] w-full overflow-hidden flex items-center justify-center bg-background">
         {/* Layer 1: Subtle Illustrated Drafting Contour Ground (imperative opacity updates) */}
         <div
           ref={backdropHostRef}

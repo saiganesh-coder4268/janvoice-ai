@@ -4,13 +4,14 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
 } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { motion, type PanInfo } from "framer-motion";
+import { motion, useScroll, useTransform, type PanInfo } from "framer-motion";
 import { Complaint, ComplaintCategory, ComplaintStatus } from "@/types";
 import { useI18n } from "@/lib/i18n/I18nContext";
 import { getJanVoiceMarkerStyle } from "./LiveHeroMap";
@@ -135,6 +136,17 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
   const [isHoveringOrFocused, setIsHoveringOrFocused] = useState(false);
   const [brokenUrls, setBrokenUrls] = useState<Record<string, boolean>>({});
   const [isMounted, setIsMounted] = useState(false);
+  const carouselRootRef = useRef<HTMLDivElement>(null);
+
+  const isMobileScrollMotion = isMounted && viewportWidth < 1024 && !prefersReducedMotion;
+  const { scrollYProgress: band2ScrollProgress } = useScroll({
+    target: carouselRootRef,
+    offset: ["start end", "center center"],
+  });
+  const mobHeaderY = useTransform(band2ScrollProgress, [0, 1], [24, 0]);
+  const mobStageY = useTransform(band2ScrollProgress, [0, 1], [42, 0]);
+  const mobStageScale = useTransform(band2ScrollProgress, [0, 1], [0.92, 1]);
+  const mobStageOpacity = useTransform(band2ScrollProgress, [0, 0.35], [0.55, 1]);
 
   useEffect(() => {
     const id = requestAnimationFrame(() => setIsMounted(true));
@@ -223,9 +235,12 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
   const xStepOuter = viewportWidth >= 1280 ? 410 : 324;
 
   return (
-    <div className="space-y-9 sm:space-y-11">
+    <div ref={carouselRootRef} className="space-y-9 sm:space-y-11">
       {/* Editorial Section Heading & Controlled Category Filters */}
-      <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 text-center space-y-5">
+      <motion.div
+        style={isMobileScrollMotion ? { y: mobHeaderY } : undefined}
+        className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 text-center space-y-5"
+      >
         <div className="space-y-3 max-w-2xl mx-auto">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
             {t.home.spotlight.eyebrow}
@@ -286,10 +301,15 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
             <CivicArrowRightGlyph className="w-3.5 h-3.5" />
           </Link>
         </div>
-      </div>
+      </motion.div>
 
       {/* Photography-Led Coverflow Showcase */}
-      <div
+      <motion.div
+        style={
+          isMobileScrollMotion
+            ? { y: mobStageY, scale: mobStageScale, opacity: mobStageOpacity }
+            : undefined
+        }
         className="relative max-w-[1440px] mx-auto px-0 sm:px-4"
         onMouseEnter={() => setIsHoveringOrFocused(true)}
         onMouseLeave={() => setIsHoveringOrFocused(false)}
@@ -572,7 +592,7 @@ export function CitizenComplaintCarousel({ complaints }: { complaints: Complaint
             </button>
           )}
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 }

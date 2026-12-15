@@ -133,6 +133,7 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
 
   const trackRef = useRef<HTMLDivElement>(null);
   const mobileTrackRef = useRef<HTMLDivElement>(null);
+  const mobileProgressBarRef = useRef<HTMLDivElement>(null);
   const pinStageRef = useRef<HTMLDivElement>(null);
   const innerStageRef = useRef<HTMLDivElement>(null);
   const ribbonPathRef = useRef<SVGPathElement>(null);
@@ -269,6 +270,22 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
         }
       }
 
+      // Mobile scroll scrub rail & subtle focal card depth pulse
+      if (mobileProgressBarRef.current) {
+        mobileProgressBarRef.current.style.transform = `scaleX(${Math.max(0.06, clamp01(p)).toFixed(4)})`;
+      }
+      if (cardContainerRef.current && mobileTrackRef.current) {
+        const pulse1 = Math.sin(clamp01((p - 0.18) / 0.11) * Math.PI);
+        const pulse2 = Math.sin(clamp01((p - 0.43) / 0.11) * Math.PI);
+        const pulse3 = Math.sin(clamp01((p - 0.68) / 0.11) * Math.PI);
+        const transitionPulse = Math.max(pulse1, pulse2, pulse3);
+        const scale = 1 - transitionPulse * 0.025;
+        const lift = transitionPulse * 6;
+        cardContainerRef.current.style.transform = `translate3d(0, ${lift.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+      } else if (cardContainerRef.current) {
+        cardContainerRef.current.style.transform = "";
+      }
+
       // Safe exit: fade out stage cleanly before release edge so nothing slides under HomeNav
       if (innerStageRef.current) {
         const exitFade = 1 - smoothstep(0.915, 0.985, p);
@@ -333,24 +350,57 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
     if (!track) return;
 
     let rafId: number | null = null;
-    const syncMobileFrame = () => {
-      rafId = null;
+    let lastTime = performance.now();
+    let targetProgress = 0;
+    let smoothProgress = 0;
+    let initialized = false;
+
+    const readTarget = () => {
       const el = mobileTrackRef.current;
-      if (!el) return;
+      if (!el) return 0;
       const rect = el.getBoundingClientRect();
       const maxTravel = Math.max(1, el.offsetHeight - window.innerHeight);
-      const p = clamp01(-rect.top / maxTravel);
-      applyProgressFrame(p);
-      const bucket = stageBucketFromProgress(p);
+      return clamp01(-rect.top / maxTravel);
+    };
+
+    const tick = (now: number) => {
+      rafId = null;
+      const dt = Math.min(0.05, Math.max(0.008, (now - lastTime) / 1000));
+      lastTime = now;
+      targetProgress = readTarget();
+
+      if (!initialized) {
+        initialized = true;
+        smoothProgress = targetProgress;
+      } else {
+        // Silky GSAP-equivalent scrub damping (smooths touch flicks cleanly)
+        const alpha = 1 - Math.exp(-11.5 * dt);
+        smoothProgress += (targetProgress - smoothProgress) * alpha;
+        if (Math.abs(targetProgress - smoothProgress) < 0.0012) {
+          smoothProgress = targetProgress;
+        }
+      }
+
+      applyProgressFrame(smoothProgress);
+      const bucket = stageBucketFromProgress(smoothProgress);
       setActiveStageIdx((prev) => (prev === bucket ? prev : bucket));
+
+      if (Math.abs(targetProgress - smoothProgress) >= 0.0012) {
+        rafId = requestAnimationFrame(tick);
+      }
     };
 
     const scheduleSync = () => {
       if (rafId !== null) return;
-      rafId = requestAnimationFrame(syncMobileFrame);
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(tick);
     };
 
-    syncMobileFrame();
+    targetProgress = readTarget();
+    smoothProgress = targetProgress;
+    applyProgressFrame(smoothProgress);
+    setActiveStageIdx(stageBucketFromProgress(smoothProgress));
+
     window.addEventListener("scroll", scheduleSync, { passive: true });
     window.addEventListener("resize", scheduleSync, { passive: true });
     return () => {
@@ -404,7 +454,7 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
     <section
       id="voice-to-visible-action"
       aria-label="JanVoice workflow from citizen speech to resolved action"
-      className="relative w-full bg-[#0B1220] text-[#E6EAF2] overflow-x-clip"
+      className="relative w-full bg-[#0B1220] text-[#E6EAF2]"
     >
       {/* 4% subtle editorial film grain */}
       <div
@@ -525,34 +575,46 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
         </div>
       ) : useMobileInteractive ? (
         /* Mobile & Tablet (<1024px) Sticky Interactive Scroll + Tap Cinema Stage */
-        <div ref={mobileTrackRef} className="relative z-20 h-[270vh] w-full">
-          <div className="sticky top-0 h-[100dvh] w-full pt-[74px] pb-24 px-4 sm:px-8 flex flex-col justify-center overflow-hidden">
+        <div ref={mobileTrackRef} className="relative z-20 h-[340vh] w-full">
+          <div className="sticky top-0 h-[100svh] w-full pt-[72px] pb-24 px-4 sm:px-8 flex flex-col justify-center overflow-hidden">
             <div ref={innerStageRef} className="max-w-[540px] w-full mx-auto flex flex-col gap-2.5 sm:gap-3.5">
-              {/* Interactive Stage Switcher Bar (active pill expands smoothly so full label always reads cleanly) */}
-              <nav
-                aria-label="Mobile workflow stage"
-                className="flex items-center gap-1 rounded-full bg-white/8 border border-white/12 p-1 backdrop-blur-xs"
-              >
-                {stagesMeta.map((stage, idx) => {
-                  const isActive = activeStageIdx === idx;
-                  return (
-                    <button
-                      key={stage.id}
-                      type="button"
-                      onClick={() => jumpToStage(idx)}
-                      aria-current={isActive ? "step" : undefined}
-                      className={`py-1.5 rounded-full text-[11px] font-semibold transition-all duration-200 cursor-pointer ${
-                        isActive
-                          ? "shrink-0 px-3 bg-blue-600 text-white shadow-[0_4px_14px_-2px_rgba(37,99,235,0.65)]"
-                          : "flex-1 min-w-0 px-1.5 truncate text-center text-[#C8D2E3] hover:text-white hover:bg-white/8"
-                      }`}
-                    >
-                      <span className="tabular-nums opacity-75 mr-1">0{idx + 1}</span>
-                      <span>{stage.dotLabel}</span>
-                    </button>
-                  );
-                })}
-              </nav>
+              {/* Interactive Stage Switcher Bar + Continuous Scroll Progress Track */}
+              <div className="space-y-1.5">
+                <nav
+                  aria-label="Mobile workflow stage"
+                  className="flex items-center gap-1 rounded-full bg-white/8 border border-white/12 p-1 backdrop-blur-xs"
+                >
+                  {stagesMeta.map((stage, idx) => {
+                    const isActive = activeStageIdx === idx;
+                    return (
+                      <button
+                        key={stage.id}
+                        type="button"
+                        onClick={() => jumpToStage(idx)}
+                        aria-current={isActive ? "step" : undefined}
+                        className={`py-1.5 rounded-full text-[11px] font-semibold transition-all duration-200 cursor-pointer ${
+                          isActive
+                            ? "shrink-0 px-3 bg-blue-600 text-white shadow-[0_4px_14px_-2px_rgba(37,99,235,0.65)]"
+                            : "flex-1 min-w-0 px-1.5 truncate text-center text-[#C8D2E3] hover:text-white hover:bg-white/8"
+                        }`}
+                      >
+                        <span className="tabular-nums opacity-75 mr-1">0{idx + 1}</span>
+                        <span>{stage.dotLabel}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+                <div
+                  aria-hidden="true"
+                  className="h-[2px] w-full rounded-full bg-white/10 overflow-hidden px-1"
+                >
+                  <div
+                    ref={mobileProgressBarRef}
+                    className="h-full w-full bg-gradient-to-r from-blue-500 via-sky-400 to-emerald-400 origin-left"
+                    style={{ transform: "scaleX(0.06)" }}
+                  />
+                </div>
+              </div>
 
               {/* Stacked Opaque Crossfading Headline & Insight */}
               <div className="grid grid-cols-1 grid-rows-1">
@@ -583,22 +645,22 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
 
               {/* Animated Vertical Brand-Blue Continuity Pulse Line */}
               <div className="flex justify-center -my-1" aria-hidden="true">
-                <svg viewBox="0 0 24 28" className="w-5 h-6 overflow-visible">
+                <svg viewBox="0 0 36 34" className="w-7 h-8 overflow-visible">
                   <path
-                    d="M 12 0 C 12 9, 12 19, 12 28"
+                    d="M 18 0 C 18 10, 18 24, 18 34"
                     fill="none"
                     stroke="rgba(37, 99, 235, 0.28)"
-                    strokeWidth="2"
+                    strokeWidth="2.5"
                   />
                   <path
                     ref={ribbonPathRef}
-                    d="M 12 0 C 12 9, 12 19, 12 28"
+                    d="M 18 0 C 18 10, 18 24, 18 34"
                     fill="none"
                     stroke="#3B82F6"
                     strokeWidth="2.5"
                     strokeLinecap="round"
                   />
-                  <circle ref={ribbonGlowDotRef} cx="12" cy="12" r="4" fill="#60A5FA" />
+                  <circle ref={ribbonGlowDotRef} cx="18" cy="14" r="4.5" fill="#60A5FA" />
                 </svg>
               </div>
 
