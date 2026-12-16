@@ -66,6 +66,7 @@ export interface InteractiveFallbackMapProps {
   pickedPosition?: { lat: number; lng: number } | null;
   onPickPosition?: (lat: number, lng: number) => void;
   failureReason?: MapFailureReason;
+  onRetryPrimary?: () => void;
   className?: string;
 }
 
@@ -83,6 +84,7 @@ export function InteractiveFallbackMap({
   pickedPosition = null,
   onPickPosition,
   failureReason = null,
+  onRetryPrimary,
   className = "",
 }: InteractiveFallbackMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -575,16 +577,26 @@ export function InteractiveFallbackMap({
         </button>
       </div>
 
-      {/* Attribution Badge */}
-      <div
-        title={
-          failureReason === "auth_failure" || failureReason === "error_overlay"
-            ? "Interactive street basemap active"
-            : undefined
-        }
-        className="absolute bottom-1.5 left-2 z-20 px-2 py-0.5 rounded bg-card/85 backdrop-blur-sm border border-border/60 text-[10px] text-muted-foreground pointer-events-none"
-      >
-        <span>© OpenStreetMap contributors</span>
+      {/* Honest Provider Attribution & Retry Control */}
+      <div className="absolute bottom-1.5 left-2 z-20 flex items-center gap-1.5 px-2 py-0.5 rounded bg-card/85 backdrop-blur-sm border border-border/60 text-[10px] text-muted-foreground">
+        <span className="pointer-events-none">© OpenStreetMap contributors</span>
+        {failureReason === "auth_failure" ||
+        failureReason === "error_overlay" ||
+        failureReason === "runtime_error" ? (
+          <span className="opacity-85 pointer-events-none">· Fallback active</span>
+        ) : null}
+        {onRetryPrimary && (failureReason === "runtime_error" || failureReason === "error_overlay") ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRetryPrimary();
+            }}
+            className="ml-1 font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+          >
+            Retry
+          </button>
+        ) : null}
       </div>
     </div>
   );

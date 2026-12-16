@@ -150,12 +150,19 @@ function PublicMapPageContent() {
   const lastPinClickMsRef = useRef(0);
   const lastSelectedPinKeyRef = useRef<string | null>(null);
   const apiKey = getGoogleMapsApiKey();
-  const { failedReason, markRuntimeFailure, readyToken, markTilesLoaded } = useGoogleMapsFailureGuard(mapHostRef, "public-map-page");
 
   const handleBeforeRemount = useCallback(() => {
     setMountCamera(cameraRef.current);
   }, []);
   const mountedTheme = useDisposableMapTheme(resolvedTheme, handleBeforeRemount);
+  const {
+    failedReason,
+    markRuntimeFailure,
+    readyToken,
+    markTilesLoaded,
+    retryPrimary,
+    attempt,
+  } = useGoogleMapsFailureGuard(mapHostRef, "public-map-page", Boolean(mountedTheme));
 
   const urlMatchedComplaint = useMemo(() => {
     if (!focusedIssueParam || complaints.length === 0) return null;
@@ -263,6 +270,7 @@ function PublicMapPageContent() {
       initialZoom={selectedPosition ? 15 : 13}
       wheelZoomMode="greedy"
       failureReason={failedReason}
+      onRetryPrimary={retryPrimary}
     />
   );
 
@@ -281,7 +289,7 @@ function PublicMapPageContent() {
         onMouseLeave={() => setShowLegend(false)}
       >
         {apiKey && (
-        <MapErrorBoundary fallback={null} onError={markRuntimeFailure}>
+        <MapErrorBoundary key={attempt} fallback={null} onError={markRuntimeFailure}>
           <div
             className={
               failedReason
@@ -293,12 +301,12 @@ function PublicMapPageContent() {
             {mountedTheme ? (
             <Map
               id="public-full-map"
-              key={mountedTheme}
+              key={`${mountedTheme}:${attempt}`}
               defaultCenter={selectedPosition || mountCamera.center}
               defaultZoom={selectedPosition ? 15 : mountCamera.zoom}
               mapId={activeMapId}
               colorScheme={isDarkMap ? "DARK" : "LIGHT"}
-              reuseMaps={true}
+              reuseMaps={false}
               disableDefaultUI={false}
               mapTypeControl={true}
               fullscreenControl={true}

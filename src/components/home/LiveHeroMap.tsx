@@ -151,6 +151,30 @@ export function LiveHeroMap({
     getDesktopViewportSnapshot,
     getDesktopViewportServerSnapshot
   );
+
+  // Never mount two Google Maps failure guards or map instances simultaneously on `/`
+  if (isDesktop === null || (fullBleed ? !isDesktop : isDesktop)) {
+    return null;
+  }
+
+  return (
+    <LiveHeroMapInner
+      complaints={complaints}
+      source={source}
+      fullBleed={fullBleed}
+    />
+  );
+}
+
+function LiveHeroMapInner({
+  complaints,
+  source,
+  fullBleed = false,
+}: {
+  complaints: Complaint[];
+  source: "firestore" | "demo";
+  fullBleed?: boolean;
+}) {
   const { t } = useI18n();
   const resolvedTheme = useResolvedTheme();
   const [activeComplaint, setActiveComplaint] = useState<Complaint | null>(null);
@@ -170,12 +194,19 @@ export function LiveHeroMap({
   const lastPinClickMsRef = useRef(0);
   const lastSelectedPinKeyRef = useRef<string | null>(null);
   const apiKey = getGoogleMapsApiKey();
-  const { failedReason, markRuntimeFailure, readyToken, markTilesLoaded } = useGoogleMapsFailureGuard(mapHostRef, "home-hero-map");
 
   const handleBeforeRemount = useCallback(() => {
     setMountCamera(cameraRef.current);
   }, []);
   const mountedTheme = useDisposableMapTheme(resolvedTheme, handleBeforeRemount);
+  const {
+    failedReason,
+    markRuntimeFailure,
+    readyToken,
+    markTilesLoaded,
+    retryPrimary,
+    attempt,
+  } = useGoogleMapsFailureGuard(mapHostRef, "home-hero-map", Boolean(mountedTheme));
 
   const selectComplaint = useCallback((complaint: Complaint) => {
     lastPinClickMsRef.current = performance.now();
@@ -214,11 +245,6 @@ export function LiveHeroMap({
     return { lat: lat + latJitter, lng: lng + lngJitter };
   }, [activeComplaint]);
 
-  // Never mount two hidden/visible Google Maps instances simultaneously on `/`
-  if (isDesktop === null || (fullBleed ? !isDesktop : isDesktop)) {
-    return null;
-  }
-
   const sortedComplaints = [...complaints].sort((a, b) => {
     if (a.status === "resolved" && b.status !== "resolved") return 1;
     if (b.status === "resolved" && a.status !== "resolved") return -1;
@@ -243,6 +269,7 @@ export function LiveHeroMap({
       initialZoom={12}
       fullBleed={fullBleed}
       failureReason={failedReason}
+      onRetryPrimary={retryPrimary}
     />
   );
 
@@ -257,7 +284,7 @@ export function LiveHeroMap({
     >
       {/* Preserved Interactive JanVoice Google Map with Seamless Overlay Fallback on Referrer/Key Failure */}
       {apiKey && (
-        <MapErrorBoundary fallback={null} onError={markRuntimeFailure}>
+        <MapErrorBoundary key={attempt} fallback={null} onError={markRuntimeFailure}>
             <div
               className={
                 failedReason
@@ -269,12 +296,12 @@ export function LiveHeroMap({
               {mountedTheme ? (
               <Map
                 id="home-hero-map"
-                key={mountedTheme}
+                key={`${mountedTheme}:${attempt}`}
                 defaultCenter={mountCamera.center}
                 defaultZoom={mountCamera.zoom}
                 mapId={activeMapId}
                 colorScheme={isDarkMap ? "DARK" : "LIGHT"}
-                reuseMaps={true}
+                reuseMaps={false}
                 disableDefaultUI={false}
                 mapTypeControl={false}
                 streetViewControl={false}
