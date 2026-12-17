@@ -250,7 +250,7 @@ export function CivicRenewalSignature() {
     <section
       ref={sectionRef}
       aria-label={t.home.signature.attribution}
-      className="relative w-full h-[320vh] md:h-[360vh] bg-background border-t border-border"
+      className="relative w-full h-[320vh] md:h-[360vh] bg-background"
     >
       {/* Continuous Unified Stage Immediately Before Footer */}
       <div className="sticky top-0 h-[100svh] lg:h-[100dvh] w-full overflow-hidden flex items-center justify-center bg-background">
@@ -296,14 +296,14 @@ export function CivicRenewalSignature() {
           </div>
         </div>
 
-        {/* Fine 2px Scrub Progress Hairline (sits above mobile bottom dock cleanly, bottom-0 on desktop) */}
+        {/* Centered Refined Scroll Progress Pill (fades cleanly before footer instead of drawing a full-width stripe) */}
         <div
           aria-hidden="true"
-          className="absolute bottom-[76px] lg:bottom-0 left-0 right-0 h-[2px] bg-border z-20 pointer-events-none"
+          className="hidden sm:block sm:bottom-[80px] lg:bottom-[34px] absolute left-1/2 -translate-x-1/2 w-28 sm:w-36 h-[2px] rounded-full bg-border/55 overflow-hidden z-20 pointer-events-none"
         >
           <div
             ref={progressBarRef}
-            className="h-full bg-blue-600 origin-left"
+            className="h-full rounded-full bg-blue-600/80 dark:bg-blue-400/80 origin-left"
             style={{ transform: "scaleX(0)" }}
           />
         </div>

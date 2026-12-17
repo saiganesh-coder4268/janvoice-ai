@@ -131,8 +131,8 @@ export function InteractiveFallbackMap({
     const minLng = Math.min(...valid.map((p) => p.lng));
     const maxLng = Math.max(...valid.map((p) => p.lng));
 
-    const desktopFullBleed = fullBleed && size.w >= 1024;
-    const availW = Math.max(240, size.w - (desktopFullBleed ? 580 : 96));
+    const desktopFullBleed = fullBleed && size.w >= 720;
+    const availW = Math.max(240, size.w - (desktopFullBleed ? 220 : 96));
     const availH = Math.max(240, size.h - 140);
 
     let fitZoom = 12;
@@ -153,7 +153,7 @@ export function InteractiveFallbackMap({
     const midLat = (minLat + maxLat) / 2;
     const midLng = (minLng + maxLng) / 2;
     const centerPt = latLngToWorldPx(midLat, midLng, fitZoom);
-    const shiftX = desktopFullBleed ? -Math.round(size.w * 0.18) : 0;
+    const shiftX = desktopFullBleed ? -Math.round(size.w * 0.08) : 0;
     const adjusted = worldPxToLatLng(centerPt.x + shiftX, centerPt.y, fitZoom);
 
     Promise.resolve().then(() => {

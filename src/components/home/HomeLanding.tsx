@@ -61,25 +61,41 @@ export function HomeLanding() {
           {/* ================================================================
               BAND 1 — FULL-VIEWPORT BLENDED CARTOGRAPHIC HERO
              ================================================================ */}
-          <section className="relative min-h-[100svh] lg:h-[100svh] lg:min-h-[680px] border-b border-border overflow-hidden bg-background flex flex-col">
-            {/* Desktop Full-Bleed Live Map Layer */}
-            <div className="hidden lg:block absolute inset-0 z-0">
+          <section className="relative lg:h-[100svh] lg:min-h-[680px] overflow-hidden bg-background flex flex-col">
+            {/* Desktop Right-Weighted Full-Bleed Live Map Layer (clear of left editorial column) */}
+            <div className="hidden lg:block absolute inset-y-0 right-0 left-[38%] z-0">
               <LiveHeroMap complaints={scopedComplaints} source={source} fullBleed />
             </div>
 
-            {/* Feathered Multi-Stop Edge Merge (Zero Hard Dividing Border, Google Logo Corner Preserved) */}
+            {/* Feathered Horizontal Editorial Scrim (Seamless Soft Edge From 38% Across 58%) */}
             <div
               aria-hidden="true"
               className="hidden lg:block absolute inset-0 z-10 pointer-events-none"
               style={{
                 background: [
-                  "linear-gradient(90deg, hsl(var(--background)) 0%, hsl(var(--background)) 40%, hsl(var(--background) / 0.94) 45%, hsl(var(--background) / 0.72) 49%, hsl(var(--background) / 0.34) 53%, hsl(var(--background) / 0.08) 56%, transparent 58%)",
-                  "linear-gradient(180deg, hsl(var(--background) / 0.62) 0%, transparent 13%, transparent 86%, hsl(var(--background) / 0.72) 100%)",
+                  "linear-gradient(90deg, hsl(var(--background)) 0%, hsl(var(--background)) 38%, hsl(var(--background) / 0.88) 42.5%, hsl(var(--background) / 0.56) 47.5%, hsl(var(--background) / 0.22) 52.5%, transparent 58%)",
+                  "linear-gradient(180deg, hsl(var(--background) / 0.56) 0%, hsl(var(--background) / 0.14) 8%, transparent 15%)",
                 ].join(", "),
                 WebkitMaskImage:
-                  "radial-gradient(98px 28px at 42px 100%, transparent 0%, transparent 55%, #000 92%)",
+                  "radial-gradient(56px 15px at calc(38% + 34px) calc(100% - 9px), rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.55) 55%, #000 95%)",
                 maskImage:
-                  "radial-gradient(98px 28px at 42px 100%, transparent 0%, transparent 55%, #000 92%)",
+                  "radial-gradient(56px 15px at calc(38% + 34px) calc(100% - 9px), rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.55) 55%, #000 95%)",
+              }}
+            />
+
+            {/* Feathered Bottom Horizon Dissolve (Melts Map Into Band 2 Seamlessly, Keeps Map Attribution Crisp) */}
+            <div
+              aria-hidden="true"
+              className="hidden lg:block absolute inset-y-0 right-0 left-[38%] z-10 pointer-events-none"
+              style={{
+                background:
+                  "linear-gradient(180deg, transparent 70%, hsl(var(--background) / 0.14) 79%, hsl(var(--background) / 0.48) 88%, hsl(var(--background) / 0.86) 95%, hsl(var(--background)) 99.5%)",
+                WebkitMaskImage:
+                  "radial-gradient(68px 16px at 38px calc(100% - 9px), transparent 0%, transparent 45%, #000 94%), radial-gradient(385px 14px at calc(100% - 192px) calc(100% - 7px), transparent 0%, transparent 52%, #000 96%)",
+                maskImage:
+                  "radial-gradient(68px 16px at 38px calc(100% - 9px), transparent 0%, transparent 45%, #000 94%), radial-gradient(385px 14px at calc(100% - 192px) calc(100% - 7px), transparent 0%, transparent 52%, #000 96%)",
+                WebkitMaskComposite: "source-in",
+                maskComposite: "intersect",
               }}
             />
 
@@ -150,8 +166,8 @@ export function HomeLanding() {
               </div>
             </div>
 
-            {/* Mobile / Tablet Framed Live Map Card Inside First Viewport (clears bottom dock cleanly) */}
-            <div className="lg:hidden relative px-4 pb-24 sm:px-8 sm:pb-24">
+            {/* Mobile / Tablet Framed Live Map Card Inside First Viewport (clears dock cleanly with zero Band-2 peek) */}
+            <div className="lg:hidden relative px-4 pt-3 pb-24 sm:px-8 sm:pt-4 sm:pb-24">
               <div className="relative rounded-[20px] overflow-hidden border border-border/85 shadow-[0_20px_50px_-18px_rgba(15,23,42,0.48)]">
                 <LiveHeroMap complaints={scopedComplaints} source={source} />
               </div>
@@ -166,12 +182,12 @@ export function HomeLanding() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.08 }}
             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="relative scroll-mt-24 pt-16 pb-16 sm:pt-24 sm:pb-20 lg:pt-32 lg:pb-24 overflow-hidden bg-background"
+            className="relative scroll-mt-24 pt-8 pb-12 sm:pt-12 sm:pb-18 lg:pt-16 lg:pb-24 overflow-hidden bg-background"
           >
-            {/* Shared Architectural Thread Connecting Hero -> Feed -> Workflow */}
+            {/* Atmospheric Continuity Glow Gliding Cleanly From Hero Into Neighborhood Feed */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 h-9 w-px bg-gradient-to-b from-blue-600/50 to-transparent"
+              className="pointer-events-none absolute inset-x-0 top-0 h-60 bg-[radial-gradient(62%_82%_at_50%_0%,rgba(37,99,235,0.065),transparent_72%)] dark:bg-[radial-gradient(62%_82%_at_50%_0%,rgba(59,130,246,0.11),transparent_72%)]"
             />
             <CitizenComplaintCarousel complaints={scopedComplaints} />
           </motion.section>
@@ -181,7 +197,7 @@ export function HomeLanding() {
              ================================================================ */}
           <section
             id="how-it-works"
-            className="relative scroll-mt-24 bg-background border-t border-border"
+            className="relative scroll-mt-24 bg-background"
           >
             <VoiceToVisibleAction complaints={scopedComplaints} />
           </section>
@@ -192,24 +208,24 @@ export function HomeLanding() {
           <CivicRenewalSignature />
         </main>
 
-        {/* Crisp Architectural Footer */}
-        <footer className="bg-[#121214] dark:bg-[#141414] border-t border-white/10 dark:border-border text-neutral-300 dark:text-muted-foreground">
-          <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 pt-9 pb-28 lg:py-9 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-            <p className="font-medium tracking-wider uppercase text-neutral-400 dark:text-muted-foreground">{t.common.madeForIndia}</p>
+        {/* Continuous Soft Surface Footer */}
+        <footer className="relative bg-gradient-to-b from-background via-muted/35 to-muted/70 dark:from-background dark:via-[#121214]/85 dark:to-[#121214] text-muted-foreground">
+          <div className="max-w-[1440px] mx-auto px-5 sm:px-8 lg:px-12 pt-9 pb-28 lg:py-10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+            <p className="font-medium tracking-wider uppercase text-muted-foreground">{t.common.madeForIndia}</p>
             <div className="flex flex-wrap items-center justify-center gap-6">
-              <Link href="/citizen" className="hover:text-white dark:hover:text-foreground transition-colors">
+              <Link href="/citizen" className="hover:text-foreground transition-colors">
                 {t.nav.reportIssue}
               </Link>
-              <Link href="/map" className="hover:text-white dark:hover:text-foreground transition-colors">
+              <Link href="/map" className="hover:text-foreground transition-colors">
                 {t.nav.publicMap}
               </Link>
-              <Link href="/how-it-works" className="hover:text-white dark:hover:text-foreground transition-colors">
+              <Link href="/how-it-works" className="hover:text-foreground transition-colors">
                 {t.nav.howItWorks}
               </Link>
-              <Link href="/mp" className="hover:text-white dark:hover:text-foreground transition-colors">
+              <Link href="/mp" className="hover:text-foreground transition-colors">
                 {t.home.hero.ctaDashboard}
               </Link>
-              <Link href="/gallery" className="hover:text-white dark:hover:text-foreground transition-colors">
+              <Link href="/gallery" className="hover:text-foreground transition-colors">
                 {t.nav.gallery}
               </Link>
             </div>

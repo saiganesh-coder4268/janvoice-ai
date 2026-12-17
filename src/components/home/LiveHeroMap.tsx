@@ -73,7 +73,7 @@ function HeroMapController({
       const isDesktop = typeof window !== "undefined" && window.innerWidth >= 1024;
       const padding =
         fullBleed && isDesktop
-          ? { top: 88, right: 64, bottom: 88, left: 520 }
+          ? { top: 88, right: 64, bottom: 96, left: 160 }
           : { top: 56, right: 40, bottom: 72, left: 40 };
       map.fitBounds(bounds, padding);
       fittedKeyRef.current = key;
@@ -279,7 +279,7 @@ function LiveHeroMapInner({
       className={`${
         fullBleed
           ? "relative w-full h-full min-h-[540px] overflow-hidden"
-          : "relative w-full h-[238px] sm:h-[360px] overflow-hidden"
+          : "relative w-full h-[256px] sm:h-[360px] overflow-hidden"
       } ${targetIsDark ? "bg-[#1a232e]" : "bg-[#eaeef3]"}`}
     >
       {/* Preserved Interactive JanVoice Google Map with Seamless Overlay Fallback on Referrer/Key Failure */}
@@ -434,7 +434,7 @@ function LiveHeroMapInner({
       {/* Preserved Priority Score Legend (Positioned cleanly right-side when full-bleed on desktop) */}
       <div
         className={`absolute z-20 pointer-events-auto ${
-          fullBleed ? "bottom-5 right-14" : "bottom-5 left-2.5 sm:bottom-4 sm:left-4"
+          fullBleed ? "bottom-7 right-14" : "bottom-5 left-2.5 sm:bottom-4 sm:left-4"
         }`}
       >
         <div

@@ -463,11 +463,26 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
         style={{ backgroundImage: GRAIN_SVG_DATA_URI, backgroundRepeat: "repeat" }}
       />
 
-      {/* Smooth top gradient edge transitioning from preceding light/dark surface */}
+      {/* Cubic-eased top atmospheric dissolve from preceding Band 2 surface into deep navy stage */}
       <div
         aria-hidden="true"
-        className="pointer-events-none relative z-20 h-24 sm:h-32 w-full bg-gradient-to-b from-background via-[#0B1220]/75 to-[#0B1220]"
-      />
+        className="pointer-events-none relative z-20 h-40 sm:h-52 lg:h-60 w-full overflow-hidden"
+      >
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage:
+              "radial-gradient(50% 42% at 50% 60%, rgba(37, 99, 235, 0.14), transparent 72%)",
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage:
+              "linear-gradient(to bottom, hsl(var(--background)) 0%, hsl(var(--background) / 0.90) 18%, hsl(var(--background) / 0.62) 42%, hsl(var(--background) / 0.26) 70%, hsl(var(--background) / 0.06) 89%, transparent 100%)",
+          }}
+        />
+      </div>
 
       {useDesktopPinned ? (
         <div ref={trackRef} className="relative z-20 h-[380vh] w-full">
@@ -728,11 +743,26 @@ export function VoiceToVisibleAction({ complaints }: { complaints: Complaint[] }
         </Link>
       </div>
 
-      {/* Smooth bottom gradient edge transitioning seamlessly into the closing Band 4 canvas */}
+      {/* Cubic-eased bottom twilight dissolve back into Band 4 surface */}
       <div
         aria-hidden="true"
-        className="pointer-events-none relative z-20 h-24 sm:h-32 w-full bg-gradient-to-b from-[#0B1220] via-[#0B1220]/75 to-background"
-      />
+        className="pointer-events-none relative z-20 h-40 sm:h-52 lg:h-60 w-full overflow-hidden"
+      >
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage:
+              "radial-gradient(50% 42% at 50% 40%, rgba(37, 99, 235, 0.12), transparent 72%)",
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage:
+              "linear-gradient(to bottom, transparent 0%, hsl(var(--background) / 0.06) 12%, hsl(var(--background) / 0.26) 32%, hsl(var(--background) / 0.64) 62%, hsl(var(--background) / 0.92) 85%, hsl(var(--background)) 100%)",
+          }}
+        />
+      </div>
     </section>
   );
 }
